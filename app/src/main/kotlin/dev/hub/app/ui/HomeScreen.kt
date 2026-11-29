@@ -1,5 +1,6 @@
 package dev.hub.app.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -247,10 +248,17 @@ private fun ExtensionTile(
 ) {
     Card(
         modifier = Modifier
-            .aspectRatio(0.92f)
+            .aspectRatio(0.94f)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(
+            // Translucent so the ambient backdrop warms the cards without hurting legibility.
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+        ),
+        border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+        ),
     ) {
         Column(
             modifier = Modifier
@@ -259,13 +267,13 @@ private fun ExtensionTile(
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(verticalAlignment = Alignment.Top) {
-                Text(extension.icon.ifBlank { "🧩" }, fontSize = 34.sp)
+                ExtensionGlyph(extension.icon)
                 Spacer(Modifier.weight(1f))
                 when {
                     busy -> Text("…", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                     extension.updateAvailable -> Surface(
                         color = MaterialTheme.colorScheme.primary,
-                        shape = CircleShape,
+                        shape = RoundedCornerShape(50),
                     ) {
                         Text(
                             text = "  UPDATE  ",
@@ -310,8 +318,8 @@ private fun EmptyHub(onAdd: () -> Unit, modifier: Modifier = Modifier) {
                 .padding(top = 24.dp, bottom = 120.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("🧩", fontSize = 56.sp)
-            Spacer(Modifier.height(12.dp))
+            ExtensionGlyph("🧩", size = 76.dp, fontSize = 38)
+            Spacer(Modifier.height(14.dp))
             Text("Nothing installed yet", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
             Spacer(Modifier.height(6.dp))
             Text(

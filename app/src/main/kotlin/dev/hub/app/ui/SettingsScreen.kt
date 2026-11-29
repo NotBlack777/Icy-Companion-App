@@ -1,8 +1,11 @@
 package dev.hub.app.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -15,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -41,10 +45,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.hub.app.BuildConfig
+import dev.hub.app.data.HubPalette
 import dev.hub.app.data.HubSettings
 import dev.hub.app.data.InstalledExtension
 import dev.hub.app.data.ThemeMode
@@ -60,6 +68,8 @@ fun SettingsScreen(
     rootLog: List<RootAuditEntry>,
     installedBytes: Long,
     onTheme: (ThemeMode) -> Unit,
+    onPalette: (HubPalette) -> Unit,
+    onBackgroundEffects: (Boolean) -> Unit,
     onSafeMode: (Boolean) -> Unit,
     onAllowRoot: (Boolean) -> Unit,
     onStoreUrl: (String) -> Unit,
@@ -93,14 +103,44 @@ fun SettingsScreen(
         Spacer(Modifier.height(4.dp))
 
         Section("Appearance") {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ThemeChip("System", ThemeMode.SYSTEM, settings.theme, onTheme)
-                ThemeChip("Light", ThemeMode.LIGHT, settings.theme, onTheme)
-                ThemeChip("Dark", ThemeMode.DARK, settings.theme, onTheme)
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                Text("Theme", fontSize = 14.sp)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "Follow the system, or force light or dark.",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThemeChip("System", ThemeMode.SYSTEM, settings.theme, onTheme)
+                    ThemeChip("Light", ThemeMode.LIGHT, settings.theme, onTheme)
+                    ThemeChip("Dark", ThemeMode.DARK, settings.theme, onTheme)
+                }
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                Text("Palette", fontSize = 14.sp)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "Accent colors used across Hub and its extensions.",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HubPalette.entries.forEach { palette ->
+                        PaletteChip(palette.label, palette, settings.palette, onPalette)
+                    }
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            SwitchRow(
+                title = "Ambient background",
+                subtitle = "Slow palette-colored glows behind the screens. Turn off to save battery.",
+                checked = settings.backgroundEffects,
+                onCheckedChange = onBackgroundEffects,
+            )
         }
 
         Section("Security") {
@@ -236,6 +276,7 @@ fun SettingsScreen(
             title = "GitHub token",
             initial = settings.githubToken,
             label = "ghp_… (optional, read-only scope)",
+            secret = true,
             onDismiss = { tokenDialog = false },
             onSave = {
                 tokenDialog = false
@@ -378,10 +419,49 @@ private fun ThemeChip(label: String, mode: ThemeMode, selected: ThemeMode, onSel
 }
 
 @Composable
+private fun PaletteChip(
+    label: String,
+    palette: HubPalette,
+    selected: HubPalette,
+    onSelect: (HubPalette) -> Unit,
+) {
+    FilterChip(
+        selected = palette == selected,
+        onClick = { onSelect(palette) },
+        label = { Text(label) },
+        leadingIcon = {
+            Box(
+                Modifier
+                    .size(12.dp)
+                    .background(palette.preview, CircleShape),
+            )
+        },
+    )
+}
+
+private val HubPalette.label: String
+    get() = when (this) {
+        HubPalette.AURORA -> "Aurora"
+        HubPalette.SUNSET -> "Sunset"
+        HubPalette.VIOLET -> "Violet"
+        HubPalette.OCEAN -> "Ocean"
+    }
+
+/** The color shown in the picker, matching each palette's primary accent. */
+private val HubPalette.preview: Color
+    get() = when (this) {
+        HubPalette.AURORA -> Color(0xFF7CE7C4)
+        HubPalette.SUNSET -> Color(0xFFFFB59B)
+        HubPalette.VIOLET -> Color(0xFFD3BBFF)
+        HubPalette.OCEAN -> Color(0xFF8FD0FF)
+    }
+
+@Composable
 private fun TextEditDialog(
     title: String,
     initial: String,
     label: String,
+    secret: Boolean = false,
     onDismiss: () -> Unit,
     onSave: (String) -> Unit,
 ) {
@@ -397,6 +477,7 @@ private fun TextEditDialog(
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text(label) },
                     singleLine = true,
+                    visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(

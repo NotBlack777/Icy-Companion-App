@@ -4,8 +4,8 @@
         <item name="android:windowBackground">@color/hub_background</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowLightNavigationBar">false</item>
+        <!-- Bar icon colors are owned by enableEdgeToEdge() and re-applied by HubTheme from the
+             resolved light/dark mode, so they are deliberately not pinned here. -->
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
     </style>
 </resources>

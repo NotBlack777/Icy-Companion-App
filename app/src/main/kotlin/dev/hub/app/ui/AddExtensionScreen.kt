@@ -1,11 +1,13 @@
 package dev.hub.app.ui
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,7 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
@@ -43,6 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,17 +68,19 @@ fun AddExtensionScreen(
     var acknowledged by rememberSaveable(state.pending?.manifest?.id) { mutableStateOf(false) }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
+        // HubApp's outer Scaffold already consumed the system bar insets.
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = { Text(if (state.pending?.updating != null) "Update extension" else "Add extension") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = Color.Transparent,
                 ),
             )
         },
@@ -87,37 +92,40 @@ fun AddExtensionScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
-            when (state.phase) {
-                InstallState.Phase.IDLE -> Intro(url, onUrlChange = { url = it }, onFetch = { onFetch(url) })
+            // Fades between fetch, review and result so the install flow does not snap.
+            Crossfade(targetState = state.phase, label = "install-phase") { phase ->
+                when (phase) {
+                    InstallState.Phase.IDLE -> Intro(url, onUrlChange = { url = it }, onFetch = { onFetch(url) })
 
-                InstallState.Phase.LOADING -> LoadingCard("Fetching the latest release…")
+                    InstallState.Phase.LOADING -> LoadingCard("Fetching the latest release…")
 
-                InstallState.Phase.PREVIEW -> state.pending?.let { pending ->
-                    PreviewCard(
-                        pending = pending,
-                        acknowledged = acknowledged,
-                        onAcknowledgedChange = { acknowledged = it },
-                        onInstall = onInstall,
-                        onCancel = onDismiss,
+                    InstallState.Phase.PREVIEW -> state.pending?.let { pending ->
+                        PreviewCard(
+                            pending = pending,
+                            acknowledged = acknowledged,
+                            onAcknowledgedChange = { acknowledged = it },
+                            onInstall = onInstall,
+                            onCancel = onDismiss,
+                        )
+                    }
+
+                    InstallState.Phase.INSTALLING -> LoadingCard("Installing ${state.pending?.manifest?.name ?: "extension"}…")
+
+                    InstallState.Phase.DONE -> state.installed?.let { extension ->
+                        SuccessCard(
+                            extension = extension,
+                            onOpen = { onOpenInstalled(extension) },
+                            onDone = onDismiss,
+                        )
+                    }
+
+                    InstallState.Phase.ERROR -> ErrorCard(
+                        message = state.error ?: "Something went wrong.",
+                        onRetry = { if (url.isNotBlank()) onFetch(url) },
+                        onDismiss = onDismiss,
+                        canRetry = url.isNotBlank(),
                     )
                 }
-
-                InstallState.Phase.INSTALLING -> LoadingCard("Installing ${state.pending?.manifest?.name ?: "extension"}…")
-
-                InstallState.Phase.DONE -> state.installed?.let { extension ->
-                    SuccessCard(
-                        extension = extension,
-                        onOpen = { onOpenInstalled(extension) },
-                        onDone = onDismiss,
-                    )
-                }
-
-                InstallState.Phase.ERROR -> ErrorCard(
-                    message = state.error ?: "Something went wrong.",
-                    onRetry = { if (url.isNotBlank()) onFetch(url) },
-                    onDismiss = onDismiss,
-                    canRetry = url.isNotBlank(),
-                )
             }
         }
     }

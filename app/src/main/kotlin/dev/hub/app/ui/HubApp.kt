@@ -2,6 +2,7 @@ package dev.hub.app.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -24,7 +25,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -32,6 +35,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.hub.app.AppContainer
 import dev.hub.app.data.HubSettings
 import dev.hub.app.data.InstalledExtension
+import dev.hub.app.ui.theme.HubBackdrop
 import dev.hub.app.ui.theme.HubTheme
 
 @Composable
@@ -41,8 +45,12 @@ fun HubApp(container: AppContainer) {
     )
     val settings by vm.settings.collectAsStateWithLifecycle()
 
-    HubTheme(settings.theme) {
-        HubRoot(vm, container, settings)
+    HubTheme(settings.theme, settings.palette) {
+        Box(Modifier.fillMaxSize()) {
+            // The ambient layer sits behind every screen; the screens themselves stay transparent.
+            HubBackdrop(enabled = settings.backgroundEffects)
+            HubRoot(vm, container, settings)
+        }
     }
 }
 
@@ -96,7 +104,7 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
         )
 
         else -> Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = Color.Transparent,
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
                 if (current.isTab) {
@@ -146,6 +154,8 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                         rootLog = rootLog,
                         installedBytes = vm.installedBytes,
                         onTheme = vm::setTheme,
+                        onPalette = vm::setPalette,
+                        onBackgroundEffects = vm::setBackgroundEffects,
                         onSafeMode = vm::setSafeMode,
                         onAllowRoot = vm::setAllowRoot,
                         onStoreUrl = vm::setStoreUrl,
@@ -183,7 +193,11 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
 
 @Composable
 private fun HubBottomBar(current: Route, onSelect: (Route) -> Unit) {
-    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+    NavigationBar(
+        // Slightly translucent so the ambient backdrop continues behind the bar.
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+        tonalElevation = 0.dp,
+    ) {
         BottomTab("Home", Icons.Default.Home, current is Route.Home) { onSelect(Route.Home) }
         BottomTab("Store", Icons.Default.ShoppingCart, current is Route.Store) { onSelect(Route.Store) }
         BottomTab("Settings", Icons.Default.Settings, current is Route.Settings) { onSelect(Route.Settings) }

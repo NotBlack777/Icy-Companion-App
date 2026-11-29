@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.hub.app.AppContainer
+import dev.hub.app.data.HubPalette
 import dev.hub.app.data.HubSettings
 import dev.hub.app.data.InstalledExtension
 import dev.hub.app.data.StoreEntry
@@ -18,10 +19,12 @@ import dev.hub.app.install.PendingInstall
 import dev.hub.app.root.RootAuditEntry
 import dev.hub.app.root.RootManager
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class InstallState(
     val phase: Phase = Phase.IDLE,
@@ -107,7 +110,7 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             try {
                 val record = container.installer.install(pending)
-                installedBytes = container.storage.installedBytes()
+                installedBytes = storageSize()
                 install = InstallState(phase = InstallState.Phase.DONE, installed = record)
                 message = if (pending.updating != null) {
                     "${record.name} updated to ${record.version}"
@@ -172,9 +175,11 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
 
     fun uninstall(extension: InstalledExtension) {
         viewModelScope.launch {
-            container.registry.remove(extension.id)
-            container.storage.delete(extension.id)
-            installedBytes = container.storage.installedBytes()
+            withContext(Dispatchers.IO) {
+                container.registry.remove(extension.id)
+                container.storage.delete(extension.id)
+            }
+            installedBytes = storageSize()
             message = "${extension.name} uninstalled"
         }
     }
@@ -233,6 +238,12 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setTheme(mode: ThemeMode) = launchSetting { container.settings.setTheme(mode) }
 
+    fun setPalette(palette: HubPalette) = launchSetting { container.settings.setPalette(palette) }
+
+    fun setBackgroundEffects(enabled: Boolean) = launchSetting {
+        container.settings.setBackgroundEffects(enabled)
+    }
+
     fun setSafeMode(enabled: Boolean) = launchSetting {
         container.settings.setSafeMode(enabled)
         message = if (enabled) "Safe mode is on: extensions will not load." else "Safe mode is off."
@@ -257,8 +268,8 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
 
     fun clearCache() {
         viewModelScope.launch {
-            container.storage.clearCaches()
-            installedBytes = container.storage.installedBytes()
+            withContext(Dispatchers.IO) { container.storage.clearCaches() }
+            installedBytes = storageSize()
             message = "Download and dex caches cleared"
         }
     }
@@ -266,7 +277,7 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
     fun restoreBundledSamples() {
         viewModelScope.launch {
             val failures = container.bundled.reinstall()
-            installedBytes = container.storage.installedBytes()
+            installedBytes = storageSize()
             message = if (failures == 0) {
                 "Bundled samples restored"
             } else {
@@ -276,8 +287,12 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun refreshStorageSize() {
-        viewModelScope.launch { installedBytes = container.storage.installedBytes() }
+        viewModelScope.launch { installedBytes = storageSize() }
     }
+
+    /** Walking the install tree touches the filesystem, so it never runs on the main thread. */
+    private suspend fun storageSize(): Long =
+        withContext(Dispatchers.IO) { container.storage.installedBytes() }
 
     fun refreshRootStatus() {
         viewModelScope.launch { rootStatus = container.root.detect(force = true) }

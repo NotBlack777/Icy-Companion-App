@@ -16,8 +16,20 @@ enum class ThemeMode {
     }
 }
 
+/** Accent palette, applied on top of the light/dark mode. */
+enum class HubPalette {
+    AURORA, SUNSET, VIOLET, OCEAN;
+
+    companion object {
+        fun fromId(id: String?): HubPalette = entries.firstOrNull { it.name == id } ?: AURORA
+    }
+}
+
 data class HubSettings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
+    val palette: HubPalette = HubPalette.AURORA,
+    /** The slow ambient glows behind Hub's screens. On by default, off saves battery. */
+    val backgroundEffects: Boolean = true,
     val safeMode: Boolean = false,
     val storeUrl: String = DEFAULT_STORE_URL,
     val githubToken: String = "",
@@ -31,6 +43,8 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         .map { prefs ->
             HubSettings(
                 theme = ThemeMode.fromId(prefs[HubKeys.THEME]),
+                palette = HubPalette.fromId(prefs[HubKeys.PALETTE]),
+                backgroundEffects = prefs[HubKeys.BACKGROUND_EFFECTS] ?: true,
                 safeMode = prefs[HubKeys.SAFE_MODE] ?: false,
                 storeUrl = prefs[HubKeys.STORE_URL]?.takeIf { it.isNotBlank() } ?: DEFAULT_STORE_URL,
                 githubToken = prefs[HubKeys.GITHUB_TOKEN].orEmpty(),
@@ -44,6 +58,11 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
     suspend fun githubToken(): String = store.data.first()[HubKeys.GITHUB_TOKEN].orEmpty()
 
     suspend fun setTheme(mode: ThemeMode) = store.edit { it[HubKeys.THEME] = mode.name }
+
+    suspend fun setPalette(palette: HubPalette) = store.edit { it[HubKeys.PALETTE] = palette.name }
+
+    suspend fun setBackgroundEffects(enabled: Boolean) =
+        store.edit { it[HubKeys.BACKGROUND_EFFECTS] = enabled }
 
     suspend fun setSafeMode(enabled: Boolean) = store.edit { it[HubKeys.SAFE_MODE] = enabled }
 

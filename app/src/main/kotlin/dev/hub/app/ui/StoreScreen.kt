@@ -122,7 +122,7 @@ private fun StoreCard(entry: StoreEntry, installed: Boolean, onInstall: () -> Un
         shape = RoundedCornerShape(16.dp),
     ) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(entry.icon.ifBlank { "🧩" }, fontSize = 30.sp)
+            ExtensionGlyph(entry.icon, size = 44.dp, fontSize = 22)
             Spacer(Modifier.size(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(entry.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)

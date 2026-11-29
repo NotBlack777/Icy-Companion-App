@@ -13,6 +13,8 @@ val Context.hubDataStore: DataStore<Preferences> by preferencesDataStore(name = 
 object HubKeys {
     val EXTENSIONS = stringPreferencesKey("extensions_json")
     val THEME = stringPreferencesKey("theme")
+    val PALETTE = stringPreferencesKey("palette")
+    val BACKGROUND_EFFECTS = booleanPreferencesKey("background_effects")
     val SAFE_MODE = booleanPreferencesKey("safe_mode")
     val STORE_URL = stringPreferencesKey("store_url")
     val GITHUB_TOKEN = stringPreferencesKey("github_token")
