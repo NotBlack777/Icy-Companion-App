@@ -1,0 +1,112 @@
+package dev.hub.app.data
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+@Serializable
+private data class RegistryFile(val extensions: List<InstalledExtension> = emptyList())
+
+/**
+ * The extension registry. It lives in DataStore as one JSON document because the registry is tiny
+ * (a few dozen rows at most) and always read as a whole for the home grid.
+ */
+class ExtensionRepository(
+    private val store: DataStore<Preferences>,
+    private val json: Json,
+) {
+
+    val extensions: Flow<List<InstalledExtension>> = store.data
+        .map { decode(it) }
+        .map { list -> list.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }) }
+        .distinctUntilChanged()
+
+    suspend fun snapshot(): List<InstalledExtension> = decode(store.data.first())
+
+    suspend fun get(id: String): InstalledExtension? = snapshot().firstOrNull { it.id == id }
+
+    suspend fun upsert(extension: InstalledExtension) {
+        store.edit { prefs ->
+            val list = decode(prefs).toMutableList()
+            val index = list.indexOfFirst { it.id == extension.id }
+            if (index >= 0) list[index] = extension else list.add(extension)
+            prefs[HubKeys.EXTENSIONS] = json.encodeToString(RegistryFile.serializer(), RegistryFile(list))
+        }
+    }
+
+    suspend fun remove(id: String): InstalledExtension? {
+        var removed: InstalledExtension? = null
+        store.edit { prefs ->
+            val list = decode(prefs)
+            removed = list.firstOrNull { it.id == id }
+            prefs[HubKeys.EXTENSIONS] =
+                json.encodeToString(RegistryFile.serializer(), RegistryFile(list.filterNot { it.id == id }))
+        }
+        return removed
+    }
+
+    suspend fun setEnabled(id: String, enabled: Boolean) {
+        update(id) {
+            if (enabled) it.copy(enabled = true, launchCrashes = 0) else it.copy(enabled = false)
+        }
+    }
+
+    /**
+     * Records a launch failure. Two failures in a row disable the plugin so a broken extension
+     * cannot trap the user in a crash loop. Returns the updated record.
+     */
+    suspend fun recordLaunchCrash(id: String): InstalledExtension? {
+        var updated: InstalledExtension? = null
+        store.edit { prefs ->
+            val list = decode(prefs)
+            val index = list.indexOfFirst { it.id == id }
+            if (index < 0) return@edit
+            val current = list[index]
+            val crashes = current.launchCrashes + 1
+            val next = current.copy(
+                launchCrashes = crashes,
+                enabled = !(crashes >= MAX_LAUNCH_CRASHES),
+            )
+            val mutable = list.toMutableList()
+            mutable[index] = next
+            prefs[HubKeys.EXTENSIONS] = json.encodeToString(RegistryFile.serializer(), RegistryFile(mutable))
+            updated = next
+        }
+        return updated
+    }
+
+    suspend fun clearLaunchCrashes(id: String) = update(id) { it.copy(launchCrashes = 0) }
+
+    suspend fun setLatestVersion(id: String, version: String?) =
+        update(id) { it.copy(latestVersion = version) }
+
+    private suspend fun update(id: String, change: (InstalledExtension) -> InstalledExtension) {
+        store.edit { prefs ->
+            val list = decode(prefs)
+            val index = list.indexOfFirst { it.id == id }
+            if (index < 0) return@edit
+            val mutable = list.toMutableList()
+            mutable[index] = change(mutable[index])
+            prefs[HubKeys.EXTENSIONS] = json.encodeToString(RegistryFile.serializer(), RegistryFile(mutable))
+        }
+    }
+
+    private fun decode(prefs: Preferences): List<InstalledExtension> {
+        val raw = prefs[HubKeys.EXTENSIONS] ?: return emptyList()
+        return try {
+            json.decodeFromString(RegistryFile.serializer(), raw).extensions
+        } catch (_: Exception) {
+            emptyList() // A corrupted registry must never prevent Hub from starting.
+        }
+    }
+
+    companion object {
+        const val MAX_LAUNCH_CRASHES = 2
+    }
+}

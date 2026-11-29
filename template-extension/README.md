@@ -1,0 +1,152 @@
+# Hub extension template
+
+A complete, forkable Hub extension: one Kotlin class, one Compose screen, a toast, haptics and
+private storage. Push a tag and GitHub Actions builds the plugin and attaches it to a Release, which
+is exactly what Hub's **Add extension** screen downloads.
+
+```
+.
+├── manifest.json                     what Hub reads: id, name, version, entry class, permissions
+├── plugin/
+│   ├── build.gradle.kts              compileOnly Hub SDK + Compose, no shrinking
+│   └── src/main/
+│       ├── AndroidManifest.xml       intentionally empty of components
+│       └── kotlin/dev/hub/template/TemplateExtension.kt
+├── gradle/libs.versions.toml         pinned toolchain, same Compose as Hub
+└── .github/workflows/release.yml     tag → build → attach plugin.apk + manifest.json
+```
+
+## Make it yours
+
+1. **Fork or copy** this folder into a new repository. Keep `.github/` and `gradle/` (including the
+   wrapper) so CI can build.
+2. **Point at the SDK.** `gradle.properties` has a single line:
+
+   ```properties
+   hubSdk=com.github.NotBlack777.Icy-Companion-App:hub-sdk:1.0.0
+   ```
+
+   That coordinate is built by JitPack from the Hub repository's `hub-sdk` module at tag `v1.0.0`.
+   If you work from a Hub fork, push a tag there first and change the owner/repository. JitPack
+   builds the module the first time it is requested, so the very first CI run can fail while JitPack
+   is still compiling; re-run it.
+3. **Rename the extension.** Change `applicationId` and `namespace` in `plugin/build.gradle.kts`, the
+   package of `TemplateExtension.kt`, and in `manifest.json` the `id`, `name`, `entryClass` and
+   `description`. The `id` is the identity Hub stores; changing it later makes Hub treat the plugin
+   as a different extension.
+4. **Build the UI** in `Content()`, using ordinary Compose and the `HubContext` you get in
+   `onCreate`.
+5. **Publish.** Bump `version` in `manifest.json`, commit, then:
+
+   ```bash
+   git tag v1.0.1
+   git push origin v1.0.1
+   ```
+
+   The workflow runs `:plugin:assembleRelease` and uploads `plugin.apk` and `manifest.json` to the
+   release. In Hub, paste the repository URL on the Add extension screen.
+
+No keystore is needed: a plugin APK is never installed by Android, so it is never signed for
+distribution. Hub reads the code out of the archive itself.
+
+## The plugin contract
+
+```kotlin
+interface HubExtension {
+    fun onCreate(ctx: HubContext)
+    @Composable fun Content()
+    fun onPause() {}
+    fun onResume() {}
+    fun onDestroy() {}
+}
+```
+
+- `onCreate` runs once on the main thread before the first composition. Restore state, start
+  listeners there.
+- `Content` fills Hub's window and is composed under Hub's Material 3 theme, so use
+  `MaterialTheme.colorScheme` instead of hard-coded colours to stay dark-mode friendly.
+- `onResume`/`onPause` mirror the host lifecycle; `onDestroy` is where sensors, coroutines and timers
+  must be released.
+- Exceptions thrown from these methods are caught by Hub and shown as an error screen. An exception
+  thrown *during composition/drawing* still crashes the process, so validate data before you draw
+  it. Two failed launches disable the extension automatically.
+
+### `HubContext`
+
+| Member | What it gives you |
+| --- | --- |
+| `context` | Application context, for system services. |
+| `sensors` | `HubSensors` — rotation vector, accelerometer and friends, with cleanup. |
+| `filesDir` | Persistent private storage for this extension. |
+| `cacheDir` | Private cache Hub may clear at any time. |
+| `approvedPermissions` | Exactly what the user approved at install. |
+| `vibrate(ms)` | Haptic pulse, if approved. |
+| `toast(text)` | Short message over the plugin. |
+| `close()` | Return to Hub's home screen. |
+| `isPermissionGranted(p)` | Whether the OS has granted an approved permission. |
+| `requestPermission(p, onResult)` | Ask the OS, only for approved permissions. |
+| `hasRoot` | True only with approved `root`, a device with root, and Hub's global switch on. |
+| `execAsRoot(argv, timeoutMs)` | Run a command as root; quoted per argument, audited, never throws. |
+
+## `manifest.json`
+
+```json
+{
+  "id": "template",
+  "name": "Template Extension",
+  "version": "1.0.0",
+  "icon": "🧩",
+  "entryClass": "dev.hub.template.TemplateExtension",
+  "permissions": ["vibrate"],
+  "author": "Your Name",
+  "description": "A starter extension: one class, one Compose screen, a toast, haptics and private storage.",
+  "minHubVersion": "1.0.0"
+}
+```
+
+Permission ids: `camera`, `location`, `microphone`, `vibrate`, `sensors`, `notifications`,
+`wake_lock`, `root`. An unknown id fails validation at install, so a typo is reported instead of
+silently ignored. `root` additionally requires the user to approve it **and** to turn on Hub's
+off-by-default global root switch; without both, `hasRoot` is false and `execAsRoot` returns a
+failure.
+
+## Rules that keep a plugin loadable
+
+1. **Hub SDK, Compose, Kotlin and coroutines are `compileOnly`.** Hub already has them in its
+   process; packaging them creates duplicate classes and a plugin that will not load. Keep the
+   dependency block as it is and only add `implementation` for libraries Hub does not ship.
+2. **Never enable R8/minification.** Hub finds `entryClass` by name in the dex.
+3. **Keep the pinned toolchain.** The Compose BOM and Kotlin version in
+   `gradle/libs.versions.toml` must match Hub's (`gradle/libs.versions.toml` in the Hub repository).
+   A plugin compiled against a much newer Compose can fail at runtime when Hub's older Compose is
+   the one actually loaded.
+4. **Declare every permission you use.** `HubContext` refuses anything not approved, and the install
+   screen shows the list to the user before they accept.
+5. **No `Activity`, `Service` or `BroadcastReceiver`.** A plugin's APK is never installed; only its
+   dex is loaded. All UI is `Content()`.
+
+## Building locally (optional)
+
+```bash
+./gradlew :plugin:assembleRelease
+# plugin/build/outputs/apk/release/plugin-release-unsigned.apk
+```
+
+Requires JDK 17+ and the Android SDK with platform `android-37.0` and build-tools `36.0.0`. You do
+not need to build locally: pushing a tag is enough, and that is the recommended path if you only
+have a phone.
+
+To try it before publishing, build the plugin, then create a GitHub Release by hand with
+`plugin-release-unsigned.apk` renamed to `plugin.apk` plus `manifest.json`, and add that repository
+in Hub.
+
+## Troubleshooting
+
+| Symptom in Hub | Cause |
+| --- | --- |
+| `entryClass … was not found in the plugin` | Class name or package in `manifest.json` does not match the Kotlin package, or the class is not public. |
+| `entryClass … does not implement dev.hub.sdk.HubExtension` | The class does not implement the interface, or you packaged your own copy of the SDK instead of using `compileOnly`. |
+| `… needs Hub X or newer` | `minHubVersion` is higher than the installed Hub. |
+| `The manifest … has problems` | Missing required field, malformed version, or an unknown permission id. |
+| Plugin opens then shows Hub's error screen | An exception in `onCreate`; the message includes the exception type. |
+| Hub crashed and the plugin is disabled | Two failed launches; open its info sheet and re-enable, or uninstall it. |

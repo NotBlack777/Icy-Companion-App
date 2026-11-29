@@ -1,0 +1,11 @@
+{
+  "id": "compass",
+  "name": "Compass",
+  "version": "1.0.0",
+  "icon": "🧭",
+  "entryClass": "dev.hub.extensions.compass.CompassExtension",
+  "permissions": ["sensors"],
+  "author": "Hub",
+  "description": "A live compass driven by the rotation vector sensor, with a smooth heading and cardinal directions.",
+  "minHubVersion": "1.0.0"
+}

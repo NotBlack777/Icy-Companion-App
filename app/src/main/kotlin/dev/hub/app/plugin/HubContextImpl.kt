@@ -1,0 +1,107 @@
+package dev.hub.app.plugin
+
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.widget.Toast
+import androidx.core.content.ContextCompat
+import dev.hub.app.data.InstalledExtension
+import dev.hub.app.root.RootManager
+import dev.hub.sdk.HubContext
+import dev.hub.sdk.HubPermission
+import dev.hub.sdk.HubSensors
+import dev.hub.sdk.RootResult
+import java.io.File
+
+/**
+ * The host services handed to one plugin. Everything is filtered through the permissions the user
+ * approved for that plugin, so a plugin cannot borrow a capability it never asked for.
+ */
+class HubContextImpl(
+    private val appContext: Context,
+    private val extension: InstalledExtension,
+    private val permissions: PermissionRequestHost,
+    private val root: RootManager,
+    override val filesDir: File,
+    override val cacheDir: File,
+    private val onClose: () -> Unit,
+) : HubContext {
+
+    override val context: Context get() = appContext
+
+    override val approvedPermissions: Set<HubPermission> =
+        extension.permissions.mapNotNull { HubPermission.fromId(it) }.toSet()
+
+    override val sensors: HubSensors = HubSensorsImpl(appContext, approvedPermissions)
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    override fun vibrate(durationMs: Long) {
+        if (HubPermission.VIBRATE !in approvedPermissions) return
+        val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            (appContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            appContext.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        }
+        vibrator ?: return
+        if (!vibrator.hasVibrator()) return
+        runCatching {
+            vibrator.vibrate(VibrationEffect.createOneShot(durationMs.coerceIn(1L, 1_000L), VibrationEffect.DEFAULT_AMPLITUDE))
+        }
+    }
+
+    override fun toast(message: String) {
+        mainHandler.post {
+            runCatching { Toast.makeText(appContext, message.take(300), Toast.LENGTH_SHORT).show() }
+        }
+    }
+
+    override fun close() {
+        mainHandler.post(onClose)
+    }
+
+    override fun isPermissionGranted(permission: HubPermission): Boolean {
+        if (permission !in approvedPermissions) return false
+        if (permission.androidPermissions.isEmpty()) return true
+        return permission.androidPermissions.all {
+            ContextCompat.checkSelfPermission(appContext, it) == PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    override fun requestPermission(permission: HubPermission, onResult: (Boolean) -> Unit) {
+        if (permission !in approvedPermissions) {
+            onResult(false)
+            return
+        }
+        if (isPermissionGranted(permission)) {
+            onResult(true)
+            return
+        }
+        if (permission.androidPermissions.isEmpty()) {
+            onResult(true)
+            return
+        }
+        permissions.request(permission.androidPermissions) { granted ->
+            mainHandler.post { onResult(granted) }
+        }
+    }
+
+    override val hasRoot: Boolean
+        get() = HubPermission.ROOT in approvedPermissions && root.isAllowed()
+
+    override fun execAsRoot(argv: List<String>, timeoutMs: Long): RootResult {
+        if (HubPermission.ROOT !in approvedPermissions) {
+            return RootResult(-1, "", "Superuser access was not approved for this extension.")
+        }
+        return runBlockingRoot { root.exec(extension.id, extension.name, argv, timeoutMs) }
+    }
+
+    private fun runBlockingRoot(block: suspend () -> RootResult): RootResult =
+        kotlinx.coroutines.runBlocking { block() }
+}

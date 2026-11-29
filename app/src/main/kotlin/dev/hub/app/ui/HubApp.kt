@@ -1,0 +1,199 @@
+package dev.hub.app.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import dev.hub.app.AppContainer
+import dev.hub.app.data.HubSettings
+import dev.hub.app.data.InstalledExtension
+import dev.hub.app.ui.theme.HubTheme
+
+@Composable
+fun HubApp(container: AppContainer) {
+    val vm: HubViewModel = viewModel(
+        factory = viewModelFactory { initializer { HubViewModel(container) } },
+    )
+    val settings by vm.settings.collectAsStateWithLifecycle()
+
+    HubTheme(settings.theme) {
+        HubRoot(vm, container, settings)
+    }
+}
+
+private sealed interface Route {
+    data object Home : Route
+    data object Store : Route
+    data object Settings : Route
+    data object Add : Route
+    data class Open(val extension: InstalledExtension) : Route
+}
+
+private val Route.isTab: Boolean
+    get() = this is Route.Home || this is Route.Store || this is Route.Settings
+
+@Composable
+private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSettings) {
+    var route by remember { mutableStateOf<Route>(Route.Home) }
+    val extensions by vm.extensions.collectAsStateWithLifecycle()
+    val rootLog by vm.rootLog.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    val message = vm.message
+
+    LaunchedEffect(message) {
+        val current = message
+        if (current != null) {
+            snackbar.showSnackbar(current)
+            vm.consumeMessage()
+        }
+    }
+
+    BackHandler(enabled = route != Route.Home) { route = Route.Home }
+
+    when (val current = route) {
+        is Route.Open -> ExtensionHostScreen(
+            container = container,
+            record = extensions.firstOrNull { it.id == current.extension.id } ?: current.extension,
+            safeMode = settings.safeMode,
+            onClose = { route = Route.Home },
+            onUninstall = {
+                vm.uninstall(current.extension)
+                route = Route.Home
+            },
+            onCrash = { vm.onPluginFailure(current.extension) },
+        )
+
+        else -> Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = { SnackbarHost(snackbar) },
+            bottomBar = {
+                if (current.isTab) {
+                    HubBottomBar(current) { route = it }
+                }
+            },
+            floatingActionButton = {
+                if (current is Route.Home) {
+                    ExtendedFloatingActionButton(
+                        onClick = { route = Route.Add },
+                        icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                        text = { Text("Add extension") },
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    )
+                }
+            },
+        ) { padding ->
+            Box(Modifier.padding(padding)) {
+                when (current) {
+                    Route.Home -> HomeScreen(
+                        extensions = extensions,
+                        busyIds = vm.busyIds,
+                        safeMode = settings.safeMode,
+                        onOpen = { route = Route.Open(it) },
+                        onAdd = { route = Route.Add },
+                        onCheckUpdate = vm::checkUpdate,
+                        onUninstall = vm::uninstall,
+                        onSetEnabled = vm::setEnabled,
+                    )
+
+                    Route.Store -> StoreScreen(
+                        state = vm.store,
+                        installedIds = extensions.map { it.id }.toSet(),
+                        onLoad = { vm.loadStore() },
+                        onRefresh = { vm.loadStore(force = true) },
+                        onInstall = { entry ->
+                            vm.installFromStore(entry)
+                            route = Route.Add
+                        },
+                    )
+
+                    Route.Settings -> SettingsScreen(
+                        settings = settings,
+                        extensions = extensions,
+                        rootStatus = vm.rootStatus,
+                        rootLog = rootLog,
+                        installedBytes = vm.installedBytes,
+                        onTheme = vm::setTheme,
+                        onSafeMode = vm::setSafeMode,
+                        onAllowRoot = vm::setAllowRoot,
+                        onStoreUrl = vm::setStoreUrl,
+                        onGithubToken = vm::setGithubToken,
+                        onClearCache = vm::clearCache,
+                        onRestoreSamples = vm::restoreBundledSamples,
+                        onRefreshRoot = vm::refreshRootStatus,
+                        onClearRootLog = vm::clearRootLog,
+                        onUninstall = vm::uninstall,
+                        onOpen = { route = Route.Open(it) },
+                        onRefreshStorage = vm::refreshStorageSize,
+                    )
+
+                    Route.Add -> AddExtensionScreen(
+                        state = vm.install,
+                        onFetch = { vm.fetchPreview(it) },
+                        onInstall = vm::confirmInstall,
+                        onDismiss = vm::dismissInstall,
+                        onOpenInstalled = { installed ->
+                            val record = extensions.firstOrNull { it.id == installed.id }
+                            route = if (record != null) Route.Open(record) else Route.Home
+                        },
+                        onBack = {
+                            vm.dismissInstall()
+                            route = Route.Home
+                        },
+                    )
+
+                    is Route.Open -> Unit
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HubBottomBar(current: Route, onSelect: (Route) -> Unit) {
+    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+        BottomTab("Home", Icons.Default.Home, current is Route.Home) { onSelect(Route.Home) }
+        BottomTab("Store", Icons.Default.ShoppingCart, current is Route.Store) { onSelect(Route.Store) }
+        BottomTab("Settings", Icons.Default.Settings, current is Route.Settings) { onSelect(Route.Settings) }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.BottomTab(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    NavigationBarItem(
+        selected = selected,
+        onClick = onClick,
+        icon = { Icon(icon, contentDescription = label) },
+        label = { Text(label) },
+    )
+}

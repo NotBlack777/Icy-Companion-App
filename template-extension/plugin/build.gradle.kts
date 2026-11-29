@@ -1,0 +1,65 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+}
+
+// The Hub SDK coordinate comes from gradle.properties so a fork only edits one line.
+val hubSdkCoordinate: String = providers.gradleProperty("hubSdk").get()
+
+android {
+    namespace = "dev.hub.template"
+    compileSdk = 37
+    compileSdkMinor = 0
+
+    defaultConfig {
+        applicationId = "dev.hub.template"
+        minSdk = 26
+        targetSdk = 37
+        versionCode = 1
+        versionName = "1.0.0"
+    }
+
+    buildFeatures {
+        compose = true
+    }
+
+    buildTypes {
+        // Never enable shrinking: Hub finds your entry class by name in classes.dex.
+        debug {
+            isMinifyEnabled = false
+        }
+        release {
+            isMinifyEnabled = false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlin {
+        compilerOptions {
+            jvmTarget.set(JvmTarget.JVM_17)
+        }
+    }
+
+    lint {
+        abortOnError = false
+    }
+}
+
+dependencies {
+    // compileOnly is the whole trick: these classes already exist in Hub's process at runtime.
+    // Packaging them here would create duplicate classes and break the plugin.
+    compileOnly(hubSdkCoordinate)
+    compileOnly(platform(libs.androidx.compose.bom))
+    compileOnly(libs.androidx.compose.runtime)
+    compileOnly(libs.androidx.compose.ui)
+    compileOnly(libs.androidx.compose.foundation)
+    compileOnly(libs.androidx.compose.material3)
+    compileOnly(libs.kotlinx.coroutines.android)
+}

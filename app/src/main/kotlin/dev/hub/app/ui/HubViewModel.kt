@@ -1,0 +1,291 @@
+package dev.hub.app.ui
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dev.hub.app.AppContainer
+import dev.hub.app.data.HubSettings
+import dev.hub.app.data.InstalledExtension
+import dev.hub.app.data.StoreEntry
+import dev.hub.app.data.StoreIndex
+import dev.hub.app.data.ThemeMode
+import dev.hub.app.data.compareVersions
+import dev.hub.app.github.HubException
+import dev.hub.app.github.RepoRef
+import dev.hub.app.install.PendingInstall
+import dev.hub.app.root.RootAuditEntry
+import dev.hub.app.root.RootManager
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+data class InstallState(
+    val phase: Phase = Phase.IDLE,
+    val pending: PendingInstall? = null,
+    val error: String? = null,
+    val installed: InstalledExtension? = null,
+) {
+    enum class Phase { IDLE, LOADING, PREVIEW, INSTALLING, DONE, ERROR }
+
+    val busy: Boolean get() = phase == Phase.LOADING || phase == Phase.INSTALLING
+}
+
+data class StoreState(
+    val loading: Boolean = false,
+    val index: StoreIndex? = null,
+    val error: String? = null,
+)
+
+/**
+ * One view model for the whole host UI. Install work is sequential by design: two plugins
+ * downloading at once would only make the progress harder to understand.
+ */
+class HubViewModel(private val container: AppContainer) : ViewModel() {
+
+    val extensions: StateFlow<List<InstalledExtension>> = container.registry.extensions
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val settings: StateFlow<HubSettings> = container.settings.settings
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HubSettings())
+
+    val rootLog: StateFlow<List<RootAuditEntry>> = container.rootAudit.entries
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    var install by mutableStateOf(InstallState())
+        private set
+
+    var store by mutableStateOf(StoreState())
+        private set
+
+    var message by mutableStateOf<String?>(null)
+        private set
+
+    var busyIds by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    var rootStatus by mutableStateOf(RootManager.Status.UNKNOWN)
+        private set
+
+    var installedBytes by mutableStateOf(0L)
+        private set
+
+    // ---------------------------------------------------------------- install flow
+
+    fun fetchPreview(input: String, updating: InstalledExtension? = null) {
+        if (install.busy) return
+        install = InstallState(phase = InstallState.Phase.LOADING)
+        viewModelScope.launch {
+            try {
+                val repo = RepoRef.parse(input) ?: throw HubException(
+                    "That is not a GitHub repository.\n\nPaste a link such as https://github.com/owner/repo, or just owner/repo.",
+                )
+                val pending = container.installer.prepare(repo, updating)
+                install = InstallState(phase = InstallState.Phase.PREVIEW, pending = pending)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: HubException) {
+                install = InstallState(phase = InstallState.Phase.ERROR, error = e.message)
+            } catch (e: Exception) {
+                install = InstallState(
+                    phase = InstallState.Phase.ERROR,
+                    error = "Could not read that release: ${e.message ?: e::class.java.simpleName}",
+                )
+            }
+        }
+    }
+
+    fun confirmInstall() {
+        val pending = install.pending ?: return
+        install = install.copy(phase = InstallState.Phase.INSTALLING, error = null)
+        viewModelScope.launch {
+            try {
+                val record = container.installer.install(pending)
+                installedBytes = container.storage.installedBytes()
+                install = InstallState(phase = InstallState.Phase.DONE, installed = record)
+                message = if (pending.updating != null) {
+                    "${record.name} updated to ${record.version}"
+                } else {
+                    "${record.name} installed"
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: HubException) {
+                install = install.copy(phase = InstallState.Phase.ERROR, error = e.message)
+            } catch (e: Exception) {
+                install = install.copy(
+                    phase = InstallState.Phase.ERROR,
+                    error = "Install failed: ${e.message ?: e::class.java.simpleName}",
+                )
+            }
+        }
+    }
+
+    fun dismissInstall() {
+        if (install.busy) return
+        install = InstallState()
+    }
+
+    // ---------------------------------------------------------------- extensions
+
+    fun checkUpdate(extension: InstalledExtension) {
+        val repoSlug = extension.repo
+        if (repoSlug == null) {
+            message = "${extension.name} ships with Hub, so there is nothing to update."
+            return
+        }
+        if (extension.id in busyIds) return
+        busyIds = busyIds + extension.id
+        viewModelScope.launch {
+            try {
+                val repo = RepoRef.parse(repoSlug)
+                    ?: throw HubException("The saved repository for ${extension.name} is invalid.")
+                val version = container.installer.remoteVersion(repo)
+                when {
+                    version == null -> message = "${extension.name} publishes no manifest.json in its latest release."
+                    compareVersions(version, extension.version) > 0 -> {
+                        container.registry.setLatestVersion(extension.id, version)
+                        fetchPreview(repo.slug, updating = extension)
+                    }
+                    else -> {
+                        container.registry.setLatestVersion(extension.id, null)
+                        message = "${extension.name} is up to date (${extension.version})."
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: HubException) {
+                message = e.message
+            } catch (e: Exception) {
+                message = "Update check failed: ${e.message ?: e::class.java.simpleName}"
+            } finally {
+                busyIds = busyIds - extension.id
+            }
+        }
+    }
+
+    fun uninstall(extension: InstalledExtension) {
+        viewModelScope.launch {
+            container.registry.remove(extension.id)
+            container.storage.delete(extension.id)
+            installedBytes = container.storage.installedBytes()
+            message = "${extension.name} uninstalled"
+        }
+    }
+
+    fun setEnabled(extension: InstalledExtension, enabled: Boolean) {
+        viewModelScope.launch {
+            container.registry.setEnabled(extension.id, enabled)
+            message = if (enabled) "${extension.name} enabled" else "${extension.name} disabled"
+        }
+    }
+
+    /** Called when a plugin throws while launching or composing. Two strikes disable it. */
+    fun onPluginFailure(extension: InstalledExtension) {
+        viewModelScope.launch {
+            val updated = container.registry.recordLaunchCrash(extension.id)
+            message = if (updated != null && !updated.enabled) {
+                "${extension.name} crashed twice and was disabled."
+            } else {
+                "${extension.name} crashed. It will be disabled if it crashes again."
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- store
+
+    fun loadStore(force: Boolean = false) {
+        if (store.loading) return
+        if (!force && store.index != null) return
+        store = store.copy(loading = true, error = null)
+        viewModelScope.launch {
+            try {
+                store = StoreState(loading = false, index = container.store.load())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: HubException) {
+                store = StoreState(loading = false, index = null, error = e.message)
+            } catch (e: Exception) {
+                store = StoreState(
+                    loading = false,
+                    index = null,
+                    error = "Could not load the store: ${e.message ?: e::class.java.simpleName}",
+                )
+            }
+        }
+    }
+
+    fun installFromStore(entry: StoreEntry) = fetchPreview(entry.repo)
+
+    // ---------------------------------------------------------------- settings
+
+    fun setTheme(mode: ThemeMode) = launchSetting { container.settings.setTheme(mode) }
+
+    fun setSafeMode(enabled: Boolean) = launchSetting {
+        container.settings.setSafeMode(enabled)
+        message = if (enabled) "Safe mode is on: extensions will not load." else "Safe mode is off."
+    }
+
+    fun setAllowRoot(enabled: Boolean) = launchSetting {
+        container.settings.setAllowRoot(enabled)
+        message = if (enabled) "Extensions with root approval can now run as root." else "Superuser access for extensions is off."
+    }
+
+    fun setStoreUrl(url: String) = launchSetting {
+        container.settings.setStoreUrl(url)
+        store = StoreState()
+        message = "Store URL saved"
+    }
+
+    fun setGithubToken(token: String) = launchSetting {
+        container.settings.setGithubToken(token)
+        message = "GitHub token saved"
+    }
+
+    fun clearCache() {
+        viewModelScope.launch {
+            container.storage.clearCaches()
+            installedBytes = container.storage.installedBytes()
+            message = "Download and dex caches cleared"
+        }
+    }
+
+    fun restoreBundledSamples() {
+        viewModelScope.launch {
+            container.bundled.reinstall()
+            installedBytes = container.storage.installedBytes()
+            message = "Bundled samples restored"
+        }
+    }
+
+    fun refreshStorageSize() {
+        viewModelScope.launch { installedBytes = container.storage.installedBytes() }
+    }
+
+    fun refreshRootStatus() {
+        viewModelScope.launch { rootStatus = container.root.detect(force = true) }
+    }
+
+    fun clearRootLog() {
+        viewModelScope.launch { container.rootAudit.clear() }
+    }
+
+    fun consumeMessage() {
+        message = null
+    }
+
+    private fun launchSetting(block: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                message = "Could not save that setting: ${e.message ?: e::class.java.simpleName}"
+            }
+        }
+    }
+}

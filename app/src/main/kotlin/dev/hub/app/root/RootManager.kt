@@ -1,0 +1,121 @@
+package dev.hub.app.root
+
+import android.content.Context
+import dev.hub.app.data.HubSettings
+import dev.hub.sdk.RootResult
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/**
+ * Runs commands through the device's `su` binary (Magisk, KernelSU, APatch and friends all accept
+ * `su -c`).
+ *
+ * Root is opt-in three times over: the plugin declares the `root` permission, the user approves it
+ * at install, and the global switch in Settings must be on. Every command is serialized, timed out
+ * and written to the audit log.
+ */
+class RootManager(
+    @Suppress("unused") private val context: Context,
+    private val settingsProvider: () -> HubSettings,
+    private val audit: RootAuditLog,
+) {
+
+    enum class Status { UNKNOWN, GRANTED, DENIED, UNAVAILABLE }
+
+    private val mutex = Mutex()
+
+    @Volatile
+    private var cachedStatus: Status = Status.UNKNOWN
+
+    @Volatile
+    private var detectedAt: Long = 0L
+
+    /** Cached probe of the su binary. Pass [force] after the user grants access in their root app. */
+    suspend fun detect(force: Boolean = false): Status {
+        val now = System.currentTimeMillis()
+        if (!force && cachedStatus != Status.UNKNOWN && now - detectedAt < PROBE_TTL_MS) return cachedStatus
+        val probed = probe()
+        cachedStatus = probed
+        detectedAt = now
+        return probed
+    }
+
+    /** True when root is usable right now for this process. */
+    fun isAllowed(): Boolean {
+        val settings = settingsProvider()
+        return settings.allowRoot && !settings.safeMode && cachedStatus == Status.GRANTED
+    }
+
+    suspend fun exec(
+        extensionId: String,
+        extensionName: String,
+        argv: List<String>,
+        timeoutMs: Long,
+    ): RootResult {
+        val settings = settingsProvider()
+        if (!settings.allowRoot || settings.safeMode) {
+            return RootResult(-1, "", "Superuser access is turned off in Hub settings.")
+        }
+        if (argv.isEmpty()) return RootResult(-1, "", "No command was given.")
+        if (detect() != Status.GRANTED) {
+            return RootResult(-1, "", "Superuser access is not available. Approve the request in your root manager and try again.")
+        }
+
+        val result = mutex.withLock { run(argv.map(::quote).joinToString(" "), timeoutMs) }
+        audit.record(extensionId, extensionName, argv, result.exitCode)
+        return result
+    }
+
+    private suspend fun run(command: String, timeoutMs: Long): RootResult = withContext(Dispatchers.IO) {
+        coroutineScope {
+            try {
+                val process = ProcessBuilder("su", "-c", command).start()
+                process.outputStream.close()
+                val stdout = async { process.inputStream.bufferedReader().use { readLimited(it) } }
+                val stderr = async { process.errorStream.bufferedReader().use { readLimited(it) } }
+                val finished = process.waitFor(timeoutMs.coerceIn(1_000L, 60_000L), TimeUnit.MILLISECONDS)
+                if (!finished) process.destroyForcibly()
+                val out = stdout.await()
+                val err = stderr.await()
+                if (!finished) {
+                    RootResult(-1, out, err.ifBlank { "Command timed out after ${timeoutMs}ms." })
+                } else {
+                    RootResult(process.exitValue(), out, err)
+                }
+            } catch (e: Exception) {
+                RootResult(-1, "", "Could not start su: ${e.message ?: e::class.java.simpleName}")
+            }
+        }
+    }
+
+    private fun readLimited(reader: java.io.BufferedReader): String {
+        val builder = StringBuilder()
+        val buffer = CharArray(4096)
+        while (true) {
+            val read = reader.read(buffer)
+            if (read < 0) break
+            if (builder.length >= MAX_OUTPUT_CHARS) break
+            builder.append(buffer, 0, minOf(read, MAX_OUTPUT_CHARS - builder.length))
+        }
+        return builder.toString()
+    }
+
+    private suspend fun probe(): Status {
+        val result = run("id", 8_000L)
+        if (result.stderr.startsWith("Could not start su")) return Status.UNAVAILABLE
+        return if (result.exitCode == 0 && result.stdout.contains("uid=0")) Status.GRANTED else Status.DENIED
+    }
+
+    /** Single-quotes one argument so the shell treats it as literal text. */
+    private fun quote(argument: String): String = "'" + argument.replace("'", "'\\''") + "'"
+
+    companion object {
+        private const val PROBE_TTL_MS = 60_000L
+        private const val MAX_OUTPUT_CHARS = 64 * 1024
+    }
+}

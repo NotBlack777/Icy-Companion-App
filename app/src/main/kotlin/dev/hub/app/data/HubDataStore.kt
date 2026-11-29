@@ -1,0 +1,26 @@
+package dev.hub.app.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+
+/** The single preference store holding the extension registry and Hub's settings. */
+val Context.hubDataStore: DataStore<Preferences> by preferencesDataStore(name = "hub")
+
+object HubKeys {
+    val EXTENSIONS = stringPreferencesKey("extensions_json")
+    val THEME = stringPreferencesKey("theme")
+    val SAFE_MODE = booleanPreferencesKey("safe_mode")
+    val STORE_URL = stringPreferencesKey("store_url")
+    val GITHUB_TOKEN = stringPreferencesKey("github_token")
+    val BUNDLED_SEEDED = booleanPreferencesKey("bundled_seeded")
+    val ALLOW_ROOT = booleanPreferencesKey("allow_root")
+    val ROOT_LOG = stringPreferencesKey("root_log")
+}
+
+/** Where the Store tab reads its curated list from. Editable in Settings. */
+const val DEFAULT_STORE_URL =
+    "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/store.json"

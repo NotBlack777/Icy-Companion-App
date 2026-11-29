@@ -1,0 +1,11 @@
+{
+  "id": "template",
+  "name": "Template Extension",
+  "version": "1.0.0",
+  "icon": "🧩",
+  "entryClass": "dev.hub.template.TemplateExtension",
+  "permissions": ["vibrate"],
+  "author": "Your Name",
+  "description": "A starter extension: one class, one Compose screen, a toast, haptics and private storage.",
+  "minHubVersion": "1.0.0"
+}

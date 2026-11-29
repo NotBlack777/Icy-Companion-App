@@ -1,0 +1,395 @@
+package dev.hub.app.ui
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.hub.app.data.InstalledExtension
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+fun HomeScreen(
+    extensions: List<InstalledExtension>,
+    busyIds: Set<String>,
+    safeMode: Boolean,
+    onOpen: (InstalledExtension) -> Unit,
+    onAdd: () -> Unit,
+    onCheckUpdate: (InstalledExtension) -> Unit,
+    onUninstall: (InstalledExtension) -> Unit,
+    onSetEnabled: (InstalledExtension, Boolean) -> Unit,
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var actionsFor by remember { mutableStateOf<InstalledExtension?>(null) }
+    var infoFor by remember { mutableStateOf<InstalledExtension?>(null) }
+    var uninstallFor by remember { mutableStateOf<InstalledExtension?>(null) }
+
+    val filtered = remember(extensions, query) {
+        val needle = query.trim()
+        if (needle.isEmpty()) {
+            extensions
+        } else {
+            extensions.filter {
+                it.name.contains(needle, ignoreCase = true) ||
+                    it.id.contains(needle, ignoreCase = true) ||
+                    it.author.contains(needle, ignoreCase = true)
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp),
+    ) {
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Hub", fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    text = if (extensions.isEmpty()) "No extensions yet" else "${extensions.size} installed",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 13.sp,
+                )
+            }
+            if (safeMode) {
+                AssistChip(
+                    onClick = {},
+                    label = { Text("Safe mode") },
+                    leadingIcon = { Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Search extensions") },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { query = "" }) {
+                        Icon(Icons.Default.Close, contentDescription = "Clear search")
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+        )
+
+        Spacer(Modifier.height(14.dp))
+
+        when {
+            extensions.isEmpty() -> EmptyHub(onAdd = onAdd, modifier = Modifier.fillMaxSize())
+            filtered.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                Text(
+                    text = "No extension matches \"$query\".",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 32.dp),
+                )
+            }
+            else -> LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 120.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(filtered, key = { it.id }) { extension ->
+                    ExtensionTile(
+                        extension = extension,
+                        busy = extension.id in busyIds,
+                        onClick = { onOpen(extension) },
+                        onLongClick = { actionsFor = extension },
+                    )
+                }
+            }
+        }
+    }
+
+    actionsFor?.let { extension ->
+        ModalBottomSheet(
+            onDismissRequest = { actionsFor = null },
+            containerColor = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(Modifier.padding(bottom = 24.dp)) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(extension.icon, fontSize = 34.sp)
+                    Spacer(Modifier.size(14.dp))
+                    Column {
+                        Text(extension.name, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+                        Text(
+                            "v${extension.version} · ${extension.source}",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                SheetAction("Open", Icons.Default.PlayArrow) {
+                    actionsFor = null
+                    onOpen(extension)
+                }
+                SheetAction("Info", Icons.Default.Info) {
+                    actionsFor = null
+                    infoFor = extension
+                }
+                if (extension.repo != null) {
+                    SheetAction("Check for update", Icons.Default.Refresh) {
+                        actionsFor = null
+                        onCheckUpdate(extension)
+                    }
+                }
+                SheetAction(
+                    if (extension.enabled) "Disable" else "Enable",
+                    Icons.Default.Warning,
+                ) {
+                    actionsFor = null
+                    onSetEnabled(extension, !extension.enabled)
+                }
+                SheetAction("Uninstall", Icons.Default.Delete, danger = true) {
+                    actionsFor = null
+                    uninstallFor = extension
+                }
+            }
+        }
+    }
+
+    infoFor?.let { extension ->
+        ExtensionInfoDialog(extension = extension, onDismiss = { infoFor = null })
+    }
+
+    uninstallFor?.let { extension ->
+        AlertDialog(
+            onDismissRequest = { uninstallFor = null },
+            title = { Text("Uninstall ${extension.name}?") },
+            text = {
+                Text("The plugin code and its private storage are deleted. This cannot be undone.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    uninstallFor = null
+                    onUninstall(extension)
+                }) { Text("Uninstall", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { uninstallFor = null }) { Text("Cancel") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ExtensionTile(
+    extension: InstalledExtension,
+    busy: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    Card(
+        modifier = Modifier
+            .aspectRatio(0.92f)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(verticalAlignment = Alignment.Top) {
+                Text(extension.icon.ifBlank { "🧩" }, fontSize = 34.sp)
+                Spacer(Modifier.weight(1f))
+                when {
+                    busy -> Text("…", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    extension.updateAvailable -> Surface(
+                        color = MaterialTheme.colorScheme.primary,
+                        shape = CircleShape,
+                    ) {
+                        Text(
+                            text = "  UPDATE  ",
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.padding(vertical = 3.dp),
+                        )
+                    }
+                }
+            }
+            Column {
+                Text(
+                    text = extension.name,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = if (extension.enabled) "v${extension.version}" else "disabled",
+                    fontSize = 11.sp,
+                    color = if (extension.enabled) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.error
+                    },
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyHub(onAdd: () -> Unit, modifier: Modifier = Modifier) {
+    Box(modifier, contentAlignment = Alignment.TopCenter) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(top = 24.dp, bottom = 120.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text("🧩", fontSize = 56.sp)
+            Spacer(Modifier.height(12.dp))
+            Text("Nothing installed yet", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "Add an extension from any GitHub repository that publishes a release with a manifest.json and a compiled plugin .apk.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(20.dp))
+            Button(onClick = onAdd) { Text("Add extension") }
+        }
+    }
+}
+
+@Composable
+private fun SheetAction(
+    label: String,
+    icon: ImageVector,
+    danger: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = onClick, onLongClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.size(16.dp))
+        Text(
+            text = label,
+            color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            fontSize = 15.sp,
+        )
+    }
+}
+
+@Composable
+private fun ExtensionInfoDialog(extension: InstalledExtension, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("${extension.icon} ${extension.name}") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                InfoRow("Version", extension.version)
+                InfoRow("Author", extension.author.ifBlank { "unknown" })
+                InfoRow("Extension id", extension.id)
+                InfoRow("Source", extension.source)
+                InfoRow("Release", extension.releaseTag ?: "bundled")
+                InfoRow("Entry class", extension.entryClass)
+                InfoRow("Installed", formatDate(extension.installedAt))
+                InfoRow("Permissions", extension.permissions.ifEmpty { listOf("none") }.joinToString(", "))
+                InfoRow("Launch crashes", "${extension.launchCrashes}")
+                if (extension.description.isNotBlank()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(extension.description, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
+@Composable
+private fun InfoRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(width = 96.dp, height = 18.dp),
+        )
+        Text(value, fontSize = 12.sp, modifier = Modifier.weight(1f))
+    }
+}

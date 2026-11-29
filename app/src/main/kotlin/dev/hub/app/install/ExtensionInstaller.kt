@@ -1,0 +1,248 @@
+package dev.hub.app.install
+
+import android.content.Context
+import dev.hub.app.data.ExtensionManifest
+import dev.hub.app.data.ExtensionRepository
+import dev.hub.app.data.InstalledExtension
+import dev.hub.app.data.compareVersions
+import dev.hub.app.data.isVersionAtLeast
+import dev.hub.app.github.GitHubClient
+import dev.hub.app.github.HubException
+import dev.hub.app.github.RepoRef
+import dev.hub.app.plugin.ExtensionStorage
+import dalvik.system.DexClassLoader
+import dev.hub.sdk.HubExtension
+import dev.hub.sdk.HubSdk
+import java.io.File
+import java.util.zip.ZipFile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+
+/** A release that passed every check but is not written to disk yet. */
+data class PendingInstall(
+    val manifest: ExtensionManifest,
+    val repo: RepoRef,
+    val releaseTag: String,
+    val apkFile: File,
+    val manifestJson: String,
+    val updating: InstalledExtension? = null,
+)
+
+/**
+ * The install pipeline from the README: fetch the release, read and validate the manifest, check
+ * the entry class really exists, then write into private storage as read-only files.
+ */
+class ExtensionInstaller(
+    private val context: Context,
+    private val repository: ExtensionRepository,
+    private val github: GitHubClient,
+    private val storage: ExtensionStorage,
+    private val json: Json,
+) {
+
+    /**
+     * Downloads and validates a release without touching the registry. The UI shows the returned
+     * permissions and warning before calling [install].
+     */
+    suspend fun prepare(repo: RepoRef, updating: InstalledExtension? = null): PendingInstall =
+        withContext(Dispatchers.IO) {
+            val release = github.latestRelease(repo)
+
+            val manifestAsset = release.assetNamed(HubSdk.MANIFEST_ASSET)
+                ?: throw HubException(
+                    "The latest release of ${repo.slug} (${release.tagName}) has no manifest.json asset.\n\n" +
+                        "The publishing workflow must attach manifest.json next to the .apk.",
+                )
+            val apkAsset = release.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
+                ?: throw HubException(
+                    "The latest release of ${repo.slug} (${release.tagName}) has no .apk asset.\n\n" +
+                        "Tag a release that contains a compiled plugin.",
+                )
+
+            val manifestText = github.fetchText(manifestAsset.downloadUrl)
+            val manifest = parseManifest(manifestText)
+            validateOrThrow(manifest, repo.slug)
+
+            if (updating != null && manifest.id != updating.id) {
+                throw HubException(
+                    "That release publishes \"${manifest.id}\", but the extension being updated is \"${updating.id}\". " +
+                        "Uninstall the old extension first if this is intentional.",
+                )
+            }
+            val existing = repository.get(manifest.id)
+            if (existing != null && existing.id != updating?.id) {
+                throw HubException(
+                    "An extension with the id \"${manifest.id}\" is already installed.\n\n" +
+                        "Uninstall it first if you want to replace it with this repository.",
+                )
+            }
+
+            val temp = storage.downloadTemp("${manifest.id}-${System.currentTimeMillis()}.apk")
+            github.download(apkAsset.downloadUrl, temp)
+
+            verifyEntryClass(manifest, temp)?.let { problem ->
+                temp.delete()
+                throw HubException(problem)
+            }
+
+            PendingInstall(
+                manifest = manifest,
+                repo = repo,
+                releaseTag = release.tagName,
+                apkFile = temp,
+                manifestJson = manifestText,
+                updating = updating,
+            )
+        }
+
+    /** Writes a pending install to private storage and registers it. */
+    suspend fun install(pending: PendingInstall): InstalledExtension = withContext(Dispatchers.IO) {
+        commit(
+            manifest = pending.manifest,
+            apk = pending.apkFile,
+            manifestJson = pending.manifestJson,
+            repo = pending.repo.slug,
+            releaseTag = pending.releaseTag,
+        )
+    }
+
+    /** Installs one of the sample plugins shipped inside Hub's assets. */
+    suspend fun installBundled(apkAssetName: String, manifestText: String): InstalledExtension =
+        withContext(Dispatchers.IO) {
+            val manifest = parseManifest(manifestText)
+            validateOrThrow(manifest, "the bundled samples")
+
+            val temp = storage.downloadTemp("${manifest.id}-bundled.apk")
+            context.assets.open("bundled/$apkAssetName").use { input ->
+                temp.outputStream().use { output -> input.copyTo(output) }
+            }
+
+            verifyEntryClass(manifest, temp)?.let { problem ->
+                temp.delete()
+                throw HubException(problem)
+            }
+
+            commit(manifest, temp, manifestText, repo = null, releaseTag = null)
+        }
+
+    /** The version published in the repository's latest release manifest, or null when unknown. */
+    suspend fun remoteVersion(repo: RepoRef): String? = withContext(Dispatchers.IO) {
+        val release = github.latestRelease(repo)
+        val asset = release.assetNamed(HubSdk.MANIFEST_ASSET) ?: return@withContext null
+        val manifest = parseManifest(github.fetchText(asset.downloadUrl))
+        manifest.version
+    }
+
+    fun parseManifest(text: String): ExtensionManifest = try {
+        json.decodeFromString(ExtensionManifest.serializer(), text)
+    } catch (e: Exception) {
+        throw HubException(
+            "manifest.json is not a valid Hub manifest.\n\n" +
+                (e.message?.take(200) ?: "A required field is missing."),
+        )
+    }
+
+    private fun validateOrThrow(manifest: ExtensionManifest, source: String) {
+        val problems = ManifestValidator.validate(manifest)
+        if (problems.isNotEmpty()) {
+            throw HubException(
+                "The manifest in $source has problems:\n\n" + problems.joinToString("\n") { "• $it" },
+            )
+        }
+        if (!isVersionAtLeast(HubSdk.VERSION, manifest.minHubVersion)) {
+            throw HubException(
+                "${manifest.name} ${manifest.version} needs Hub ${manifest.minHubVersion} or newer.\n\n" +
+                    "This is Hub ${HubSdk.VERSION}. Update Hub and try again.",
+            )
+        }
+    }
+
+    private suspend fun commit(
+        manifest: ExtensionManifest,
+        apk: File,
+        manifestJson: String,
+        repo: String?,
+        releaseTag: String?,
+    ): InstalledExtension {
+        val previous = repository.get(manifest.id)
+
+        val dir = storage.prepareInstallDir(manifest.id)
+        val apkTarget = File(dir, ExtensionStorage.APK_NAME)
+        apk.copyTo(apkTarget, overwrite = true)
+        File(dir, ExtensionStorage.MANIFEST_NAME).writeText(manifestJson)
+        storage.markInstallReadOnly(manifest.id)
+
+        val record = InstalledExtension(
+            id = manifest.id,
+            name = manifest.name,
+            version = manifest.version,
+            entryClass = manifest.entryClass,
+            icon = manifest.icon.ifBlank { "🧩" },
+            permissions = manifest.permissionIds,
+            author = manifest.author,
+            description = manifest.description,
+            repo = repo ?: previous?.repo,
+            releaseTag = releaseTag ?: previous?.releaseTag,
+            installedAt = System.currentTimeMillis(),
+            enabled = previous?.enabled ?: true,
+            launchCrashes = 0,
+            latestVersion = null,
+        )
+        repository.upsert(record)
+        if (previous != null && previous.id == record.id) {
+            // The plugin's own data directory is deliberately left alone across updates.
+        }
+        apk.delete()
+        return record
+    }
+
+    /**
+     * Proves the declared entry class is really in the archive and implements the SDK interface,
+     * using exactly the class loader Hub will use at launch time.
+     */
+    private fun verifyEntryClass(manifest: ExtensionManifest, apk: File): String? {
+        return try {
+            if (!containsDex(apk)) {
+                return "The .apk has no classes.dex, so there is no plugin code to load."
+            }
+            // Loaded from the APK, exactly as Hub does at launch: this covers multi-dex plugins,
+            // whose entry class is not necessarily in classes.dex.
+            storage.markReadOnly(apk)
+            val loader = DexClassLoader(
+                apk.absolutePath,
+                storage.codeCacheFor(manifest.id).absolutePath,
+                null,
+                HubExtension::class.java.classLoader,
+            )
+            val type = Class.forName(manifest.entryClass, false, loader)
+            if (!HubExtension::class.java.isAssignableFrom(type)) {
+                "entryClass ${manifest.entryClass} does not implement dev.hub.sdk.HubExtension."
+            } else {
+                null
+            }
+        } catch (_: ClassNotFoundException) {
+            "entryClass ${manifest.entryClass} was not found in the plugin. Check the class name in manifest.json."
+        } catch (t: Throwable) {
+            "Hub could not load the plugin code: ${t.message ?: t::class.java.simpleName}"
+        }
+    }
+
+    /** True when the archive has at least one dex, including the extra ones of a multi-dex build. */
+    private fun containsDex(apk: File): Boolean = try {
+        ZipFile(apk).use { zip ->
+            zip.entries().asSequence().any { entry ->
+                DEX_ENTRY.matches(entry.name) && entry.size > 0L
+            }
+        }
+    } catch (_: Exception) {
+        false
+    }
+
+    /** True when the newer manifest is older than what is installed, which Hub refuses to apply. */
+    fun isDowngrade(incoming: String, installed: String): Boolean = compareVersions(incoming, installed) < 0
+
+    private companion object {
+        val DEX_ENTRY = Regex("classes([2-9]|[1-9][0-9]+)?\\.dex")
+    }
+}
