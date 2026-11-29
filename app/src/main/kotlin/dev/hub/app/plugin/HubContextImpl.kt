@@ -75,21 +75,20 @@ class HubContextImpl(
     }
 
     override fun requestPermission(permission: HubPermission, onResult: (Boolean) -> Unit) {
-        if (permission !in approvedPermissions) {
-            onResult(false)
-            return
-        }
-        if (isPermissionGranted(permission)) {
-            onResult(true)
-            return
-        }
-        if (permission.androidPermissions.isEmpty()) {
-            onResult(true)
-            return
-        }
-        permissions.request(permission.androidPermissions) { granted ->
+        // Every result, including the immediate refusals, lands on the main thread so a plugin
+        // can touch its own UI state without caring where the answer came from.
+        fun reply(granted: Boolean) {
             mainHandler.post { onResult(granted) }
         }
+        if (permission !in approvedPermissions) {
+            reply(false)
+            return
+        }
+        if (isPermissionGranted(permission) || permission.androidPermissions.isEmpty()) {
+            reply(true)
+            return
+        }
+        permissions.request(permission.androidPermissions) { granted -> reply(granted) }
     }
 
     override val hasRoot: Boolean

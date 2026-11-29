@@ -96,16 +96,15 @@ private class Game2048 {
                 }
             }
 
+            // Compact first: equal tiles separated by gaps ([2,0,2,0]) must still merge, and
+            // each tile may take part in at most one merge per move.
+            val compacted = values.filter { it != 0 }
             val merged = IntArray(SIZE)
             var write = 0
             var index = 0
-            while (index < SIZE) {
-                val current = values[index]
-                if (current == 0) {
-                    index++
-                    continue
-                }
-                if (index + 1 < SIZE && values[index + 1] == current) {
+            while (index < compacted.size) {
+                val current = compacted[index]
+                if (index + 1 < compacted.size && compacted[index + 1] == current) {
                     val combined = current * 2
                     merged[write] = combined
                     gained += combined
@@ -138,7 +137,7 @@ private class Game2048 {
         tiles = next
         score += gained
         spawn()
-        over = !movesAvailable(next)
+        over = !movesAvailable(tiles)
     }
 
     private fun spawn() {

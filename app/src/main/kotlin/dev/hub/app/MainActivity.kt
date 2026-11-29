@@ -5,19 +5,16 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import dev.hub.app.plugin.PermissionRequestHost
+import dev.hub.app.plugin.PermissionLauncher
 import dev.hub.app.ui.HubApp
 
-class MainActivity : ComponentActivity(), PermissionRequestHost {
-
-    private var pendingResult: ((Boolean) -> Unit)? = null
+class MainActivity : ComponentActivity(), PermissionLauncher {
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
-            val granted = results.values.all { it }
-            val callback = pendingResult
-            pendingResult = null
-            callback?.invoke(granted)
+            // The bridge owns the pending callback, so the answer still reaches the plugin after
+            // the activity was recreated.
+            (application as HubApplication).container.permissions.deliver(results)
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -30,21 +27,13 @@ class MainActivity : ComponentActivity(), PermissionRequestHost {
         }
     }
 
-    override fun request(permissions: List<String>, onResult: (Boolean) -> Unit) {
-        if (permissions.isEmpty()) {
-            onResult(true)
-            return
-        }
-        pendingResult?.invoke(false)
-        pendingResult = onResult
-        val launched = runCatching { permissionLauncher.launch(permissions.toTypedArray()) }
-        if (launched.isFailure) {
-            pendingResult = null
-            onResult(false)
-        }
+    override fun launch(permissions: List<String>) {
+        permissionLauncher.launch(permissions.toTypedArray())
     }
 
     override fun onDestroy() {
+        // Only detach: a pending request must survive recreation, since the OS answer is
+        // delivered to the next activity instance.
         (application as HubApplication).container.permissions.detach(this)
         super.onDestroy()
     }

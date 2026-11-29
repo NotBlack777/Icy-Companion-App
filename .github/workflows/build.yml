@@ -3,6 +3,7 @@ name: Build Hub
 on:
   push:
     branches: [main, master, "freebuff/**"]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 

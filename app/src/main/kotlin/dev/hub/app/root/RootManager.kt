@@ -67,7 +67,8 @@ class RootManager(
         }
 
         val result = mutex.withLock { run(argv.map(::quote).joinToString(" "), timeoutMs) }
-        audit.record(extensionId, extensionName, argv, result.exitCode)
+        // A failed audit write must never turn a completed command into a failure.
+        runCatching { audit.record(extensionId, extensionName, argv, result.exitCode) }
         return result
     }
 
@@ -79,9 +80,15 @@ class RootManager(
                 val stdout = async { process.inputStream.bufferedReader().use { readLimited(it) } }
                 val stderr = async { process.errorStream.bufferedReader().use { readLimited(it) } }
                 val finished = process.waitFor(timeoutMs.coerceIn(1_000L, 60_000L), TimeUnit.MILLISECONDS)
-                if (!finished) process.destroyForcibly()
-                val out = stdout.await()
-                val err = stderr.await()
+                if (!finished) {
+                    process.destroyForcibly()
+                    // Closing the pipes releases the readers even when a descendant of `su` still
+                    // holds them open, so the timeout really bounds this call.
+                    runCatching { process.inputStream.close() }
+                    runCatching { process.errorStream.close() }
+                }
+                val out = runCatching { stdout.await() }.getOrDefault("")
+                val err = runCatching { stderr.await() }.getOrDefault("")
                 if (!finished) {
                     RootResult(-1, out, err.ifBlank { "Command timed out after ${timeoutMs}ms." })
                 } else {
@@ -99,8 +106,10 @@ class RootManager(
         while (true) {
             val read = reader.read(buffer)
             if (read < 0) break
-            if (builder.length >= MAX_OUTPUT_CHARS) break
-            builder.append(buffer, 0, minOf(read, MAX_OUTPUT_CHARS - builder.length))
+            // Keep draining after the cap so a chatty command is never blocked on a full pipe.
+            val room = MAX_OUTPUT_CHARS - builder.length
+            if (room <= 0) continue
+            builder.append(buffer, 0, minOf(read, room))
         }
         return builder.toString()
     }

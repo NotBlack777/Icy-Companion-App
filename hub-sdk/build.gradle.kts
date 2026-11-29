@@ -1,8 +1,16 @@
+import org.gradle.api.publish.maven.MavenPublication
+
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
+    `maven-publish`
 }
+
+// Sensible defaults for local/publishToMavenLocal builds. JitPack overrides both with its own
+// coordinates when it builds this module for a tag.
+group = "dev.hub.sdk"
+version = "1.0.0"
 
 android {
     namespace = "dev.hub.sdk"
@@ -16,6 +24,14 @@ android {
 
     buildFeatures {
         compose = true
+    }
+
+    // Exposes the release variant as a Maven component, which is what lets JitPack (and any
+    // other Maven repository) publish hub-sdk for plugin authors to depend on.
+    publishing {
+        singleVariant("release") {
+            withSourcesJar()
+        }
     }
 
     compileOptions {
@@ -34,4 +50,15 @@ dependencies {
     api(platform(libs.androidx.compose.bom))
     api(libs.androidx.compose.runtime)
     api(libs.kotlinx.coroutines.core)
+}
+
+afterEvaluate {
+    publishing {
+        publications {
+            create<MavenPublication>("release") {
+                from(components["release"])
+                artifactId = "hub-sdk"
+            }
+        }
+    }
 }

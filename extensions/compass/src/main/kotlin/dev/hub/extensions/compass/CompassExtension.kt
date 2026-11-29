@@ -1,7 +1,10 @@
 package dev.hub.extensions.compass
 
+import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorManager
+import android.view.Surface
+import android.view.WindowManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -65,14 +68,28 @@ private fun CompassScreen(hub: HubContext) {
     val sensorsApproved = HubPermission.SENSORS in hub.approvedPermissions
     val hasSensor = remember(sensorsApproved) { sensorsApproved && hub.sensors.hasRotationVector() }
 
-    LaunchedEffect(hasSensor) {
+    // Hub's activity rotates, so the sensor axes are remapped to the way the screen is currently
+    // held before the heading means anything.
+    val displayRotation = remember(hub) { screenRotation(hub.context) }
+
+    LaunchedEffect(hasSensor, displayRotation) {
         if (!hasSensor) return@LaunchedEffect
         var smoothed = 0f
         hub.sensors.stream(Sensor.TYPE_ROTATION_VECTOR).collect { values ->
             val rotation = FloatArray(9)
             SensorManager.getRotationMatrixFromVector(rotation, values)
+            val adjusted = FloatArray(9)
+            val remapped = when (displayRotation) {
+                Surface.ROTATION_90 ->
+                    SensorManager.remapCoordinateSystem(rotation, SensorManager.AXIS_Y, SensorManager.AXIS_MINUS_X, adjusted)
+                Surface.ROTATION_180 ->
+                    SensorManager.remapCoordinateSystem(rotation, SensorManager.AXIS_MINUS_X, SensorManager.AXIS_MINUS_Y, adjusted)
+                Surface.ROTATION_270 ->
+                    SensorManager.remapCoordinateSystem(rotation, SensorManager.AXIS_MINUS_Y, SensorManager.AXIS_X, adjusted)
+                else -> false
+            }
             val orientation = FloatArray(3)
-            SensorManager.getOrientation(rotation, orientation)
+            SensorManager.getOrientation(if (remapped) adjusted else rotation, orientation)
             val degrees = ((Math.toDegrees(orientation[0].toDouble()) + 360.0) % 360.0).toFloat()
             // Follow the shortest path so crossing north does not spin the needle.
             var delta = degrees - smoothed
@@ -188,6 +205,13 @@ private fun CompassScreen(hub: HubContext) {
             textAlign = TextAlign.Center,
         )
     }
+}
+
+/** The display's current rotation, or ROTATION_0 when the device does not report one. */
+@Suppress("DEPRECATION")
+private fun screenRotation(context: Context): Int {
+    val manager = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+    return runCatching { manager?.defaultDisplay?.rotation }.getOrNull() ?: Surface.ROTATION_0
 }
 
 private fun cardinalOf(degrees: Float): String {

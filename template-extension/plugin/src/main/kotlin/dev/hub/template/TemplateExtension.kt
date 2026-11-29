@@ -1,6 +1,8 @@
 package dev.hub.template
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -51,6 +53,8 @@ class TemplateExtension : HubExtension {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                // Keeps the Close button reachable on short screens and in landscape.
+                .verticalScroll(rememberScrollState())
                 .background(MaterialTheme.colorScheme.background)
                 .padding(24.dp),
             verticalArrangement = Arrangement.Center,

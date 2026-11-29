@@ -1,34 +1,79 @@
 package dev.hub.app.plugin
 
-/** Implemented by MainActivity, which owns the runtime permission launcher. */
+/** Implemented by plugins' host services. [onResult] must always be called exactly once. */
 interface PermissionRequestHost {
-    /** Launches the OS dialog. [onResult] must always be called exactly once. */
     fun request(permissions: List<String>, onResult: (Boolean) -> Unit)
+}
+
+/** Implemented by MainActivity: shows the OS dialog and reports the result to the bridge. */
+interface PermissionLauncher {
+    fun launch(permissions: List<String>)
 }
 
 /**
  * The container-level bridge: plugins hold this, the activity attaches itself while it is alive.
+ *
+ * The pending callback lives here rather than in the activity, so a rotation or other recreation
+ * between the request and the OS answer still resolves the plugin's callback exactly once.
  * Outside an activity every request resolves to `false` instead of throwing.
  */
 class PermissionBridge : PermissionRequestHost {
 
-    @Volatile
-    private var host: PermissionRequestHost? = null
+    private val lock = Any()
+    private var launcher: PermissionLauncher? = null
+    private var pending: ((Boolean) -> Unit)? = null
+    private var awaiting: List<String> = emptyList()
 
-    fun attach(host: PermissionRequestHost) {
-        this.host = host
+    fun attach(launcher: PermissionLauncher) {
+        synchronized(lock) { this.launcher = launcher }
     }
 
-    fun detach(host: PermissionRequestHost) {
-        if (this.host === host) this.host = null
+    fun detach(launcher: PermissionLauncher) {
+        synchronized(lock) {
+            if (this.launcher === launcher) this.launcher = null
+        }
     }
 
     override fun request(permissions: List<String>, onResult: (Boolean) -> Unit) {
-        val current = host
+        if (permissions.isEmpty()) {
+            onResult(true)
+            return
+        }
+        val current = synchronized(lock) { launcher }
         if (current == null) {
             onResult(false)
-        } else {
-            current.request(permissions, onResult)
+            return
         }
+        val previous = synchronized(lock) {
+            val old = pending
+            pending = onResult
+            awaiting = permissions
+            old
+        }
+        // A second request supersedes the first; answer the abandoned one instead of dropping it.
+        previous?.invoke(false)
+
+        val launched = runCatching { current.launch(permissions) }
+        if (launched.isFailure) {
+            synchronized(lock) {
+                if (pending === onResult) {
+                    pending = null
+                    awaiting = emptyList()
+                }
+            }
+            onResult(false)
+        }
+    }
+
+    /** Called by the activity with the OS result, whoever is the current instance. */
+    fun deliver(results: Map<String, Boolean>) {
+        val (callback, requested) = synchronized(lock) {
+            val cb = pending
+            val req = awaiting
+            pending = null
+            awaiting = emptyList()
+            cb to req
+        }
+        callback?.invoke(requested.isNotEmpty() && requested.all { results[it] == true })
     }
 }

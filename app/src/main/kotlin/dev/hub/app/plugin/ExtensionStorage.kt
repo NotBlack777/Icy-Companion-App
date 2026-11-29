@@ -2,6 +2,7 @@ package dev.hub.app.plugin
 
 import android.content.Context
 import java.io.File
+import java.io.IOException
 
 /**
  * Where plugin code and plugin data live.
@@ -40,12 +41,49 @@ class ExtensionStorage(context: Context) {
 
     fun downloadTemp(name: String): File = File(downloadCache, name).apply { parentFile?.mkdirs() }
 
-    /** Empties the install directory so a new version can be written in place. */
-    fun prepareInstallDir(id: String): File {
-        val dir = dirFor(id)
-        dir.listFiles()?.forEach { it.delete() }
-        return dir
+    /** A clean directory beside the live install where the next version is written in full. */
+    fun stagingDir(id: String): File {
+        val staging = File(root, "$id.staging")
+        staging.deleteRecursively()
+        return staging.apply { mkdirs() }
     }
+
+    /**
+     * Swaps the staged directory in, keeping the current install as `<id>.previous` until
+     * [discardPrevious] runs. Nothing is removed before the new files are ready, so a failed
+     * update leaves the working version untouched.
+     */
+    fun publishStaged(id: String) {
+        val dir = File(root, id)
+        val staging = File(root, "$id.staging")
+        val backup = previousDir(id)
+        if (!staging.isDirectory) throw IOException("The staged files for $id are missing.")
+        backup.deleteRecursively()
+        if (dir.exists() && !dir.renameTo(backup)) {
+            staging.deleteRecursively()
+            throw IOException("Hub could not move the current installation of $id aside.")
+        }
+        if (!staging.renameTo(dir)) {
+            if (backup.exists()) backup.renameTo(dir)
+            staging.deleteRecursively()
+            throw IOException("Hub could not move the new installation of $id into place.")
+        }
+    }
+
+    /** Puts the previous install back after the registry refused the new version. */
+    fun restorePrevious(id: String) {
+        val backup = previousDir(id)
+        if (!backup.exists()) return
+        File(root, id).deleteRecursively()
+        backup.renameTo(File(root, id))
+    }
+
+    /** Drops the copy kept for rollback once the new version has been recorded. */
+    fun discardPrevious(id: String) {
+        previousDir(id).deleteRecursively()
+    }
+
+    private fun previousDir(id: String): File = File(root, "$id.previous")
 
     /** Android 14 requires code loaded from disk to be non-writable. */
     fun markReadOnly(file: File) {
@@ -53,15 +91,16 @@ class ExtensionStorage(context: Context) {
         runCatching { file.setWritable(false, false) }
     }
 
-    fun markInstallReadOnly(id: String) {
-        val dir = dirFor(id)
+    fun markInstallReadOnly(dir: File) {
         dir.listFiles()?.forEach { file ->
             if (file.isFile) markReadOnly(file)
         }
     }
 
     fun delete(id: String) {
-        dirFor(id).deleteRecursively()
+        File(root, id).deleteRecursively()
+        File(root, "$id.staging").deleteRecursively()
+        previousDir(id).deleteRecursively()
         File(codeCacheRoot, id).deleteRecursively()
         File(dataRoot, id).deleteRecursively()
         File(cacheRoot, id).deleteRecursively()

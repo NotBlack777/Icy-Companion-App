@@ -68,7 +68,12 @@ fun ExtensionHostScreen(
         if (safeMode || !record.enabled) {
             null
         } else {
-            container.runtime.open(record, onClose)
+            // Mark the launch before any plugin code runs: if loading or onCreate kills the
+            // process, the next start still counts a strike against this extension.
+            container.sessionMarker.mark(record.id)
+            val result = container.runtime.open(record, onClose)
+            if (result is PluginRuntime.OpenResult.Failed) container.sessionMarker.clear()
+            result
         }
     }
     val session = (opened as? PluginRuntime.OpenResult.Ready)?.session

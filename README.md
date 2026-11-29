@@ -146,6 +146,10 @@ Hub's own manifest declares the Android permissions; an extension can only use w
 the user approves at install time, exposed through `HubContext.approvedPermissions`. Runtime requests
 go through `HubContext.requestPermission`, which refuses anything not approved.
 
+These checks gate the SDK calls below; they are not a sandbox. A native plugin runs inside Hub's own
+process, so it also has Hub's Android permissions and can read Hub's private data whether or not a
+given permission was approved. Only install extensions whose code you trust.
+
 | id | Grants |
 | --- | --- |
 | `camera` | Camera access. |
@@ -250,8 +254,10 @@ See `store/README.md` for the schema.
 
 ## Limitations
 
-- Extensions are native code with no sandbox beyond the app's own process and permissions. That is
-  the design, and why install shows a warning; only install extensions whose source you trust.
+- Extensions are native code with no sandbox beyond the app's own process and permissions, so the
+  per-permission approvals only control the `HubContext` calls above; they do not stop plugin code
+  from using Hub's own privileges or reading Hub's private data. That is the design, and why install
+  shows a warning; only install extensions whose source you trust.
 - Extensions are not installed apps: they have no launcher icon, no background services and no
   access to Hub's internals beyond `HubContext`.
 - Hub targets API 37 but has been verified by compilation only; see the build log for the last

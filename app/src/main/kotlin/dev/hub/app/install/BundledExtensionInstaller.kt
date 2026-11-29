@@ -20,34 +20,50 @@ class BundledExtensionInstaller(
     private val json: Json,
 ) {
 
-    suspend fun ensureInstalled() = withContext(Dispatchers.IO) {
-        if (settings.isBundledSeeded()) return@withContext
+    /**
+     * Installs any bundled sample that is not present yet. Returns how many samples could not be
+     * installed; the seeding flag is only set once everything succeeded, so a failed sample is
+     * retried on the next launch instead of being forgotten.
+     */
+    suspend fun ensureInstalled(): Int = withContext(Dispatchers.IO) {
+        if (settings.isBundledSeeded()) return@withContext 0
 
         val assets = runCatching { context.assets.list("bundled")?.toList().orEmpty() }
             .getOrDefault(emptyList())
         val manifests = assets.filter { it.endsWith(".manifest.json") }
 
+        var failures = 0
         for (asset in manifests) {
             val text = runCatching {
                 context.assets.open("bundled/$asset").bufferedReader().use { it.readText() }
-            }.getOrNull() ?: continue
+            }.getOrNull()
+            if (text == null) {
+                failures++
+                continue
+            }
 
             val manifest = runCatching {
                 json.decodeFromString(ExtensionManifest.serializer(), text)
-            }.getOrNull() ?: continue
+            }.getOrNull()
+            if (manifest == null) {
+                failures++
+                continue
+            }
 
             if (repository.get(manifest.id) != null) continue
 
             val apkAsset = asset.removeSuffix(".manifest.json") + ".apk"
             runCatching { installer.installBundled(apkAsset, text) }
+                .onFailure { failures++ }
         }
 
-        settings.setBundledSeeded(true)
+        if (failures == 0) settings.setBundledSeeded(true)
+        failures
     }
 
-    /** Used by Settings → Restore bundled samples. */
-    suspend fun reinstall() {
+    /** Used by Settings → Restore bundled samples. Returns the number of failed installs. */
+    suspend fun reinstall(): Int {
         settings.setBundledSeeded(false)
-        ensureInstalled()
+        return ensureInstalled()
     }
 }

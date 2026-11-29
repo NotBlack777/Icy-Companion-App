@@ -75,6 +75,13 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
 
     BackHandler(enabled = route != Route.Home) { route = Route.Home }
 
+    // A prepared install is always reviewed on the Add screen, so "Update" from the home grid
+    // ends up in the same preview the store install flow uses.
+    val installPhase = vm.install.phase
+    LaunchedEffect(installPhase) {
+        if (installPhase == InstallState.Phase.PREVIEW) route = Route.Add
+    }
+
     when (val current = route) {
         is Route.Open -> ExtensionHostScreen(
             container = container,

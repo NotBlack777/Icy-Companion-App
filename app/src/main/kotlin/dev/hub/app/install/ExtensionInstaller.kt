@@ -77,6 +77,12 @@ class ExtensionInstaller(
                         "Uninstall it first if you want to replace it with this repository.",
                 )
             }
+            if (updating != null && isDowngrade(manifest.version, updating.version)) {
+                throw HubException(
+                    "${manifest.name} ${manifest.version} is older than the installed ${updating.version}.\n\n" +
+                        "Hub does not downgrade extensions.",
+                )
+            }
 
             val temp = storage.downloadTemp("${manifest.id}-${System.currentTimeMillis()}.apk")
             github.download(apkAsset.downloadUrl, temp)
@@ -167,11 +173,19 @@ class ExtensionInstaller(
     ): InstalledExtension {
         val previous = repository.get(manifest.id)
 
-        val dir = storage.prepareInstallDir(manifest.id)
-        val apkTarget = File(dir, ExtensionStorage.APK_NAME)
-        apk.copyTo(apkTarget, overwrite = true)
-        File(dir, ExtensionStorage.MANIFEST_NAME).writeText(manifestJson)
-        storage.markInstallReadOnly(manifest.id)
+        // The replacement is written into a staging directory first: the live install stays
+        // usable until every file of the new version is on disk.
+        val staging = storage.stagingDir(manifest.id)
+        try {
+            val apkTarget = File(staging, ExtensionStorage.APK_NAME)
+            apk.copyTo(apkTarget, overwrite = true)
+            File(staging, ExtensionStorage.MANIFEST_NAME).writeText(manifestJson)
+            storage.markInstallReadOnly(staging)
+        } catch (t: Throwable) {
+            staging.deleteRecursively()
+            throw t
+        }
+        storage.publishStaged(manifest.id)
 
         val record = InstalledExtension(
             id = manifest.id,
@@ -189,10 +203,14 @@ class ExtensionInstaller(
             launchCrashes = 0,
             latestVersion = null,
         )
-        repository.upsert(record)
-        if (previous != null && previous.id == record.id) {
-            // The plugin's own data directory is deliberately left alone across updates.
+        // The plugin's own data directory is deliberately left alone across updates.
+        try {
+            repository.upsert(record)
+        } catch (t: Throwable) {
+            storage.restorePrevious(manifest.id)
+            throw t
         }
+        storage.discardPrevious(manifest.id)
         apk.delete()
         return record
     }

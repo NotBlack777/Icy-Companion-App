@@ -61,6 +61,9 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
     var store by mutableStateOf(StoreState())
         private set
 
+    // Bumped whenever the store state is reset, so a slow load for an old URL cannot land.
+    private var storeRequest = 0
+
     var message by mutableStateOf<String?>(null)
         private set
 
@@ -201,24 +204,30 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         if (store.loading) return
         if (!force && store.index != null) return
         store = store.copy(loading = true, error = null)
+        val request = ++storeRequest
         viewModelScope.launch {
             try {
-                store = StoreState(loading = false, index = container.store.load())
+                val index = container.store.load()
+                if (request == storeRequest) store = StoreState(loading = false, index = index)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: HubException) {
-                store = StoreState(loading = false, index = null, error = e.message)
+                if (request == storeRequest) store = StoreState(loading = false, index = null, error = e.message)
             } catch (e: Exception) {
-                store = StoreState(
-                    loading = false,
-                    index = null,
-                    error = "Could not load the store: ${e.message ?: e::class.java.simpleName}",
-                )
+                if (request == storeRequest) {
+                    store = StoreState(
+                        loading = false,
+                        index = null,
+                        error = "Could not load the store: ${e.message ?: e::class.java.simpleName}",
+                    )
+                }
             }
         }
     }
 
-    fun installFromStore(entry: StoreEntry) = fetchPreview(entry.repo)
+    /** Store "Reinstall" passes the installed record so the install is treated as an update. */
+    fun installFromStore(entry: StoreEntry) =
+        fetchPreview(entry.repo, updating = extensions.value.firstOrNull { it.id == entry.id })
 
     // ---------------------------------------------------------------- settings
 
@@ -236,6 +245,7 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setStoreUrl(url: String) = launchSetting {
         container.settings.setStoreUrl(url)
+        storeRequest++
         store = StoreState()
         message = "Store URL saved"
     }
@@ -255,9 +265,13 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
 
     fun restoreBundledSamples() {
         viewModelScope.launch {
-            container.bundled.reinstall()
+            val failures = container.bundled.reinstall()
             installedBytes = container.storage.installedBytes()
-            message = "Bundled samples restored"
+            message = if (failures == 0) {
+                "Bundled samples restored"
+            } else {
+                "Restored the bundled samples, but $failures could not be installed"
+            }
         }
     }
 

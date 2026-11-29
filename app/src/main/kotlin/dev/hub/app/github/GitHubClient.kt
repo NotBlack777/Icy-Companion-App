@@ -1,14 +1,17 @@
 package dev.hub.app.github
 
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import okhttp3.ResponseBody
 
 /**
  * The only network code in Hub: GitHub releases and the store JSON file.
@@ -17,7 +20,9 @@ import okhttp3.Response
  */
 class GitHubClient(private val tokenProvider: suspend () -> String) {
 
-    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+    // GitHub sends `null` for fields such as a release name or body, which coerceInputValues
+    // turns back into the model's default instead of failing the whole release.
+    private val json = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true }
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
@@ -85,13 +90,7 @@ class GitHubClient(private val tokenProvider: suspend () -> String) {
 
     /** Reads a small text file over HTTPS, used for `manifest.json` and the store index. */
     suspend fun fetchText(url: String, maxBytes: Long = MAX_TEXT_BYTES): String = withContext(Dispatchers.IO) {
-        val request = request(url).build()
-        execute(request, null) { body ->
-            if (body.toByteArray().size > maxBytes) {
-                throw HubException("That file is larger than Hub expects.")
-            }
-            body
-        }
+        execute(request(url).build(), null, maxBytes) { body -> body }
     }
 
     private fun request(url: String): Request.Builder {
@@ -107,25 +106,58 @@ class GitHubClient(private val tokenProvider: suspend () -> String) {
     private suspend fun <T> execute(
         base: Request,
         repo: RepoRef?,
+        maxBytes: Long = MAX_TEXT_BYTES,
         parse: (String) -> T,
     ): T {
-        val token = try {
-            tokenProvider()
-        } catch (_: Exception) {
-            ""
+        val builder = base.newBuilder()
+        // The token only ever leaves Hub for GitHub itself. A custom store URL, or a manifest
+        // hosted somewhere else, is fetched anonymously, so a redirect cannot harvest it.
+        if (isGitHubEndpoint(base.url.toString())) {
+            val token = try {
+                tokenProvider()
+            } catch (_: Exception) {
+                ""
+            }
+            applyToken(builder, token)
         }
-        val request = applyToken(base.newBuilder(), token).build()
-        val text: String = try {
+        val request = builder.build()
+        return try {
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) throw httpError(response, repo)
-                response.body.string()
+                parse(readBounded(response.body, maxBytes))
             }
         } catch (e: HubException) {
             throw e
         } catch (e: IOException) {
             throw HubException("No internet connection. Connect to a network and try again.", e)
         }
-        return parse(text)
+    }
+
+    /** Reads at most [maxBytes] bytes, rejecting anything longer instead of buffering it whole. */
+    private fun readBounded(body: ResponseBody, maxBytes: Long): String {
+        if (body.contentLength() > maxBytes) throw tooLarge()
+        val bytes = ByteArrayOutputStream()
+        body.byteStream().use { input ->
+            val buffer = ByteArray(16 * 1024)
+            var total = 0L
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                total += read
+                if (total > maxBytes) throw tooLarge()
+                bytes.write(buffer, 0, read)
+            }
+        }
+        return bytes.toString(Charsets.UTF_8.name())
+    }
+
+    private fun tooLarge() = HubException("That file is larger than Hub expects.")
+
+    private fun isGitHubEndpoint(url: String): Boolean {
+        val parsed = url.toHttpUrlOrNull() ?: return false
+        if (parsed.scheme != "https") return false
+        val host = parsed.host.lowercase()
+        return host == "github.com" || host == "api.github.com" || host.endsWith(".github.com")
     }
 
     private fun httpError(response: Response, repo: RepoRef?): HubException {
