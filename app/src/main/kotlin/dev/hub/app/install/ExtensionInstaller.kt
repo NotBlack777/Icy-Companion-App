@@ -4,11 +4,13 @@ import android.content.Context
 import dev.hub.app.data.ExtensionManifest
 import dev.hub.app.data.ExtensionRepository
 import dev.hub.app.data.InstalledExtension
+import dev.hub.app.data.SettingsRepository
 import dev.hub.app.data.compareVersions
 import dev.hub.app.data.isVersionAtLeast
 import dev.hub.app.github.GitHubClient
 import dev.hub.app.github.HubException
 import dev.hub.app.github.RepoRef
+import dev.hub.app.github.UntrustedExtensionException
 import dev.hub.app.plugin.ExtensionStorage
 import dalvik.system.DexClassLoader
 import dev.hub.sdk.HubExtension
@@ -27,6 +29,8 @@ data class PendingInstall(
     val apkFile: File,
     val manifestJson: String,
     val updating: InstalledExtension? = null,
+    /** Null only when Developer mode allowed an unsigned first install. */
+    val publisher: VerifiedPublisher? = null,
 )
 
 /**
@@ -38,6 +42,7 @@ class ExtensionInstaller(
     private val repository: ExtensionRepository,
     private val github: GitHubClient,
     private val storage: ExtensionStorage,
+    private val settings: SettingsRepository,
     private val json: Json,
 ) {
 
@@ -84,8 +89,34 @@ class ExtensionInstaller(
                 )
             }
 
+            val signatureAsset = release.assetNamed(HubSdk.SIGNATURE_ASSET)
+            val signatureText = signatureAsset?.let { github.fetchText(it.downloadUrl) }
+
             val temp = storage.downloadTemp("${manifest.id}-${System.currentTimeMillis()}.apk")
             github.download(apkAsset.downloadUrl, temp)
+
+            // Signature first: the APK must prove its publisher before DexClassLoader ever opens
+            // it, and before a single byte reaches the install directory. The hash is taken from
+            // the file on disk, not from the network stream.
+            val publisher = when (
+                val trust = SignaturePolicy.evaluate(
+                    apk = temp,
+                    manifestJson = manifestText,
+                    manifest = manifest,
+                    envelopeText = signatureText,
+                    pinnedPublicKey = updating?.publisherKey,
+                    developerMode = settings.current().developerMode,
+                    json = json,
+                )
+            ) {
+                is TrustResult.Refused -> {
+                    temp.delete()
+                    throw UntrustedExtensionException(trust.message)
+                }
+
+                TrustResult.UnsignedDeveloperMode -> null
+                is TrustResult.Signed -> trust.publisher
+            }
 
             verifyEntryClass(manifest, temp)?.let { problem ->
                 temp.delete()
@@ -99,6 +130,7 @@ class ExtensionInstaller(
                 apkFile = temp,
                 manifestJson = manifestText,
                 updating = updating,
+                publisher = publisher,
             )
         }
 
@@ -110,6 +142,7 @@ class ExtensionInstaller(
             manifestJson = pending.manifestJson,
             repo = pending.repo.slug,
             releaseTag = pending.releaseTag,
+            publisherKey = pending.publisher?.publicKey,
         )
     }
 
@@ -127,7 +160,9 @@ class ExtensionInstaller(
 
                 verifyEntryClass(manifest, temp)?.let { problem -> throw HubException(problem) }
 
-                commit(manifest, temp, manifestText, repo = null, releaseTag = null)
+                // Bundled samples are inside Hub's own signed APK, so they carry no detached
+                // signature and pin nothing.
+                commit(manifest, temp, manifestText, repo = null, releaseTag = null, publisherKey = null)
             } finally {
                 // commit() already deletes the copy it moved into place; this covers the failures
                 // so a fixed-name bundled temp is never left behind. Remote installs keep theirs.
@@ -173,6 +208,7 @@ class ExtensionInstaller(
         manifestJson: String,
         repo: String?,
         releaseTag: String?,
+        publisherKey: String?,
     ): InstalledExtension {
         val previous = repository.get(manifest.id)
 
@@ -201,6 +237,7 @@ class ExtensionInstaller(
             description = manifest.description,
             repo = repo ?: previous?.repo,
             releaseTag = releaseTag ?: previous?.releaseTag,
+            publisherKey = publisherKey ?: previous?.publisherKey,
             installedAt = System.currentTimeMillis(),
             enabled = previous?.enabled ?: true,
             launchCrashes = 0,

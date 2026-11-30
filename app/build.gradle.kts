@@ -219,8 +219,14 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
 
+    // Ed25519 verification for signed extension releases: java.security only has Ed25519 from
+    // API 33 and Hub supports 26. See ExtensionSignature.
+    implementation(libs.eddsa)
+
     // The SDK is compiled into Hub on purpose: plugins resolve these classes from Hub's loader.
     implementation(project(":hub-sdk"))
+
+    testImplementation(libs.junit)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

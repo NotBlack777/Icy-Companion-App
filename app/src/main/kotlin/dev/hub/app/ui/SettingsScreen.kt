@@ -73,6 +73,7 @@ fun SettingsScreen(
     onAutoUpdate: (Boolean) -> Unit,
     onSafeMode: (Boolean) -> Unit,
     onAllowRoot: (Boolean) -> Unit,
+    onDeveloperMode: (Boolean) -> Unit,
     onStoreUrl: (String) -> Unit,
     onGithubToken: (String) -> Unit,
     onClearCache: () -> Unit,
@@ -157,6 +158,15 @@ fun SettingsScreen(
                 subtitle = "Off by default. Even with this on, an extension also needs its own superuser permission approved at install.",
                 checked = settings.allowRoot,
                 onCheckedChange = onAllowRoot,
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            SwitchRow(
+                title = "Developer mode: allow unsigned local installs",
+                subtitle = "Off by default. Lets you install a release without extension.sig while testing. " +
+                    "An extension you already installed stays pinned to its publisher key, so this never " +
+                    "lets an unsigned file replace signed code.",
+                checked = settings.developerMode,
+                onCheckedChange = onDeveloperMode,
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             SettingRow(

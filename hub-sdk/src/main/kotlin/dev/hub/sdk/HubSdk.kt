@@ -14,4 +14,7 @@ object HubSdk {
 
     /** Standard asset name Hub looks for in a GitHub release. */
     const val MANIFEST_ASSET: String = "manifest.json"
+
+    /** Detached Ed25519 signature over the APK, the manifest, the id and the version. */
+    const val SIGNATURE_ASSET: String = "extension.sig"
 }

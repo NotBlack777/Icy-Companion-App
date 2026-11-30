@@ -34,8 +34,8 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      # A plugin APK is never installed by Android, so it does not need a keystore:
-      # Hub reads classes.dex out of it. assembleRelease is enough.
+      # A plugin APK is never installed by Android, so it needs no APK keystore: Hub reads
+      # classes.dex out of it. The Ed25519 signature Hub does require is made in the next step.
       - name: Build plugin APK
         run: |
           chmod +x gradlew
@@ -48,6 +48,23 @@ jobs:
           cp manifest.json out/manifest.json
           ls -lh out
 
+      # Hub refuses unsigned releases. The key is a base64 Ed25519 private key in the
+      # EXT_SIGNING_KEY repository secret; see "Signing your extension" in the README.
+      - name: Sign the plugin
+        env:
+          EXT_SIGNING_KEY: ${{ secrets.EXT_SIGNING_KEY }}
+        run: |
+          if [ -z "$EXT_SIGNING_KEY" ]; then
+            echo "::error::EXT_SIGNING_KEY is not set. Generate a key (README) and add it as a repository secret."
+            exit 1
+          fi
+          key="$RUNNER_TEMP/ext-signing.pem"
+          printf '%s' "$EXT_SIGNING_KEY" | tr -d '\r\n ' | base64 --decode > "$key"
+          chmod 600 "$key"
+          chmod +x scripts/sign-extension.sh
+          scripts/sign-extension.sh out/plugin.apk out/manifest.json "$key" out/extension.sig
+          rm -f "$key"
+
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
@@ -55,4 +72,6 @@ jobs:
           files: |
             out/plugin.apk
             out/manifest.json
+            out/extension.sig
+          fail_on_unmatched_files: true
           generate_release_notes: true

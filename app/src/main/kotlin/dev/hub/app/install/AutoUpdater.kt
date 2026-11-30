@@ -4,6 +4,7 @@ import dev.hub.app.data.ExtensionRepository
 import dev.hub.app.data.SettingsRepository
 import dev.hub.app.data.compareVersions
 import dev.hub.app.github.RepoRef
+import dev.hub.app.github.UntrustedExtensionException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -16,6 +17,11 @@ import kotlinx.coroutines.withContext
  * extensions" switch is on. Safe mode turns it off completely. An update that would add a
  * permission is never applied silently: the extension keeps its UPDATE badge, so the normal
  * preview screen shows the new access first.
+ *
+ * Signatures are checked by [ExtensionInstaller] exactly as in the manual flow. A release that is
+ * unsigned, badly signed or signed by a new key is never applied here: it is reported as needing
+ * review, so the user sees the fingerprint prompt instead of a silent key change. Auto-update also
+ * never pins a publisher key for the first time.
  */
 class AutoUpdater(
     private val settings: SettingsRepository,
@@ -49,9 +55,11 @@ class AutoUpdater(
         for (extension in repository.extensions.first()) {
             val repoSlug = extension.repo ?: continue
             if (!extension.enabled) continue
+            var knownVersion: String? = null
             try {
                 val repo = RepoRef.parse(repoSlug) ?: continue
                 val version = installer.remoteVersion(repo) ?: continue
+                knownVersion = version
                 if (compareVersions(version, extension.version) <= 0) {
                     if (extension.latestVersion != null) repository.setLatestVersion(extension.id, null)
                     continue
@@ -64,10 +72,22 @@ class AutoUpdater(
                     needsReview += extension.name
                     continue
                 }
+                if (pending.publisher?.newPublisher == true) {
+                    // Never pin a publisher key without the user seeing its fingerprint.
+                    pending.apkFile.delete()
+                    repository.setLatestVersion(extension.id, version)
+                    needsReview += extension.name
+                    continue
+                }
                 val record = installer.install(pending)
                 updated += "${record.name} ${record.version}"
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: UntrustedExtensionException) {
+                // A missing, wrong or changed signature is a trust decision, not a transient
+                // failure: show the UPDATE badge and let the preview screen explain it.
+                knownVersion?.let { repository.setLatestVersion(extension.id, it) }
+                needsReview += extension.name
             } catch (_: Exception) {
                 // One unreachable repository must not stop the others from updating.
                 failures++

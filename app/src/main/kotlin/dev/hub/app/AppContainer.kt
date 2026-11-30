@@ -50,7 +50,7 @@ class AppContainer(app: Application) {
         private set
 
     val root = RootManager(app, { currentSettings }, rootAudit)
-    val installer = ExtensionInstaller(app, registry, github, storage, json)
+    val installer = ExtensionInstaller(app, registry, github, storage, settings, json)
     val store = StoreRepository(github, settings, json)
     val runtime = PluginRuntime(app, storage, permissions, root)
     val sessionMarker = PluginSessionMarker(File(storage.root, ".session"))

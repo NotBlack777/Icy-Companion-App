@@ -46,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -165,6 +166,7 @@ private fun Intro(url: String, onUrlChange: (String) -> Unit, onFetch: () -> Uni
     listOf(
         "The repository has a published release with manifest.json and a compiled .apk",
         "The manifest fields are valid and the entry class really exists in the plugin",
+        "The release is signed, and the manifest and APK are the exact files that were signed",
         "The extension's minHubVersion is not newer than this Hub",
         "You see every permission it asks for before anything is written to disk",
     ).forEach { line ->
@@ -241,6 +243,40 @@ private fun PreviewCard(
             DetailLine("Minimum Hub", manifest.minHubVersion)
             if (pending.updating != null) {
                 DetailLine("Installed version", pending.updating.version)
+            }
+
+            val publisher = pending.publisher
+            if (publisher != null) {
+                FingerprintLine(publisher.fingerprint)
+                if (publisher.newPublisher) {
+                    Spacer(Modifier.height(8.dp))
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Text(
+                            text = "First install from this publisher. Approving pins this key: Hub will " +
+                                "refuse any future update that is signed by a different one.",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(12.dp),
+                        )
+                    }
+                }
+            } else {
+                Spacer(Modifier.height(8.dp))
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Text(
+                        text = "Unsigned build allowed by Developer mode. Hub cannot prove who made " +
+                            "it, and it cannot be updated over a signed install.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(12.dp),
+                    )
+                }
             }
 
             Spacer(Modifier.height(14.dp))
@@ -376,6 +412,18 @@ private fun ErrorCard(message: String, onRetry: () -> Unit, onDismiss: () -> Uni
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun FingerprintLine(fingerprint: String) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Text(
+            "Publisher key fingerprint (SHA-256)",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(fingerprint, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
     }
 }
 

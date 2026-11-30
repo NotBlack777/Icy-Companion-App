@@ -21,6 +21,7 @@ object HubKeys {
     val GITHUB_TOKEN = stringPreferencesKey("github_token")
     val BUNDLED_SEEDED = booleanPreferencesKey("bundled_seeded")
     val ALLOW_ROOT = booleanPreferencesKey("allow_root")
+    val DEVELOPER_MODE = booleanPreferencesKey("developer_mode")
     val AUTO_UPDATE = booleanPreferencesKey("auto_update")
     val AUTO_UPDATE_AT = longPreferencesKey("auto_update_at")
     val ROOT_LOG = stringPreferencesKey("root_log")

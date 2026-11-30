@@ -93,7 +93,17 @@ documented:
   only, mode 0444), which is what Android 14+ requires for dynamically loaded code.
 
 The validated APK is copied to `/data/data/dev.hub.app/extensions/<id>/plugin.apk` together with its
-`manifest.json`. The APK itself is never installed by Android and needs no signing key.
+`manifest.json`. The APK itself is never installed by Android and needs no Android signing key, but
+each release must ship a detached Ed25519 signature `extension.sig` over the APK, the manifest, the
+id and the version.
+
+Hub verifies that signature on the staged file before anything enters the install directory and
+before `DexClassLoader` opens it. The publisher key is pinned on first install (trust on first use,
+with the SHA-256 fingerprint shown on the preview screen) and every later update must be signed by
+the same key: a changed key, a bad signature or a missing file is refused, and auto-update reports
+such a release as needing review instead of applying it. Settings → **Developer mode: allow unsigned
+local installs** (off by default) exists for sideloading a local build; it never lets an unsigned
+file replace an installed, signed extension.
 
 ## Writing an extension
 

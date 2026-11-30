@@ -166,6 +166,7 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                         onAutoUpdate = vm::setAutoUpdate,
                         onSafeMode = vm::setSafeMode,
                         onAllowRoot = vm::setAllowRoot,
+                        onDeveloperMode = vm::setDeveloperMode,
                         onStoreUrl = vm::setStoreUrl,
                         onGithubToken = vm::setGithubToken,
                         onClearCache = vm::clearCache,

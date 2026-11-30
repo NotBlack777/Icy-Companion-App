@@ -40,6 +40,11 @@ data class HubSettings(
      * default; an update that adds access always goes through the preview screen instead.
      */
     val autoUpdate: Boolean = true,
+    /**
+     * Off by default. Allows first installs of unsigned local builds; never allows an unsigned
+     * update over a signed extension, because a pinned publisher key still wins.
+     */
+    val developerMode: Boolean = false,
 )
 
 class SettingsRepository(private val store: DataStore<Preferences>) {
@@ -55,6 +60,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
                 githubToken = prefs[HubKeys.GITHUB_TOKEN].orEmpty(),
                 allowRoot = prefs[HubKeys.ALLOW_ROOT] ?: false,
                 autoUpdate = prefs[HubKeys.AUTO_UPDATE] ?: true,
+                developerMode = prefs[HubKeys.DEVELOPER_MODE] ?: false,
             )
         }
         .distinctUntilChanged()
@@ -83,6 +89,8 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
     suspend fun setAllowRoot(enabled: Boolean) = store.edit { it[HubKeys.ALLOW_ROOT] = enabled }
 
     suspend fun setAutoUpdate(enabled: Boolean) = store.edit { it[HubKeys.AUTO_UPDATE] = enabled }
+
+    suspend fun setDeveloperMode(enabled: Boolean) = store.edit { it[HubKeys.DEVELOPER_MODE] = enabled }
 
     /** When the last automatic update check finished, `0` when it never ran. */
     suspend fun lastAutoUpdate(): Long = store.data.first()[HubKeys.AUTO_UPDATE_AT] ?: 0L

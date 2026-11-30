@@ -274,6 +274,15 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         message = if (enabled) "Hub will install safe extension updates on start." else "Auto-update is off."
     }
 
+    fun setDeveloperMode(enabled: Boolean) = launchSetting {
+        container.settings.setDeveloperMode(enabled)
+        message = if (enabled) {
+            "Developer mode is on: unsigned local builds can be installed, but signed extensions stay pinned to their key."
+        } else {
+            "Developer mode is off: every extension release must be signed."
+        }
+    }
+
     fun setSafeMode(enabled: Boolean) = launchSetting {
         container.settings.setSafeMode(enabled)
         message = if (enabled) "Safe mode is on: extensions will not load." else "Safe mode is off."
