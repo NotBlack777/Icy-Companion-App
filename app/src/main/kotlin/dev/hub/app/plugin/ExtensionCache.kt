@@ -29,8 +29,15 @@ class ExtensionCache(
      */
     fun open(record: InstalledExtension, onClose: () -> Unit): PluginRuntime.OpenResult {
         store.take(record.id)?.let { cached ->
-            active = cached
-            return PluginRuntime.OpenResult.Ready(cached)
+            // The code on disk is replaced by an update, so a session from an older version (or a
+            // different entry class) is closed instead of being drawn under the new name.
+            if (cached.extension.version == record.version &&
+                cached.extension.entryClass == record.entryClass
+            ) {
+                active = cached
+                return PluginRuntime.OpenResult.Ready(cached)
+            }
+            discard(cached)
         }
         val before = usedHeapBytes()
         val result = runtime.open(record, onClose)
