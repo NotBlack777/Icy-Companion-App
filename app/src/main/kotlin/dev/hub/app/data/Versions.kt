@@ -55,6 +55,13 @@ private fun compareNumericIdentifiers(a: String, b: String): Int {
     return if (left.length != right.length) left.length.compareTo(right.length) else left.compareTo(right)
 }
 
+/**
+ * True when [incoming] is strictly older than [installed]. Hub refuses to install such a build,
+ * so a repository cannot silently roll an extension back to an older release.
+ */
+fun isVersionDowngrade(incoming: String, installed: String): Boolean =
+    compareVersions(incoming, installed) < 0
+
 /** True when [version] can be parsed and is greater than or equal to [minimum]. */
 fun isVersionAtLeast(version: String, minimum: String): Boolean =
     parseVersionOrNull(version) != null && compareVersions(version, minimum) >= 0

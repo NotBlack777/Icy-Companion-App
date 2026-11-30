@@ -7,6 +7,7 @@ import dev.hub.app.data.InstalledExtension
 import dev.hub.app.data.PublisherKeys
 import dev.hub.app.data.SettingsRepository
 import dev.hub.app.data.compareVersions
+import dev.hub.app.data.isVersionDowngrade
 import dev.hub.app.data.isVersionAtLeast
 import dev.hub.app.github.GitHubClient
 import dev.hub.app.github.HubException
@@ -323,7 +324,7 @@ class ExtensionInstaller(
     }
 
     /** True when the newer manifest is older than what is installed, which Hub refuses to apply. */
-    fun isDowngrade(incoming: String, installed: String): Boolean = compareVersions(incoming, installed) < 0
+    fun isDowngrade(incoming: String, installed: String): Boolean = isVersionDowngrade(incoming, installed)
 
     private companion object {
         val DEX_ENTRY = Regex("classes([2-9]|[1-9][0-9]+)?\\.dex")
