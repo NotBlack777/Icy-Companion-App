@@ -3,10 +3,30 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Spokes from the centre hub to the four extension nodes. -->
     <path
-        android:fillColor="#7CE7C4"
-        android:pathData="M46,34h16a4,4 0,0 1,4 4v10h10a4,4 0,0 1,4 4v16a4,4 0,0 1,-4 4H66v10a4,4 0,0 1,-4 4H46a4,4 0,0 1,-4 -4V72H32a4,4 0,0 1,-4 -4V52a4,4 0,0 1,4 -4h10V38a4,4 0,0 1,4 -4z" />
+        android:pathData="M54,54 L54,30 M54,54 L78,54 M54,54 L54,78 M54,54 L30,54"
+        android:strokeColor="#2F7BF6"
+        android:strokeWidth="5"
+        android:strokeLineCap="round" />
+    <!-- Nodes: warm orange top and bottom, light blue left and right. -->
     <path
-        android:fillColor="#0B0F12"
-        android:pathData="M50,52h8v8h-8z" />
+        android:fillColor="#FF8A34"
+        android:pathData="M47,30 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0" />
+    <path
+        android:fillColor="#FF8A34"
+        android:pathData="M47,78 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0" />
+    <path
+        android:fillColor="#7BD3FF"
+        android:pathData="M71,54 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0" />
+    <path
+        android:fillColor="#7BD3FF"
+        android:pathData="M23,54 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0" />
+    <!-- Centre hub. -->
+    <path
+        android:fillColor="#7BD3FF"
+        android:pathData="M40,54 a14,14 0 1,0 28,0 a14,14 0 1,0 -28,0" />
+    <path
+        android:fillColor="#2F7BF6"
+        android:pathData="M48,54 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0" />
 </vector>

@@ -46,12 +46,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.hub.app.BuildConfig
+import dev.hub.app.R
 import dev.hub.app.data.HubPalette
 import dev.hub.app.data.HubSettings
 import dev.hub.app.data.InstalledExtension
@@ -263,7 +265,7 @@ fun SettingsScreen(
 
         Section("About") {
             SettingRow(
-                title = "Hub ${BuildConfig.VERSION_NAME}",
+                title = "${stringResource(R.string.app_name)} ${BuildConfig.VERSION_NAME}",
                 subtitle = "Plugin SDK ${HubSdk.VERSION} · API level ${HubSdk.API_LEVEL}",
             ) {}
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
