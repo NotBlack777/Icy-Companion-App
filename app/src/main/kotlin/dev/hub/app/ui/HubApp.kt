@@ -48,6 +48,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.hub.app.AppContainer
 import dev.hub.app.data.HubSettings
 import dev.hub.app.data.InstalledExtension
+import dev.hub.app.ui.settings.SettingsActions
 import dev.hub.app.ui.theme.HubBackdrop
 import dev.hub.app.ui.theme.HubTheme
 
@@ -197,27 +198,35 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                         rootStatus = vm.rootStatus,
                         rootLog = rootLog,
                         installedBytes = vm.installedBytes,
-                        onTheme = vm::setTheme,
-                        onPalette = vm::setPalette,
-                        onBackgroundEffects = vm::setBackgroundEffects,
-                        onAutoUpdate = vm::setAutoUpdate,
-                        onSafeMode = vm::setSafeMode,
-                        onAllowRoot = vm::setAllowRoot,
-                        onDeveloperMode = vm::setDeveloperMode,
-                        onCacheAuto = vm::setCacheAuto,
-                        onCacheLimit = vm::setCacheLimit,
-                        onCacheChoice = vm::setCacheChoice,
-                        onRemoveCached = vm::removeFromCache,
-                        onClearCached = vm::clearExtensionCache,
-                        onStoreUrl = vm::setStoreUrl,
-                        onGithubToken = vm::setGithubToken,
-                        onClearCache = vm::clearCache,
-                        onRestoreSamples = vm::restoreBundledSamples,
-                        onRefreshRoot = vm::refreshRootStatus,
-                        onClearRootLog = vm::clearRootLog,
-                        onUninstall = vm::uninstall,
-                        onOpen = { route = Route.Open(it) },
-                        onRefreshStorage = vm::refreshStorageSize,
+                        // Built once per view model: the category pages read it on every settings
+                        // change, and rebuilding the lambdas would recompose them needlessly.
+                        actions = remember(vm) {
+                            SettingsActions(
+                                theme = vm::setTheme,
+                                palette = vm::setPalette,
+                                backgroundEffects = vm::setBackgroundEffects,
+                                autoUpdate = vm::setAutoUpdate,
+                                safeMode = vm::setSafeMode,
+                                allowRoot = vm::setAllowRoot,
+                                developerMode = vm::setDeveloperMode,
+                                refreshRate = vm::setRefreshRate,
+                                showFps = vm::setShowFps,
+                                cacheAuto = vm::setCacheAuto,
+                                cacheLimit = vm::setCacheLimit,
+                                cacheChoice = vm::setCacheChoice,
+                                removeCached = vm::removeFromCache,
+                                clearCached = vm::clearExtensionCache,
+                                storeUrl = vm::setStoreUrl,
+                                githubToken = vm::setGithubToken,
+                                clearCache = vm::clearCache,
+                                restoreSamples = vm::restoreBundledSamples,
+                                refreshRoot = vm::refreshRootStatus,
+                                clearRootLog = vm::clearRootLog,
+                                uninstall = vm::uninstall,
+                                open = { route = Route.Open(it) },
+                                refreshStorage = vm::refreshStorageSize,
+                            )
+                        },
                     )
 
                     Route.Add -> AddExtensionScreen(

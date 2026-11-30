@@ -1,6 +1,8 @@
 package dev.hub.app.display
 
 import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.os.Build
 import dev.hub.app.data.DisplayMode
 import dev.hub.app.data.RefreshRateMode
@@ -51,4 +53,11 @@ object DisplayTuning {
         }
         // A rate the display rejected is not worth a crash dialog; the mode simply stays as it was.
     }
+}
+
+/** Walks out of any Compose context wrappers to the activity that owns the window. */
+fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
