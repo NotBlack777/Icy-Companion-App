@@ -37,10 +37,11 @@ fun gitTagAtHead(): String? = try {
 }
 
 /**
- * Largest major that still fits: major * 10_000 + 99 * 100 + 99 must stay inside an Int, because
- * Android and Play read versionCode as a signed 32-bit value.
+ * Largest major that still fits: 214_747 * 10_000 + 99 * 100 + 99 = 2_147_479_999, still below
+ * Int.MAX_VALUE, because Android and Play read versionCode as a signed 32-bit value.
+ * 214_748 would only fit with a minor and patch of 0, so it is not a usable bound.
  */
-val maxVersionMajor = 214_748
+val maxVersionMajor = 214_747
 
 /**
  * major*10_000 + minor*100 + patch, or null when the triple cannot be encoded without breaking
@@ -83,6 +84,84 @@ if (releaseVersion != null && versionCodeOverride == null && tagVersionCode == n
 }
 if (releaseVersion == null) {
     logger.lifecycle("Hub: no v* tag on HEAD, building version $hubVersionName ($hubVersionCode).")
+}
+
+// The encoding above is only exercised when a tag build happens to pick a version, so a broken
+// bound or a swapped minor/patch would ship an APK that cannot upgrade the previous one. Pin the
+// encoding with a task every assemble (and therefore CI) runs, so a regression fails the build.
+val verifyVersionCodeEncoding = tasks.register("verifyVersionCodeEncoding") {
+    group = "verification"
+    description = "Checks that version tags still encode to ordered, in-range versionCodes."
+    doLast {
+        val failures = mutableListOf<String>()
+        fun encoded(triple: Triple<Int, Int, Int>, expected: Int?) {
+            val actual = encodeVersionCode(triple)
+            if (actual != expected) failures += "$triple encoded to $actual, expected $expected"
+        }
+        fun sorted(lower: Triple<Int, Int, Int>, higher: Triple<Int, Int, Int>) {
+            val low = encodeVersionCode(lower)
+            val high = encodeVersionCode(higher)
+            if (low == null || high == null || low >= high) {
+                failures += "$lower ($low) did not sort below $higher ($high)"
+            }
+        }
+        fun parsed(tag: String, expected: Triple<Int, Int, Int>?) {
+            val actual = versionTriple(tag)
+            if (actual != expected) failures += "versionTriple(\"$tag\") was $actual, expected $expected"
+        }
+
+        // Known values, including the release tag used by the release docs.
+        encoded(Triple(1, 2, 3), 10_203)
+        encoded(Triple(1, 0, 0), 10_000)
+        encoded(Triple(0, 1, 0), 100)
+        encoded(Triple(0, 0, 0), 0)
+
+        // The whole accepted range has to fit in an Int. The expected number is written out
+        // instead of recomputed from maxVersionMajor: the same formula here would overflow in
+        // step with the implementation and hide exactly the bug this guard is for.
+        encoded(Triple(maxVersionMajor, 99, 99), 2_147_479_999)
+        encoded(Triple(maxVersionMajor + 1, 0, 0), null)
+        encoded(Triple(maxVersionMajor, 100, 0), null)
+        encoded(Triple(0, 100, 0), null)
+        encoded(Triple(0, 0, 100), null)
+        encoded(Triple(-1, 0, 0), null)
+
+        // Every accepted triple must be a non-negative Int, because a wrapped value would make a
+        // newer release look older to the package installer.
+        for (major in listOf(0, 1, 1_000, maxVersionMajor - 1, maxVersionMajor)) {
+            for (minor in listOf(0, 1, 98, 99)) {
+                for (patch in listOf(0, 1, 98, 99)) {
+                    val code = encodeVersionCode(Triple(major, minor, patch))
+                    if (code == null || code < 0) {
+                        failures += "Triple($major, $minor, $patch) encoded to $code, expected a non-negative Int"
+                    }
+                }
+            }
+        }
+
+        // A later release must always outrank an earlier one, across each field.
+        sorted(Triple(1, 2, 3), Triple(1, 2, 4))
+        sorted(Triple(1, 2, 99), Triple(1, 3, 0))
+        sorted(Triple(1, 99, 99), Triple(2, 0, 0))
+        sorted(Triple(maxVersionMajor - 1, 99, 99), Triple(maxVersionMajor, 0, 0))
+
+        // Tag parsing feeds the encoding, so keep its accepted and rejected shapes pinned too.
+        parsed("v1.2.3", Triple(1, 2, 3))
+        parsed("1.2", Triple(1, 2, 0))
+        parsed("v3", Triple(3, 0, 0))
+        parsed("v1.2.3-rc.1", Triple(1, 2, 3))
+        parsed("v1.2.3+build.7", Triple(1, 2, 3))
+        parsed("v1.2.3.4", null)
+        parsed("v1..3", null)
+        parsed("vx", null)
+
+        if (failures.isNotEmpty()) {
+            throw GradleException(
+                "Hub: the tag-to-versionCode encoding regressed (app/build.gradle.kts):\n" +
+                    failures.joinToString("\n") { "  - $it" },
+            )
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -222,7 +301,7 @@ tasks.matching { it.name == "assembleRelease" || it.name == "bundleRelease" }.co
 android.sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/bundledAssets"))
 
 tasks.named("preBuild") {
-    dependsOn(copyBundledExtensions)
+    dependsOn(copyBundledExtensions, verifyVersionCodeEncoding)
 }
 
 dependencies {
