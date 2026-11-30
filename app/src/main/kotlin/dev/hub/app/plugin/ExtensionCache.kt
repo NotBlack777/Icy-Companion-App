@@ -1,6 +1,7 @@
 package dev.hub.app.plugin
 
 import dev.hub.app.data.InstalledExtension
+import dev.hub.app.data.SessionFootprint
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -42,9 +43,10 @@ class ExtensionCache(
         val before = usedHeapBytes()
         val result = runtime.open(record, onClose)
         if (result is PluginRuntime.OpenResult.Ready) {
-            // Heap growth is measured around the load, so it is an estimate. The floor covers the
-            // class loader and dex mapping that exist even when the heap does not visibly grow.
-            result.session.approxBytes = (usedHeapBytes() - before).coerceAtLeast(MIN_SESSION_BYTES)
+            // Heap growth is measured around the load, so it is an estimate. A plugin that reuses
+            // classes Hub already has grows the heap by almost nothing, and the old flat 1.5 MB
+            // floor reported a small game as 1.4 MB; SessionFootprint keeps the number honest.
+            result.session.approxBytes = SessionFootprint.estimate(usedHeapBytes() - before)
             active = result.session
         }
         return result
@@ -94,10 +96,5 @@ class ExtensionCache(
     private fun usedHeapBytes(): Long {
         val runtime = Runtime.getRuntime()
         return runtime.totalMemory() - runtime.freeMemory()
-    }
-
-    companion object {
-        /** Lower bound for the per-extension estimate, in bytes (1.5 MiB). */
-        const val MIN_SESSION_BYTES = 1_500_000L
     }
 }

@@ -784,6 +784,12 @@ private fun CachedListEntry(page: SettingsPage) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
+            Text(
+                "Sizes are measured when an extension is cached, so they are approximate.",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 2.dp),
+            )
             page.cached.forEach { entry ->
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),

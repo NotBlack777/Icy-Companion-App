@@ -42,7 +42,8 @@ pipeline as a remote download, so the home grid is never empty.
 
 ## Using Hub
 
-- **Home** — a grid of installed extensions with search. Tap to open; long-press or the three-dot
+- **Home** — a grid of installed extensions with search and filter chips (All / Cached / Updates /
+  Disabled, each showing its count). Tap to open; long-press or the three-dot
   button on the card for Update / Info / Uninstall plus the cache controls. A cached extension
   carries a small CACHED badge. An update compares the installed version against the newest GitHub
   release and only appears when the release is newer.
@@ -61,7 +62,9 @@ pipeline as a remote download, so the home grid is never empty.
   A cached extension stays loaded but **paused**: its `onPause` ran, its sensor listeners are
   unregistered and its composition is gone, so it uses no CPU until you open it again (which is
   instant and keeps its state). The cache lives in memory only: if Android kills Hub, everything
-  starts closed on the next launch and nothing is reported as a crash.
+  starts closed on the next launch and nothing is reported as a crash. Picture sizes are the heap
+  growth measured around the load (with a 128 KB floor for the class loader), so a small plugin
+  reads as a few hundred KB instead of a fixed guess.
 - **Settings** — a short list of categories (Appearance, Display, Cache, Network and storage,
   Extensions and security, About), each opening its own page with a back arrow. The search box at
   the top finds a single setting and jumps to it. Appearance holds theme (system/light/dark),
