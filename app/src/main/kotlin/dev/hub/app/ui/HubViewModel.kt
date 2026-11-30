@@ -6,6 +6,8 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.hub.app.AppContainer
+import dev.hub.app.data.CacheBehavior
+import dev.hub.app.data.CacheLimits
 import dev.hub.app.data.HubPalette
 import dev.hub.app.data.HubSettings
 import dev.hub.app.data.InstalledExtension
@@ -16,6 +18,7 @@ import dev.hub.app.data.compareVersions
 import dev.hub.app.github.HubException
 import dev.hub.app.github.RepoRef
 import dev.hub.app.install.PendingInstall
+import dev.hub.app.plugin.CacheSnapshot
 import dev.hub.app.root.RootAuditEntry
 import dev.hub.app.root.RootManager
 import kotlinx.coroutines.CancellationException
@@ -57,6 +60,16 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
 
     val rootLog: StateFlow<List<RootAuditEntry>> = container.rootAudit.entries
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Cached extensions (paused, still loaded) with their approximate memory estimate. */
+    val cacheSnapshot: StateFlow<CacheSnapshot> = container.cache.snapshot
+
+    /** The limit "Auto" picked from this device's free memory, in megabytes. */
+    val autoCacheLimitMb: Int = container.autoCacheLimitMb
+
+    /** The extension waiting for an answer to "Keep it in cache?", if any. */
+    var leavePrompt by mutableStateOf<InstalledExtension?>(null)
+        private set
 
     var install by mutableStateOf(InstallState())
         private set
@@ -115,6 +128,8 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             try {
                 val record = container.installer.install(pending)
+                // An update replaces the code on disk, so an old cached session must not stay.
+                container.cache.drop(record.id)
                 installedBytes = storageSize()
                 install = InstallState(phase = InstallState.Phase.DONE, installed = record)
                 message = if (pending.updating != null) {
@@ -180,6 +195,7 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
 
     fun uninstall(extension: InstalledExtension) {
         viewModelScope.launch {
+            container.cache.drop(extension.id)
             withContext(Dispatchers.IO) {
                 container.registry.remove(extension.id)
                 container.storage.delete(extension.id)
@@ -191,9 +207,87 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setEnabled(extension: InstalledExtension, enabled: Boolean) {
         viewModelScope.launch {
+            // A disabled extension must not keep a paused session in memory.
+            if (!enabled) container.cache.drop(extension.id)
             container.registry.setEnabled(extension.id, enabled)
             message = if (enabled) "${extension.name} enabled" else "${extension.name} disabled"
         }
+    }
+
+    // ---------------------------------------------------------------- cache
+
+    /**
+     * Called when the user leaves an extension screen. Parks the paused session when the saved
+     * choice says so, closes it when it says so, and shows the question otherwise.
+     */
+    fun requestLeave(record: InstalledExtension) {
+        val active = container.cache.active ?: return
+        when (container.currentSettings.cacheChoices[record.id] ?: CacheBehavior.ASK) {
+            CacheBehavior.ALWAYS -> leaveExtension(record, keepInCache = true)
+            CacheBehavior.NEVER -> leaveExtension(record, keepInCache = false)
+            CacheBehavior.ASK -> {
+                container.cache.pauseActive()
+                // The extension left the screen normally, so this is never a crash strike.
+                clearCrashStrike(active.extensionId)
+                leavePrompt = record
+            }
+        }
+    }
+
+    fun confirmLeave(keepInCache: Boolean, remember: Boolean) {
+        val record = leavePrompt ?: return
+        leavePrompt = null
+        if (remember) {
+            val behavior = CacheLimits.rememberedBehavior(keepInCache)
+            viewModelScope.launch { runCatching { container.settings.setCacheChoice(record.id, behavior) } }
+        }
+        leaveExtension(record, keepInCache)
+    }
+
+    /** Tapping outside the dialog counts as "Close": nothing is kept in memory. */
+    fun dismissLeavePrompt() {
+        val record = leavePrompt ?: return
+        leavePrompt = null
+        leaveExtension(record, keepInCache = false)
+    }
+
+    private fun leaveExtension(record: InstalledExtension, keepInCache: Boolean) {
+        if (keepInCache) {
+            val parked = container.cache.parkActive(record) ?: return
+            message = when {
+                !parked.cached -> "${record.name} was closed: it needs more memory than the cache limit."
+                parked.evicted.isNotEmpty() ->
+                    "Closed ${parked.evicted.joinToString { it.name }} to free memory"
+                else -> null
+            }
+        } else {
+            container.cache.closeActive()
+        }
+        clearCrashStrike(record.id)
+    }
+
+    /** A normal close or a cache must never count as a crash. */
+    private fun clearCrashStrike(extensionId: String) {
+        container.sessionMarker.clear()
+        container.scope.launch { runCatching { container.registry.clearLaunchCrashes(extensionId) } }
+    }
+
+    fun removeFromCache(extension: InstalledExtension) {
+        val removed = container.cache.drop(extension.id)
+        message = if (removed) "${extension.name} removed from the cache" else "${extension.name} is not cached."
+    }
+
+    fun clearExtensionCache() {
+        val count = container.cache.clear()
+        message = if (count == 0) "Nothing is cached." else "Closed $count cached extension(s)"
+    }
+
+    fun setCacheAuto(enabled: Boolean) = launchSetting { container.settings.setCacheAuto(enabled) }
+
+    fun setCacheLimit(mb: Int) = launchSetting { container.settings.setCacheLimitMb(mb) }
+
+    fun setCacheChoice(extension: InstalledExtension, behavior: CacheBehavior) = launchSetting {
+        container.settings.setCacheChoice(extension.id, behavior)
     }
 
     /** Called when a plugin throws while launching or composing. Two strikes disable it. */

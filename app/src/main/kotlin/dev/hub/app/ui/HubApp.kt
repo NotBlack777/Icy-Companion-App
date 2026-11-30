@@ -1,14 +1,21 @@
 package dev.hub.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -18,16 +25,19 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -85,7 +95,12 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
     // UPDATE badge and goes through the Add screen.
     LaunchedEffect(Unit) { vm.startAutoUpdate() }
 
-    BackHandler(enabled = route != Route.Home) { route = Route.Home }
+    // Leaving an open extension always goes through the cache question first.
+    BackHandler(enabled = route != Route.Home) {
+        val open = route as? Route.Open
+        if (open != null) vm.requestLeave(open.extension)
+        route = Route.Home
+    }
 
     // A prepared install is always reviewed on the Add screen, so "Update" from the home grid
     // ends up in the same preview the store install flow uses. Preparation errors go there too:
@@ -102,7 +117,10 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
             container = container,
             record = extensions.firstOrNull { it.id == current.extension.id } ?: current.extension,
             safeMode = settings.safeMode,
-            onClose = { route = Route.Home },
+            onClose = {
+                vm.requestLeave(current.extension)
+                route = Route.Home
+            },
             onUninstall = {
                 vm.uninstall(current.extension)
                 route = Route.Home
@@ -198,6 +216,49 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
             }
         }
     }
+
+    vm.leavePrompt?.let { extension ->
+        KeepInCacheDialog(
+            extension = extension,
+            onAnswer = { keepInCache, remember -> vm.confirmLeave(keepInCache, remember) },
+            onDismiss = vm::dismissLeavePrompt,
+        )
+    }
+}
+
+@Composable
+private fun KeepInCacheDialog(
+    extension: InstalledExtension,
+    onAnswer: (keepInCache: Boolean, remember: Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var remember by remember(extension.id) { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Keep ${extension.name} in cache?") },
+        text = {
+            Column {
+                Text(
+                    "A cached extension stays loaded but paused, so opening it again is instant. " +
+                        "It keeps using memory until you remove it or Hub closes it.",
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.clickable { remember = !remember },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = remember, onCheckedChange = { remember = it })
+                    Text("Remember my choice for this extension", fontSize = 13.sp)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onAnswer(true, remember) }) { Text("Keep in cache") }
+        },
+        dismissButton = {
+            TextButton(onClick = { onAnswer(false, remember) }) { Text("Close") }
+        },
+    )
 }
 
 @Composable
