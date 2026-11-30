@@ -39,6 +39,11 @@ jobs:
           chmod +x gradlew
           ./gradlew :app:assembleDebug --stacktrace
 
+      # The signing, pin and unattended-update rules are covered by JVM tests under
+      # app/src/test. Without this step CI only compiled them, so a regression could ship.
+      - name: Run unit tests
+        run: ./gradlew :app:testDebugUnitTest --stacktrace
+
       - name: Show APK details
         run: |
           ls -lh app/build/outputs/apk/debug/
