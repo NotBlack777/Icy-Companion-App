@@ -414,6 +414,9 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
 
     fun clearCache() {
         viewModelScope.launch {
+            // Deleting the dex output or a plugin's cache folder under a loaded session would
+            // break it the next time it loads a class or writes a file, so close them first.
+            container.cache.clear()
             withContext(Dispatchers.IO) { container.storage.clearCaches() }
             installedBytes = storageSize()
             message = "Download and dex caches cleared"
