@@ -7,6 +7,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
 
 enum class ThemeMode {
     SYSTEM, LIGHT, DARK;
@@ -45,9 +48,20 @@ data class HubSettings(
      * update over a signed extension, because a pinned publisher key still wins.
      */
     val developerMode: Boolean = false,
+    /** When on, Hub picks the cache limit from the device's free memory. */
+    val cacheAuto: Boolean = true,
+    /** The user's own cache limit in megabytes. Ignored while [cacheAuto] is on. */
+    val cacheLimitMb: Int = CacheLimits.DEFAULT_MB,
+    /** What to do when leaving each extension. Missing ids mean [CacheBehavior.ASK]. */
+    val cacheChoices: Map<String, CacheBehavior> = emptyMap(),
 )
 
-class SettingsRepository(private val store: DataStore<Preferences>) {
+class SettingsRepository(
+    private val store: DataStore<Preferences>,
+    private val json: Json,
+) {
+
+    private val choicesSerializer = MapSerializer(String.serializer(), String.serializer())
 
     val settings: Flow<HubSettings> = store.data
         .map { prefs ->
@@ -61,6 +75,9 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
                 allowRoot = prefs[HubKeys.ALLOW_ROOT] ?: false,
                 autoUpdate = prefs[HubKeys.AUTO_UPDATE] ?: true,
                 developerMode = prefs[HubKeys.DEVELOPER_MODE] ?: false,
+                cacheAuto = prefs[HubKeys.CACHE_AUTO] ?: true,
+                cacheLimitMb = CacheLimits.clampMb(prefs[HubKeys.CACHE_LIMIT_MB] ?: CacheLimits.DEFAULT_MB),
+                cacheChoices = decodeChoices(prefs[HubKeys.CACHE_CHOICES]),
             )
         }
         .distinctUntilChanged()
@@ -92,6 +109,28 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
 
     suspend fun setDeveloperMode(enabled: Boolean) = store.edit { it[HubKeys.DEVELOPER_MODE] = enabled }
 
+    suspend fun setCacheAuto(enabled: Boolean) = store.edit { it[HubKeys.CACHE_AUTO] = enabled }
+
+    suspend fun setCacheLimitMb(mb: Int) =
+        store.edit { it[HubKeys.CACHE_LIMIT_MB] = CacheLimits.clampMb(mb) }
+
+    /**
+     * Saves what to do when leaving one extension. ASK is the default, so it is stored by
+     * removing the key instead of writing it.
+     */
+    suspend fun setCacheChoice(extensionId: String, behavior: CacheBehavior) = store.edit { prefs ->
+        val choices = decodeChoices(prefs[HubKeys.CACHE_CHOICES]).toMutableMap()
+        if (behavior == CacheBehavior.ASK) choices.remove(extensionId) else choices[extensionId] = behavior
+        if (choices.isEmpty()) {
+            prefs.remove(HubKeys.CACHE_CHOICES)
+        } else {
+            prefs[HubKeys.CACHE_CHOICES] = json.encodeToString(
+                choicesSerializer,
+                choices.mapValues { it.value.name },
+            )
+        }
+    }
+
     /** When the last automatic update check finished, `0` when it never ran. */
     suspend fun lastAutoUpdate(): Long = store.data.first()[HubKeys.AUTO_UPDATE_AT] ?: 0L
 
@@ -100,4 +139,15 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
     suspend fun isBundledSeeded(): Boolean = store.data.first()[HubKeys.BUNDLED_SEEDED] ?: false
 
     suspend fun setBundledSeeded(seeded: Boolean) = store.edit { it[HubKeys.BUNDLED_SEEDED] = seeded }
+
+    private fun decodeChoices(raw: String?): Map<String, CacheBehavior> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return try {
+            json.decodeFromString(choicesSerializer, raw)
+                .mapValues { CacheBehavior.fromId(it.value) }
+                .filterValues { it != CacheBehavior.ASK }
+        } catch (_: Exception) {
+            emptyMap() // A broken value must never stop Hub from starting.
+        }
+    }
 }

@@ -37,9 +37,16 @@ class HubContextImpl(
     override val approvedPermissions: Set<HubPermission> =
         extension.permissions.mapNotNull { HubPermission.fromId(it) }.toSet()
 
-    override val sensors: HubSensors = HubSensorsImpl(appContext, approvedPermissions)
+    private val sensorBridge = HubSensorsImpl(appContext, approvedPermissions)
+
+    override val sensors: HubSensors get() = sensorBridge
 
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    /** Pause and resume the plugin's sensor streams with the plugin itself. */
+    internal fun pauseSensors() = sensorBridge.pause()
+
+    internal fun resumeSensors() = sensorBridge.resume()
 
     override fun vibrate(durationMs: Long) {
         if (HubPermission.VIBRATE !in approvedPermissions) return

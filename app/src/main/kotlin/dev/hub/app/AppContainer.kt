@@ -1,6 +1,9 @@
 package dev.hub.app
 
+import android.app.ActivityManager
 import android.app.Application
+import android.content.Context
+import dev.hub.app.data.CacheLimits
 import dev.hub.app.data.ExtensionRepository
 import dev.hub.app.data.HubSettings
 import dev.hub.app.data.SettingsRepository
@@ -9,6 +12,7 @@ import dev.hub.app.github.GitHubClient
 import dev.hub.app.install.AutoUpdater
 import dev.hub.app.install.BundledExtensionInstaller
 import dev.hub.app.install.ExtensionInstaller
+import dev.hub.app.plugin.ExtensionCache
 import dev.hub.app.plugin.ExtensionStorage
 import dev.hub.app.plugin.PermissionBridge
 import dev.hub.app.plugin.PluginRuntime
@@ -38,7 +42,21 @@ class AppContainer(app: Application) {
 
     private val dataStore = app.hubDataStore
 
-    val settings = SettingsRepository(dataStore)
+    private fun availableRamBytes(context: Context): Long = runCatching {
+        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            ?: return@runCatching 0L
+        val info = ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(info)
+        info.availMem
+    }.getOrDefault(0L)
+
+    private fun cacheLimitBytes(): Long {
+        val current = currentSettings
+        val mb = if (current.cacheAuto) autoCacheLimitMb else current.cacheLimitMb
+        return CacheLimits.bytes(mb)
+    }
+
+    val settings = SettingsRepository(dataStore, json)
     val registry = ExtensionRepository(dataStore, json)
     val storage = ExtensionStorage(app)
     private val github = GitHubClient { settings.githubToken() }
@@ -49,10 +67,17 @@ class AppContainer(app: Application) {
     var currentSettings: HubSettings = HubSettings()
         private set
 
+    /**
+     * The automatic cache limit is read once: the device's free memory moves constantly and a
+     * limit that jumps around would evict extensions for no visible reason.
+     */
+    val autoCacheLimitMb: Int = CacheLimits.autoLimitMb(availableRamBytes(app))
+
     val root = RootManager(app, { currentSettings }, rootAudit)
     val installer = ExtensionInstaller(app, registry, github, storage, settings, json)
     val store = StoreRepository(github, settings, json)
     val runtime = PluginRuntime(app, storage, permissions, root)
+    val cache = ExtensionCache(runtime) { cacheLimitBytes() }
     val sessionMarker = PluginSessionMarker(File(storage.root, ".session"))
     val bundled = BundledExtensionInstaller(app, settings, installer, registry, json)
     val autoUpdater = AutoUpdater(settings, installer, registry)

@@ -93,15 +93,41 @@ class PluginSession(
     val extension: InstalledExtension,
     val instance: HubExtension,
     val hubContext: HubContextImpl,
-) {
+) : CacheableSession {
 
     private var disposed = false
+    private var paused = false
+    private var everResumed = false
+
+    /** How much memory this session is estimated to hold, filled in by [ExtensionCache]. */
+    var approxBytes: Long = 0L
+
+    override val extensionId: String get() = extension.id
 
     fun start(): Result<Unit> = runCatching { instance.onCreate(hubContext) }
 
-    fun resume(): Result<Unit> = runCatching { instance.onResume() }
+    /** Resumes the plugin and lets it open sensors again. Repeated resumes are ignored. */
+    fun resume(): Result<Unit> {
+        hubContext.resumeSensors()
+        if (everResumed && !paused) return Result.success(Unit)
+        paused = false
+        everResumed = true
+        return runCatching { instance.onResume() }
+    }
 
-    fun pause(): Result<Unit> = runCatching { instance.onPause() }
+    /**
+     * Pauses the plugin and releases its sensors. Repeated pauses are ignored, so leaving the
+     * screen and parking in the cache cannot call a plugin's onPause twice.
+     */
+    fun pause(): Result<Unit> {
+        // Sensors are released before the plugin hears about the pause: even a plugin that does
+        // not implement onPause stops draining the battery.
+        hubContext.pauseSensors()
+        if (paused) return Result.success(Unit)
+        paused = true
+        if (!everResumed) return Result.success(Unit)
+        return runCatching { instance.onPause() }
+    }
 
     fun destroy(): Result<Unit> {
         if (disposed) return Result.success(Unit)
@@ -109,7 +135,15 @@ class PluginSession(
         return runCatching { instance.onDestroy() }
     }
 
-    fun dispose() {
+    override fun onCached() {
+        pause()
+    }
+
+    override fun onRestored() {
+        resume()
+    }
+
+    override fun dispose() {
         destroy()
     }
 
