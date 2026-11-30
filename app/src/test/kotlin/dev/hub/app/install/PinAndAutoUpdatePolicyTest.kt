@@ -37,23 +37,36 @@ class PinAndAutoUpdatePolicyTest {
 
     @Test
     fun `first install is only allowed while the id is still absent`() {
-        assertTrue(PublisherKeys.pinMatches(current = null, expectedPinnedKey = null))
-        assertFalse(PublisherKeys.pinMatches(current = record(key = null), expectedPinnedKey = null))
-        assertFalse(PublisherKeys.pinMatches(current = record(key = KEY_A), expectedPinnedKey = null))
+        assertTrue(PublisherKeys.pinMatches(current = null, expectedPinnedKey = null, expectedRecordPresent = false))
+        assertFalse(PublisherKeys.pinMatches(record(key = null), null, expectedRecordPresent = false))
+        assertFalse(PublisherKeys.pinMatches(record(KEY_A), null, expectedRecordPresent = false))
+    }
+
+    @Test
+    fun `an existing unpinned record may be updated and pinned by that update`() {
+        assertTrue(PublisherKeys.pinMatches(record(key = null), null, expectedRecordPresent = true))
+        assertFalse("record disappeared during install", PublisherKeys.pinMatches(null, null, true))
+        assertFalse("signed record is not an unpinned update", PublisherKeys.pinMatches(record(KEY_A), null, true))
     }
 
     @Test
     fun `update is allowed when the record still has the same pinned key`() {
-        assertTrue(PublisherKeys.pinMatches(record(KEY_A), KEY_A))
-        assertTrue("different base64 spelling of one key", PublisherKeys.pinMatches(record(KEY_A), UNPADDED_A))
+        assertTrue(PublisherKeys.pinMatches(record(KEY_A), KEY_A, expectedRecordPresent = true))
+        assertTrue(
+            "different base64 spelling of one key",
+            PublisherKeys.pinMatches(record(KEY_A), UNPADDED_A, expectedRecordPresent = true),
+        )
     }
 
     @Test
     fun `update is refused when the key changed or the pin is gone`() {
-        assertFalse(PublisherKeys.pinMatches(record(KEY_A), KEY_B))
-        assertFalse("record disappeared during install", PublisherKeys.pinMatches(null, KEY_A))
-        assertFalse("unsigned record under a pinned expectation", PublisherKeys.pinMatches(record(key = null), KEY_A))
-        assertFalse("corrupt pinned value", PublisherKeys.pinMatches(record(KEY_A), "not-base64!!"))
+        assertFalse(PublisherKeys.pinMatches(record(KEY_A), KEY_B, expectedRecordPresent = true))
+        assertFalse("record disappeared during install", PublisherKeys.pinMatches(null, KEY_A, true))
+        assertFalse(
+            "unsigned record under a pinned expectation",
+            PublisherKeys.pinMatches(record(key = null), KEY_A, expectedRecordPresent = true),
+        )
+        assertFalse("corrupt pinned value", PublisherKeys.pinMatches(record(KEY_A), "not-base64!!", true))
     }
 
     // ---------------------------------------------------------------- canonical keys

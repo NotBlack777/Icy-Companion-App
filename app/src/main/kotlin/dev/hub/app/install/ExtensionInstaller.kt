@@ -14,11 +14,13 @@ import dev.hub.app.github.HubException
 import dev.hub.app.github.RepoRef
 import dev.hub.app.github.UntrustedExtensionException
 import dev.hub.app.plugin.ExtensionStorage
+import dev.hub.app.plugin.PublishException
 import dalvik.system.DexClassLoader
 import dev.hub.sdk.HubExtension
 import dev.hub.sdk.HubSdk
 import java.io.File
 import java.util.zip.ZipFile
+import kotlin.concurrent.withLock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -149,6 +151,7 @@ class ExtensionInstaller(
             releaseTag = pending.releaseTag,
             publisherKey = pending.publisher?.publicKey,
             expectedPinnedKey = pending.pinnedKeyAtPrepare,
+            expectedRecordPresent = pending.updating != null,
         )
     }
 
@@ -209,9 +212,10 @@ class ExtensionInstaller(
     }
 
     /**
-     * Writes a prepared install. [expectedPinnedKey] is what the preview verified against; the
-     * registry write only happens if the record still matches it, so a pin cannot be swapped or an
-     * uninstall raced between the two steps.
+     * Writes a prepared install. [expectedPinnedKey] and [expectedRecordPresent] are what the
+     * preview verified against; the registry write only happens if the record still matches them,
+     * so a pin cannot be swapped or an uninstall raced between the two steps. The registry is
+     * updated before the files are published: refused code never becomes visible at the live path.
      */
     private suspend fun commit(
         manifest: ExtensionManifest,
@@ -221,6 +225,7 @@ class ExtensionInstaller(
         releaseTag: String?,
         publisherKey: String?,
         expectedPinnedKey: String? = null,
+        expectedRecordPresent: Boolean = false,
     ): InstalledExtension {
         val previous = repository.get(manifest.id)
 
@@ -236,7 +241,6 @@ class ExtensionInstaller(
             staging.deleteRecursively()
             throw t
         }
-        storage.publishStaged(manifest.id)
 
         val record = InstalledExtension(
             id = manifest.id,
@@ -260,21 +264,42 @@ class ExtensionInstaller(
         //
         // Compare-and-set instead of a plain upsert: the pin re-check and the registry write are one
         // atomic edit, so a key pinned (or an uninstall) between the preview and this point cannot be
-        // bypassed. On any refusal the previous files go back and nothing else changes.
+        // bypassed. Doing this before publication also means a refusal changes no live files.
         val saved = try {
-            repository.upsertIfPinMatches(record, expectedPinnedKey)
+            repository.upsertIfPinMatches(record, expectedPinnedKey, expectedRecordPresent)
         } catch (t: Throwable) {
-            storage.restorePrevious(manifest.id)
+            staging.deleteRecursively()
             throw t
         }
         if (!saved) {
-            storage.restorePrevious(manifest.id)
+            staging.deleteRecursively()
             throw UntrustedExtensionException(
                 "${manifest.name} changed while this install was being prepared: it was uninstalled, " +
                     "or its pinned publisher key no longer matches.\n\n" +
-                    "Hub refused the install and put the previous version back. Open the extension's " +
-                    "screen again so you can review it.",
+                    "Hub refused the install and changed nothing. Open the extension's screen again " +
+                    "so you can review it.",
             )
+        }
+
+        try {
+            // Holding the per-extension lock means an open cannot read the new files with the
+            // record it loaded before this update started.
+            storage.installLock(manifest.id).withLock { storage.publishStaged(manifest.id) }
+        } catch (t: PublishException) {
+            val registryRestored = repository.restoreIfCurrent(record, previous)
+            // Only put the old files back when the publish really moved them, and only claim a
+            // rollback when both the registry and the directory are back in place.
+            val filesRestored = !t.liveFilesMoved ||
+                !storage.hasPrevious(manifest.id) ||
+                storage.restorePrevious(manifest.id)
+            staging.deleteRecursively()
+            if (!registryRestored || !filesRestored) {
+                throw HubException(
+                    "${manifest.name} could not be updated, and Hub could not fully roll the change " +
+                        "back.\n\nUninstall the extension and install it again.",
+                )
+            }
+            throw t
         }
         storage.discardPrevious(manifest.id)
         apk.delete()

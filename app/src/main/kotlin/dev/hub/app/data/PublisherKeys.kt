@@ -38,16 +38,23 @@ object PublisherKeys {
     }
 
     /**
-     * Whether a registry record may be replaced during a commit, given the key that was pinned when
-     * the install was prepared.
+     * Whether a registry record may be replaced during a commit, given what the preview saw.
      *
-     * [expectedPinnedKey] blank means "this was a first install, the id must still be absent". A
-     * record whose key is missing counts as a mismatch: it is an unsigned install, and an unsigned
-     * build must never be replaced by attended or unattended code.
+     * [expectedRecordPresent] false means the preview was a first install, so the id must still be
+     * absent. True means it updated an existing record: a blank [expectedPinnedKey] requires that
+     * record to still be unpinned, otherwise it must still carry the same key. A record that
+     * disappeared, or changed its pin, is never replaced.
      */
-    fun pinMatches(current: InstalledExtension?, expectedPinnedKey: String?): Boolean {
-        val expected = expectedPinnedKey?.takeIf { it.isNotBlank() } ?: return current == null
-        val actual = current?.publisherKey ?: return false
+    fun pinMatches(
+        current: InstalledExtension?,
+        expectedPinnedKey: String?,
+        expectedRecordPresent: Boolean,
+    ): Boolean {
+        if (!expectedRecordPresent) return current == null
+        val record = current ?: return false
+        val expected = expectedPinnedKey?.takeIf { it.isNotBlank() }
+            ?: return record.publisherKey.isNullOrBlank()
+        val actual = record.publisherKey ?: return false
         return same(actual, expected)
     }
 }

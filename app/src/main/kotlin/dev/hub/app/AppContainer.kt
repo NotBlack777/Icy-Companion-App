@@ -76,7 +76,7 @@ class AppContainer(app: Application) {
     val root = RootManager(app, { currentSettings }, rootAudit)
     val installer = ExtensionInstaller(app, registry, github, storage, settings, json)
     val store = StoreRepository(github, settings, json)
-    val runtime = PluginRuntime(app, storage, permissions, root)
+    val runtime = PluginRuntime(app, storage, permissions, root, json)
     val cache = ExtensionCache(runtime) { cacheLimitBytes() }
     val sessionMarker = PluginSessionMarker(File(storage.root, ".session"))
     val bundled = BundledExtensionInstaller(app, settings, installer, registry, json)

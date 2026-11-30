@@ -43,18 +43,23 @@ class ExtensionRepository(
     /**
      * Writes [extension] only if the stored record still matches what the caller verified against.
      *
-     * [expectedPinnedKey] is the publisher key pinned when the install was prepared: blank means the
-     * id must still be uninstalled, otherwise the record must exist and have that same key. The
-     * check and the write happen inside one DataStore edit, so a concurrent install or uninstall
-     * cannot slip between them. Returns false when the registry no longer matches, in which case
-     * nothing was written.
+     * [expectedPinnedKey] is the publisher key pinned when the install was prepared, and
+     * [expectedRecordPresent] says whether that preview updated an existing record. A blank key
+     * with an absent expectation means the id must still be uninstalled; a blank key with a
+     * present expectation means the old record must still be unpinned. The check and the write
+     * happen inside one DataStore edit, so a concurrent install or uninstall cannot slip between
+     * them. Returns false when the registry no longer matches, in which case nothing was written.
      */
-    suspend fun upsertIfPinMatches(extension: InstalledExtension, expectedPinnedKey: String?): Boolean {
+    suspend fun upsertIfPinMatches(
+        extension: InstalledExtension,
+        expectedPinnedKey: String?,
+        expectedRecordPresent: Boolean,
+    ): Boolean {
         var saved = false
         store.edit { prefs ->
             val list = decode(prefs)
             val current = list.firstOrNull { it.id == extension.id }
-            if (!PublisherKeys.pinMatches(current, expectedPinnedKey)) return@edit
+            if (!PublisherKeys.pinMatches(current, expectedPinnedKey, expectedRecordPresent)) return@edit
             prefs[HubKeys.EXTENSIONS] = json.encodeToString(
                 RegistryFile.serializer(),
                 RegistryFile(list.filterNot { it.id == extension.id } + extension),
@@ -62,6 +67,27 @@ class ExtensionRepository(
             saved = true
         }
         return saved
+    }
+
+    /**
+     * Puts [previous] back only while [current] is still the stored record. Used to undo a registry
+     * write when the matching files could not be published, without clobbering a later change.
+     */
+    suspend fun restoreIfCurrent(current: InstalledExtension, previous: InstalledExtension?): Boolean {
+        var restored = false
+        store.edit { prefs ->
+            val list = decode(prefs)
+            val index = list.indexOfFirst { it.id == current.id }
+            if (index < 0 || list[index] != current) return@edit
+            val next = if (previous == null) {
+                list.filterNot { it.id == current.id }
+            } else {
+                list.toMutableList().apply { set(index, previous) }
+            }
+            prefs[HubKeys.EXTENSIONS] = json.encodeToString(RegistryFile.serializer(), RegistryFile(next))
+            restored = true
+        }
+        return restored
     }
 
     suspend fun remove(id: String): InstalledExtension? {

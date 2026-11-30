@@ -255,8 +255,14 @@ private fun PreviewCard(
                         shape = RoundedCornerShape(12.dp),
                     ) {
                         Text(
-                            text = "First install from this publisher. Approving pins this key: Hub will " +
-                                "refuse any future update that is signed by a different one.",
+                            text = if (pending.updating != null) {
+                                "This update is the first signed release from this publisher. " +
+                                    "Approving pins this key: Hub will refuse any future update that is " +
+                                    "signed by a different one."
+                            } else {
+                                "First install from this publisher. Approving pins this key: Hub will " +
+                                    "refuse any future update that is signed by a different one."
+                            },
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(12.dp),

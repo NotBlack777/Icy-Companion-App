@@ -1,11 +1,14 @@
 package dev.hub.app.plugin
 
 import android.content.Context
+import dev.hub.app.data.ExtensionManifest
 import dev.hub.app.data.InstalledExtension
 import dev.hub.app.root.RootManager
 import dev.hub.sdk.HubExtension
 import dev.hub.sdk.HubPermission
 import dalvik.system.DexClassLoader
+import kotlin.concurrent.withLock
+import kotlinx.serialization.json.Json
 
 /**
  * Loads plugin APKs. The parent class loader is Hub's own, which is what lets a plugin compiled
@@ -16,6 +19,7 @@ class PluginRuntime(
     private val storage: ExtensionStorage,
     private val permissions: PermissionRequestHost,
     private val root: RootManager,
+    private val json: Json,
 ) {
 
     sealed interface OpenResult {
@@ -23,10 +27,15 @@ class PluginRuntime(
         data class Failed(val message: String) : OpenResult
     }
 
-    fun open(extension: InstalledExtension, onClose: () -> Unit): OpenResult {
+    fun open(extension: InstalledExtension, onClose: () -> Unit): OpenResult =
+        storage.installLock(extension.id).withLock { openLocked(extension, onClose) }
+
+    private fun openLocked(extension: InstalledExtension, onClose: () -> Unit): OpenResult {
         if (!extension.enabled) {
             return OpenResult.Failed("${extension.name} is disabled because it crashed while launching. Re-enable it from its info sheet if you want to try again.")
         }
+
+        installedManifestProblem(extension)?.let { return OpenResult.Failed(it) }
 
         val apk = storage.apkFile(extension.id)
         if (!apk.isFile || apk.length() == 0L) {
@@ -78,6 +87,34 @@ class PluginRuntime(
         return OpenResult.Ready(session)
     }
 
+    /**
+     * The files on disk must still be the release the registry approved. This closes the window
+     * during an update where the registry already names the new version but the old (or a refused)
+     * APK is still at the live path, and it also fails closed after an interrupted install.
+     */
+    private fun installedManifestProblem(extension: InstalledExtension): String? {
+        val file = storage.manifestFile(extension.id)
+        if (!file.isFile) {
+            return "The plugin files for ${extension.name} are incomplete. Uninstall it and install it again."
+        }
+        val manifest = try {
+            json.decodeFromString(ExtensionManifest.serializer(), file.readText())
+        } catch (_: Exception) {
+            return "Hub could not read ${extension.name}'s manifest. Uninstall it and install it again."
+        }
+        val approved = extension.permissions
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+        val matches = manifest.id == extension.id &&
+            manifest.version == extension.version &&
+            manifest.entryClass == extension.entryClass &&
+            manifest.permissionIds.toSet() == approved
+        if (matches) return null
+        return "${extension.name} is being updated, or its files no longer match what Hub approved. " +
+            "Wait a moment and open it again, or reinstall it."
+    }
+
     companion object {
         fun describe(error: Throwable?): String {
             if (error == null) return "unknown error"
@@ -104,7 +141,10 @@ class PluginSession(
 
     override val extensionId: String get() = extension.id
 
-    fun start(): Result<Unit> = runCatching { instance.onCreate(hubContext) }
+    fun start(): Result<Unit> {
+        hubContext.setActive(true)
+        return runCatching { instance.onCreate(hubContext) }
+    }
 
     /** Resumes the plugin and lets it open sensors again. Repeated resumes are ignored. */
     fun resume(): Result<Unit> {
@@ -114,6 +154,7 @@ class PluginSession(
         if (everResumed && !paused) return Result.success(Unit)
         paused = false
         everResumed = true
+        hubContext.setActive(true)
         return runCatching { instance.onResume() }
     }
 
@@ -128,8 +169,10 @@ class PluginSession(
         hubContext.pauseSensors()
         if (paused) return Result.success(Unit)
         paused = true
-        if (!everResumed) return Result.success(Unit)
-        return runCatching { instance.onPause() }
+        val result = if (!everResumed) Result.success(Unit) else runCatching { instance.onPause() }
+        // After onPause returns, a cached or backgrounded session must no longer drive Hub.
+        hubContext.setActive(false)
+        return result
     }
 
     /**

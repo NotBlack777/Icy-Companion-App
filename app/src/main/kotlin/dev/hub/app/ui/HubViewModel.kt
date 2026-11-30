@@ -369,6 +369,8 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             val summary = runCatching { container.autoUpdater.run() }.getOrNull() ?: return@launch
             if (summary.silent) return@launch
+            // The same rule as a manual update: replaced code must not leave a cached session.
+            summary.updatedIds.forEach { container.cache.drop(it) }
             installedBytes = storageSize()
             message = when {
                 summary.updated.isNotEmpty() && summary.needsReview.isNotEmpty() ->

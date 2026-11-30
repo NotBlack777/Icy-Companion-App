@@ -40,6 +40,8 @@ class AutoUpdater(
 
     data class Summary(
         val updated: List<String> = emptyList(),
+        /** Ids of the records whose code changed, so their cached sessions can be closed. */
+        val updatedIds: List<String> = emptyList(),
         val needsReview: List<String> = emptyList(),
         val failures: Int = 0,
     ) {
@@ -58,6 +60,7 @@ class AutoUpdater(
         settings.setLastAutoUpdate(now)
 
         val updated = mutableListOf<String>()
+        val updatedIds = mutableListOf<String>()
         val needsReview = mutableListOf<String>()
         var failures = 0
 
@@ -92,6 +95,7 @@ class AutoUpdater(
                 }
                 val record = installer.install(pending)
                 updated += "${record.name} ${record.version}"
+                updatedIds += record.id
             } catch (e: CancellationException) {
                 throw e
             } catch (_: UntrustedExtensionException) {
@@ -105,7 +109,7 @@ class AutoUpdater(
             }
         }
 
-        Summary(updated = updated, needsReview = needsReview, failures = failures)
+        Summary(updated = updated, updatedIds = updatedIds, needsReview = needsReview, failures = failures)
     }
 
     companion object {
