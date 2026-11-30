@@ -108,6 +108,8 @@ class PluginSession(
 
     /** Resumes the plugin and lets it open sensors again. Repeated resumes are ignored. */
     fun resume(): Result<Unit> {
+        // A closed session must never be woken up: onResume after onDestroy would leak its work.
+        if (disposed) return Result.success(Unit)
         hubContext.resumeSensors()
         if (everResumed && !paused) return Result.success(Unit)
         paused = false
@@ -120,6 +122,7 @@ class PluginSession(
      * screen and parking in the cache cannot call a plugin's onPause twice.
      */
     fun pause(): Result<Unit> {
+        if (disposed) return Result.success(Unit)
         // Sensors are released before the plugin hears about the pause: even a plugin that does
         // not implement onPause stops draining the battery.
         hubContext.pauseSensors()
@@ -129,8 +132,13 @@ class PluginSession(
         return runCatching { instance.onPause() }
     }
 
+    /**
+     * Closes the plugin for good: pause first (the documented close order), then destroy. A
+     * session taken straight from the screen would otherwise never see onPause.
+     */
     fun destroy(): Result<Unit> {
         if (disposed) return Result.success(Unit)
+        pause()
         disposed = true
         return runCatching { instance.onDestroy() }
     }
