@@ -1,3 +1,4 @@
+import java.util.concurrent.TimeUnit
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -6,6 +7,79 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
+
+// ---------------------------------------------------------------------------------------------
+// Versioning
+//
+// The version comes from the git tag CI checked out (`v1.2.3` -> 1.2.3, versionCode 10203).
+// A local build on an untagged commit gets 0.0.0/1 so it is obviously not a release.
+// Overrides: -PhubVersion=1.2.3, -PversionCode=10203 (also read from HUB_VERSION_NAME).
+// ---------------------------------------------------------------------------------------------
+
+/** A `v*` tag pointing at HEAD, or null when HEAD is not tagged (or git is unavailable). */
+fun gitTagAtHead(): String? = try {
+    val process = ProcessBuilder("git", "tag", "--points-at", "HEAD")
+        .directory(rootDir)
+        .redirectErrorStream(true)
+        .start()
+    val output = process.inputStream.bufferedReader().use { it.readText() }
+    if (!process.waitFor(10, TimeUnit.SECONDS)) {
+        process.destroyForcibly()
+        null
+    } else {
+        output.lineSequence()
+            .map { it.trim() }
+            .filter { it.startsWith("v") && it.length > 1 }
+            .minByOrNull { it.length } // v1.0.0 over a longer tag that shares the prefix
+    }
+} catch (_: Exception) {
+    null
+}
+
+/** major.minor.patch of a tag, ignoring a leading `v` and any prerelease/build suffix. */
+fun versionTriple(raw: String): Triple<Int, Int, Int>? {
+    val parts = raw.removePrefix("v").substringBefore('-').substringBefore('+').split('.')
+    if (parts.size !in 1..3) return null
+    val numbers = parts.map { it.toIntOrNull() ?: return null }
+    if (numbers.any { it < 0 }) return null
+    return Triple(numbers[0], numbers.getOrElse(1) { 0 }, numbers.getOrElse(2) { 0 })
+}
+
+val versionSource = providers.gradleProperty("hubVersion").orNull
+    ?: providers.environmentVariable("HUB_VERSION_NAME").orNull
+    ?: gitTagAtHead()
+
+val releaseVersion = versionSource?.removePrefix("v")?.takeIf { it.isNotBlank() }
+val releaseVersionTriple = releaseVersion?.let { versionTriple(it) }
+val hubVersionName = releaseVersion ?: "0.0.0"
+val hubVersionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull()
+    ?: releaseVersionTriple?.let { (major, minor, patch) -> major * 10_000 + minor * 100 + patch }
+    ?: 1
+
+if (releaseVersion == null) {
+    logger.lifecycle("Hub: no v* tag on HEAD, building version $hubVersionName ($hubVersionCode).")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Release signing
+//
+// The key is never in the repository: CI decodes it from HUB_KEYSTORE_BASE64 into a temp file
+// and passes the four variables below. See docs/RELEASING.md.
+// ---------------------------------------------------------------------------------------------
+
+val hubKeystorePath = providers.environmentVariable("HUB_KEYSTORE_PATH").orNull
+val hubKeystorePassword = providers.environmentVariable("HUB_KEYSTORE_PASSWORD").orNull
+val hubKeyAlias = providers.environmentVariable("HUB_KEY_ALIAS").orNull
+val hubKeyPassword = providers.environmentVariable("HUB_KEY_PASSWORD").orNull
+val releaseKeystore = hubKeystorePath
+    ?.takeIf { it.isNotBlank() }
+    ?.let { file(it) }
+    ?.takeIf { it.isFile }
+val hasReleaseSigning = releaseKeystore != null &&
+    !hubKeystorePassword.isNullOrBlank() &&
+    !hubKeyAlias.isNullOrBlank() &&
+    !hubKeyPassword.isNullOrBlank()
+val ci = providers.environmentVariable("CI").map { it == "true" }.orElse(false)
 
 // The bundled samples are real plugin APKs built by their own modules, then packed into Hub's
 // assets. On first launch Hub installs them through the exact same pipeline a GitHub download
@@ -35,14 +109,30 @@ android {
         applicationId = "dev.hub.app"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = hubVersionCode
+        versionName = hubVersionName
         vectorDrawables.useSupportLibrary = true
     }
 
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    signingConfigs {
+        // Local builds without the keystore get no release signing config at all: AGP then produces
+        // an unsigned APK, which is safer than silently shipping a debug-key build. CI refuses to
+        // get that far; see checkReleaseSigning below.
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseKeystore
+                storePassword = hubKeystorePassword
+                this.keyAlias = hubKeyAlias
+                this.keyPassword = hubKeyPassword
+                enableV1Signing = true
+                enableV2Signing = true
+            }
+        }
     }
 
     buildTypes {
@@ -56,8 +146,10 @@ android {
             // still shipped for anyone who turns it on deliberately.
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Sideloadable release APK straight from GitHub Actions, no keystore needed.
-            signingConfig = signingConfigs.getByName("debug")
+            // Only the real release key, never the debug key: `adb install`/package installer
+            // refuses updates whose signing key differs, so a debug-signed release could never
+            // upgrade a proper one (and vice versa).
+            signingConfig = if (hasReleaseSigning) signingConfigs.getByName("release") else null
         }
     }
 
@@ -82,6 +174,23 @@ android {
         abortOnError = false
         checkReleaseBuilds = false
     }
+}
+
+// A release build in CI must be signed with the release key. Locally, an unsigned APK is a
+// reasonable outcome; in Actions it is not, so fail with an actionable message instead of
+// publishing app-release-unsigned.apk.
+val checkReleaseSigning = tasks.register("checkReleaseSigning") {
+    description = "Fails a CI release build when the release keystore is not configured."
+    doLast {
+        if (hasReleaseSigning) return@doLast
+        val message = "Release signing is not configured. Set HUB_KEYSTORE_PATH, " +
+            "HUB_KEYSTORE_PASSWORD, HUB_KEY_ALIAS and HUB_KEY_PASSWORD (docs/RELEASING.md)."
+        if (ci.get()) throw GradleException(message) else logger.warn("Hub: $message The APK will be unsigned.")
+    }
+}
+
+tasks.matching { it.name == "assembleRelease" || it.name == "bundleRelease" }.configureEach {
+    dependsOn(checkReleaseSigning)
 }
 
 // The parent folder, so the assets keep their `bundled/` prefix inside the APK.

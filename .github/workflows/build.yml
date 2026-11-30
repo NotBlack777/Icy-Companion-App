@@ -55,8 +55,10 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  # Tagging a commit (v1.0.0, v1.0.1, …) also produces a signed-with-debug-key release APK
-  # attached to a GitHub Release, which is the easiest way to install Hub from a phone.
+  # Tagging a commit (v1.0.0, v1.0.1, …) builds a release APK signed with the repository's own
+  # keystore and attaches it to a GitHub Release, which is the easiest way to install Hub from a
+  # phone. The version name and code come from the tag; the key comes from repository secrets.
+  # Setup and backup instructions: docs/RELEASING.md.
   release:
     name: Attach release APK
     if: startsWith(github.ref, 'refs/tags/v')
@@ -84,15 +86,56 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build release APK
+      # Fail with a readable error before a long build when the key is missing, instead of
+      # uploading an unsigned APK. Values are never printed.
+      - name: Check signing secrets are present
+        env:
+          HUB_KEYSTORE_BASE64: ${{ secrets.HUB_KEYSTORE_BASE64 }}
+          HUB_KEYSTORE_PASSWORD: ${{ secrets.HUB_KEYSTORE_PASSWORD }}
+          HUB_KEY_ALIAS: ${{ secrets.HUB_KEY_ALIAS }}
+          HUB_KEY_PASSWORD: ${{ secrets.HUB_KEY_PASSWORD }}
+        run: |
+          missing=""
+          if [ -z "$HUB_KEYSTORE_BASE64" ]; then missing="$missing HUB_KEYSTORE_BASE64"; fi
+          if [ -z "$HUB_KEYSTORE_PASSWORD" ]; then missing="$missing HUB_KEYSTORE_PASSWORD"; fi
+          if [ -z "$HUB_KEY_ALIAS" ]; then missing="$missing HUB_KEY_ALIAS"; fi
+          if [ -z "$HUB_KEY_PASSWORD" ]; then missing="$missing HUB_KEY_PASSWORD"; fi
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secret(s):$missing. See docs/RELEASING.md."
+            exit 1
+          fi
+
+      - name: Decode release keystore
+        env:
+          HUB_KEYSTORE_BASE64: ${{ secrets.HUB_KEYSTORE_BASE64 }}
+        run: |
+          keystore="$RUNNER_TEMP/hub-release.jks"
+          printf '%s' "$HUB_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$keystore"
+          chmod 600 "$keystore"
+          echo "HUB_KEYSTORE_PATH=$keystore" >> "$GITHUB_ENV"
+
+      - name: Build signed release APK
+        env:
+          HUB_VERSION_NAME: ${{ github.ref_name }}
+          HUB_KEYSTORE_PASSWORD: ${{ secrets.HUB_KEYSTORE_PASSWORD }}
+          HUB_KEY_ALIAS: ${{ secrets.HUB_KEY_ALIAS }}
+          HUB_KEY_PASSWORD: ${{ secrets.HUB_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew :app:assembleRelease --stacktrace
+
+      - name: Verify the APK signature
+        run: |
+          apk="app/build/outputs/apk/release/app-release.apk"
+          test -f "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk"
+          ls -lh "$apk"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: app/build/outputs/apk/release/app-release.apk
+          fail_on_unmatched_files: true
           generate_release_notes: true
           body: |
             Hub ${{ github.ref_name }}

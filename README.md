@@ -224,8 +224,10 @@ Prerequisites: JDK 17+ (CI uses 21), Android SDK with platform `android-37.0` an
 ```
 
 Building `:app` automatically builds the sample plugins and packs them into `assets/bundled/`.
-The release build is signed with the debug key on purpose, so a sideloadable APK can be produced
-without a keystore; replace the `signingConfig` in `app/build.gradle.kts` if you want a real key.
+The release build is signed with the keystore in `HUB_KEYSTORE_PATH` plus `HUB_KEYSTORE_PASSWORD`,
+`HUB_KEY_ALIAS` and `HUB_KEY_PASSWORD`, and the version comes from the `v*` tag (or
+`-PhubVersion`/`-PversionCode`). Without those variables a local release build is unsigned; in CI
+it fails. Setup, secrets and the keystore backup warning are in `docs/RELEASING.md`.
 
 Toolchain is pinned in `gradle/libs.versions.toml`: AGP 8.13.2, Gradle 8.14.3, Kotlin 2.4.21,
 Compose BOM 2026.03.00, `compileSdk`/`targetSdk` 37, `minSdk` 26. `compileSdkMinor = 0` matches the
@@ -238,7 +240,9 @@ each other, so do not bump one alone.
 
 - on every push to `main`/`master` and every pull request: installs the SDK, runs
   `:app:assembleDebug`, and uploads `hub-debug-apk` (30-day retention);
-- on a `v*` tag: also builds `:app:assembleRelease` and attaches `app-release.apk` to the release.
+- on a `v*` tag: also builds `:app:assembleRelease`, signed with the release keystore from the
+  repository secrets, and attaches `app-release.apk` to the release. Version name and code come
+  from the tag.
 
 ## Store
 
