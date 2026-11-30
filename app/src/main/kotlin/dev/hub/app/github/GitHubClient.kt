@@ -167,10 +167,10 @@ class GitHubClient(private val tokenProvider: suspend () -> String) {
             )
             response.code == 404 -> HubException("That file is not available (HTTP 404).")
             response.code == 403 && rateLimited -> HubException(
-                "GitHub's rate limit was reached. Add a GitHub token in Settings → Network to raise the limit, or try again in an hour.",
+                "GitHub's rate limit was reached. Add a GitHub token in Settings → Network and storage to raise the limit, or try again in an hour.",
             )
             response.code == 403 -> HubException("GitHub refused the request (HTTP 403). The repository may be private.")
-            response.code == 401 -> HubException("GitHub rejected the token in Settings → Network.")
+            response.code == 401 -> HubException("GitHub rejected the token in Settings → Network and storage.")
             response.code == 410 -> HubException("That release asset is no longer downloadable (HTTP 410). Publish a new release.")
             response.code >= 500 -> HubException("GitHub is having trouble right now (HTTP ${response.code}). Try again later.")
             else -> HubException("GitHub returned HTTP ${response.code} for $target.")
