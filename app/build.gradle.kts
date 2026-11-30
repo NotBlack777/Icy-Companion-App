@@ -245,10 +245,12 @@ android {
             versionNameSuffix = "-debug"
         }
         release {
-            // Hub loads plugin dex against its own class loader, so obfuscating Hub would rename
-            // the Compose and SDK symbols plugins link against. Keep R8 off; the keep rules are
-            // still shipped for anyone who turns it on deliberately.
-            isMinifyEnabled = false
+            // R8 is on for release: it removes code Hub never reaches and shrinks unused resources,
+            // which is most of the debug-to-release size difference. Hub loads plugin dex against
+            // its own class loader, so everything a plugin can link against (the SDK, Compose,
+            // Kotlin and coroutines) is kept by name in proguard-rules.pro.
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Only the real release key, never the debug key: `adb install`/package installer
             // refuses updates whose signing key differs, so a debug-signed release could never
