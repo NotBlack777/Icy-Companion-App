@@ -78,7 +78,10 @@ class HubContextImpl(
         // Every result, including the immediate refusals, lands on the main thread so a plugin
         // can touch its own UI state without caring where the answer came from.
         fun reply(granted: Boolean) {
-            mainHandler.post { onResult(granted) }
+            mainHandler.post {
+                // Plugin code runs here: a throwing callback must not crash Hub's main thread.
+                runCatching { onResult(granted) }.onFailure { onClose() }
+            }
         }
         if (permission !in approvedPermissions) {
             reply(false)

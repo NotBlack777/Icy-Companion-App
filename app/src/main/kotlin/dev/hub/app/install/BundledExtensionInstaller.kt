@@ -7,6 +7,7 @@ import dev.hub.app.data.SettingsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import java.io.IOException
 
 /**
  * Installs the sample plugins packed into Hub's assets on first launch, so a fresh install is never
@@ -28,8 +29,13 @@ class BundledExtensionInstaller(
     suspend fun ensureInstalled(): Int = withContext(Dispatchers.IO) {
         if (settings.isBundledSeeded()) return@withContext 0
 
-        val assets = runCatching { context.assets.list("bundled")?.toList().orEmpty() }
-            .getOrDefault(emptyList())
+        val assets = try {
+            context.assets.list("bundled")?.toList().orEmpty()
+        } catch (_: IOException) {
+            // A failed listing is not "there are no samples": report it so the seeding flag stays
+            // off and the next launch tries again.
+            return@withContext 1
+        }
         val manifests = assets.filter { it.endsWith(".manifest.json") }
 
         var failures = 0

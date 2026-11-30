@@ -70,6 +70,7 @@ fun SettingsScreen(
     onTheme: (ThemeMode) -> Unit,
     onPalette: (HubPalette) -> Unit,
     onBackgroundEffects: (Boolean) -> Unit,
+    onAutoUpdate: (Boolean) -> Unit,
     onSafeMode: (Boolean) -> Unit,
     onAllowRoot: (Boolean) -> Unit,
     onStoreUrl: (String) -> Unit,
@@ -179,6 +180,13 @@ fun SettingsScreen(
         }
 
         Section("Extensions") {
+            SwitchRow(
+                title = "Auto-update extensions",
+                subtitle = "Checks GitHub when Hub starts and installs updates that ask for no new permission.",
+                checked = settings.autoUpdate,
+                onCheckedChange = onAutoUpdate,
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             if (extensions.isEmpty()) {
                 SettingRow(title = "Nothing installed", subtitle = "Add extensions from the home screen.") {}
             } else {

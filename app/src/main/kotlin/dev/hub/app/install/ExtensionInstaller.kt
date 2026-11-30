@@ -120,16 +120,19 @@ class ExtensionInstaller(
             validateOrThrow(manifest, "the bundled samples")
 
             val temp = storage.downloadTemp("${manifest.id}-bundled.apk")
-            context.assets.open("bundled/$apkAssetName").use { input ->
-                temp.outputStream().use { output -> input.copyTo(output) }
-            }
+            try {
+                context.assets.open("bundled/$apkAssetName").use { input ->
+                    temp.outputStream().use { output -> input.copyTo(output) }
+                }
 
-            verifyEntryClass(manifest, temp)?.let { problem ->
+                verifyEntryClass(manifest, temp)?.let { problem -> throw HubException(problem) }
+
+                commit(manifest, temp, manifestText, repo = null, releaseTag = null)
+            } finally {
+                // commit() already deletes the copy it moved into place; this covers the failures
+                // so a fixed-name bundled temp is never left behind. Remote installs keep theirs.
                 temp.delete()
-                throw HubException(problem)
             }
-
-            commit(manifest, temp, manifestText, repo = null, releaseTag = null)
         }
 
     /** The version published in the repository's latest release manifest, or null when unknown. */

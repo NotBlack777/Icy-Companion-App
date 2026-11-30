@@ -69,13 +69,17 @@ private fun CompassScreen(hub: HubContext) {
     val hasSensor = remember(sensorsApproved) { sensorsApproved && hub.sensors.hasRotationVector() }
 
     // Hub's activity rotates, so the sensor axes are remapped to the way the screen is currently
-    // held before the heading means anything.
-    val displayRotation = remember(hub) { screenRotation(hub.context) }
+    // held before the heading means anything. The rotation is read for every reading: caching it
+    // would leave the needle wrong after the device is turned.
+    val windowManager = remember(hub) {
+        hub.context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+    }
 
-    LaunchedEffect(hasSensor, displayRotation) {
+    LaunchedEffect(hasSensor) {
         if (!hasSensor) return@LaunchedEffect
         var smoothed = 0f
         hub.sensors.stream(Sensor.TYPE_ROTATION_VECTOR).collect { values ->
+            val displayRotation = screenRotation(windowManager)
             val rotation = FloatArray(9)
             SensorManager.getRotationMatrixFromVector(rotation, values)
             val adjusted = FloatArray(9)
@@ -209,10 +213,8 @@ private fun CompassScreen(hub: HubContext) {
 
 /** The display's current rotation, or ROTATION_0 when the device does not report one. */
 @Suppress("DEPRECATION")
-private fun screenRotation(context: Context): Int {
-    val manager = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
-    return runCatching { manager?.defaultDisplay?.rotation }.getOrNull() ?: Surface.ROTATION_0
-}
+private fun screenRotation(manager: WindowManager?): Int =
+    runCatching { manager?.defaultDisplay?.rotation }.getOrNull() ?: Surface.ROTATION_0
 
 private fun cardinalOf(degrees: Float): String {
     val sectors = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")

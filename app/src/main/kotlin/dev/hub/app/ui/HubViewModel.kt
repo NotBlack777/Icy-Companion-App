@@ -67,6 +67,8 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
     // Bumped whenever the store state is reset, so a slow load for an old URL cannot land.
     private var storeRequest = 0
 
+    private var autoUpdateStarted = false
+
     var message by mutableStateOf<String?>(null)
         private set
 
@@ -105,6 +107,9 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun confirmInstall() {
+        // The Crossfade keeps the preview card tappable while it fades out; without this guard a
+        // second tap would start a second install for the same pending APK.
+        if (install.phase != InstallState.Phase.PREVIEW) return
         val pending = install.pending ?: return
         install = install.copy(phase = InstallState.Phase.INSTALLING, error = null)
         viewModelScope.launch {
@@ -242,6 +247,31 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setBackgroundEffects(enabled: Boolean) = launchSetting {
         container.settings.setBackgroundEffects(enabled)
+    }
+
+    /**
+     * Runs the startup auto-update once per process. Settings decides whether it does anything,
+     * so this is safe to call from every composition of the root screen.
+     */
+    fun startAutoUpdate() {
+        if (autoUpdateStarted) return
+        autoUpdateStarted = true
+        viewModelScope.launch {
+            val summary = runCatching { container.autoUpdater.run() }.getOrNull() ?: return@launch
+            if (summary.silent) return@launch
+            installedBytes = storageSize()
+            message = when {
+                summary.updated.isNotEmpty() && summary.needsReview.isNotEmpty() ->
+                    "Updated ${summary.updated.joinToString()}; ${summary.needsReview.joinToString()} needs review"
+                summary.updated.isNotEmpty() -> "Updated ${summary.updated.joinToString()}"
+                else -> "${summary.needsReview.joinToString()} has an update that asks for new access"
+            }
+        }
+    }
+
+    fun setAutoUpdate(enabled: Boolean) = launchSetting {
+        container.settings.setAutoUpdate(enabled)
+        message = if (enabled) "Hub will install safe extension updates on start." else "Auto-update is off."
     }
 
     fun setSafeMode(enabled: Boolean) = launchSetting {

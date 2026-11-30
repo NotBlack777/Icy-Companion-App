@@ -35,6 +35,11 @@ data class HubSettings(
     val githubToken: String = "",
     /** Off by default: extensions never reach root until the user turns this on. */
     val allowRoot: Boolean = false,
+    /**
+     * Checks GitHub when Hub starts and installs updates that ask for no new permission. On by
+     * default; an update that adds access always goes through the preview screen instead.
+     */
+    val autoUpdate: Boolean = true,
 )
 
 class SettingsRepository(private val store: DataStore<Preferences>) {
@@ -49,6 +54,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
                 storeUrl = prefs[HubKeys.STORE_URL]?.takeIf { it.isNotBlank() } ?: DEFAULT_STORE_URL,
                 githubToken = prefs[HubKeys.GITHUB_TOKEN].orEmpty(),
                 allowRoot = prefs[HubKeys.ALLOW_ROOT] ?: false,
+                autoUpdate = prefs[HubKeys.AUTO_UPDATE] ?: true,
             )
         }
         .distinctUntilChanged()
@@ -75,6 +81,13 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
     }
 
     suspend fun setAllowRoot(enabled: Boolean) = store.edit { it[HubKeys.ALLOW_ROOT] = enabled }
+
+    suspend fun setAutoUpdate(enabled: Boolean) = store.edit { it[HubKeys.AUTO_UPDATE] = enabled }
+
+    /** When the last automatic update check finished, `0` when it never ran. */
+    suspend fun lastAutoUpdate(): Long = store.data.first()[HubKeys.AUTO_UPDATE_AT] ?: 0L
+
+    suspend fun setLastAutoUpdate(timestamp: Long) = store.edit { it[HubKeys.AUTO_UPDATE_AT] = timestamp }
 
     suspend fun isBundledSeeded(): Boolean = store.data.first()[HubKeys.BUNDLED_SEEDED] ?: false
 

@@ -32,17 +32,27 @@ private fun comparePrerelease(a: List<String>, b: List<String>): Int {
     for (i in 0 until minOf(a.size, b.size)) {
         val left = a[i]
         val right = b[i]
-        val leftNumber = left.toIntOrNull()
-        val rightNumber = right.toIntOrNull()
+        val leftNumeric = left.isNumericIdentifier()
+        val rightNumeric = right.isNumericIdentifier()
         val result = when {
-            leftNumber != null && rightNumber != null -> leftNumber.compareTo(rightNumber)
-            leftNumber != null -> -1
-            rightNumber != null -> 1
+            leftNumeric && rightNumeric -> compareNumericIdentifiers(left, right)
+            leftNumeric -> -1
+            rightNumeric -> 1
             else -> left.compareTo(right)
         }
         if (result != 0) return result
     }
     return a.size.compareTo(b.size)
+}
+
+/** A digit-only identifier is numeric whatever its size, so no `Int` conversion is involved. */
+private fun String.isNumericIdentifier(): Boolean = isNotEmpty() && all { it.isDigit() }
+
+/** Numeric identifiers compare as numbers: normalize leading zeros, then by length, then digits. */
+private fun compareNumericIdentifiers(a: String, b: String): Int {
+    val left = a.trimStart('0')
+    val right = b.trimStart('0')
+    return if (left.length != right.length) left.length.compareTo(right.length) else left.compareTo(right)
 }
 
 /** True when [version] can be parsed and is greater than or equal to [minimum]. */

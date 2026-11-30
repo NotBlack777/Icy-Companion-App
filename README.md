@@ -51,9 +51,13 @@ pipeline as a remote download, so the home grid is never empty.
   written to disk.
 - **Store** — a list of extensions from a JSON file you curate yourself. Each entry has a name, a
   repository and an optional description; installing one goes through the normal Add flow.
-- **Settings** — theme (system/light/dark), safe mode, per-device root switch plus audit log,
-  restore bundled samples, store URL, optional GitHub token, storage used and clear cache, installed
-  list with uninstall, and the Hub/SDK versions.
+- **Auto-update** — when Hub starts it checks every extension that came from a repository, at most
+  once every six hours, and installs newer versions itself — as long as the new manifest asks for
+  no permission the extension does not already have. An update that widens access keeps its UPDATE
+  badge and opens the normal preview screen first. Safe mode and the Settings switch turn this off.
+- **Settings** — theme (system/light/dark), palette, ambient background, auto-update, safe mode,
+  per-device root switch plus audit log, restore bundled samples, store URL, optional GitHub token,
+  storage used and clear cache, installed list with uninstall, and the Hub/SDK versions.
 
 Everything except installing, updating and loading the Store works offline: the registry lives in
 local storage, and installed extensions open without a network.
@@ -258,7 +262,9 @@ See `store/README.md` for the schema.
   per-permission approvals only control the `HubContext` calls above; they do not stop plugin code
   from using Hub's own privileges or reading Hub's private data. That is the design, and why install
   shows a warning; only install extensions whose source you trust.
-- Extensions are not installed apps: they have no launcher icon, no background services and no
-  access to Hub's internals beyond `HubContext`.
+- Extensions are not installed apps: they have no launcher icon and no background services. The
+  supported API is `HubContext` (its `filesDir`/`cacheDir`, `approvedPermissions`, sensors, toasts
+  and root); plugin code still runs in Hub's own process, so as the point above says, the
+  permission checks govern those calls and are not a sandbox.
 - Hub targets API 37 but has been verified by compilation only; see the build log for the last
   successful `assembleDebug`/`assembleRelease`.

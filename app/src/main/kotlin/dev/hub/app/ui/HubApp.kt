@@ -81,13 +81,20 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
         }
     }
 
+    // Extension updates that need no new permission are applied on start; anything else keeps its
+    // UPDATE badge and goes through the Add screen.
+    LaunchedEffect(Unit) { vm.startAutoUpdate() }
+
     BackHandler(enabled = route != Route.Home) { route = Route.Home }
 
     // A prepared install is always reviewed on the Add screen, so "Update" from the home grid
-    // ends up in the same preview the store install flow uses.
+    // ends up in the same preview the store install flow uses. Preparation errors go there too:
+    // that is where the message and the Retry button live.
     val installPhase = vm.install.phase
     LaunchedEffect(installPhase) {
-        if (installPhase == InstallState.Phase.PREVIEW) route = Route.Add
+        if (installPhase == InstallState.Phase.PREVIEW || installPhase == InstallState.Phase.ERROR) {
+            route = Route.Add
+        }
     }
 
     when (val current = route) {
@@ -156,6 +163,7 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                         onTheme = vm::setTheme,
                         onPalette = vm::setPalette,
                         onBackgroundEffects = vm::setBackgroundEffects,
+                        onAutoUpdate = vm::setAutoUpdate,
                         onSafeMode = vm::setSafeMode,
                         onAllowRoot = vm::setAllowRoot,
                         onStoreUrl = vm::setStoreUrl,

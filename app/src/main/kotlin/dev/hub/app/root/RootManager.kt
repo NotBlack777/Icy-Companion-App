@@ -3,7 +3,9 @@ package dev.hub.app.root
 import android.content.Context
 import dev.hub.app.data.HubSettings
 import dev.hub.sdk.RootResult
+import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -87,8 +89,8 @@ class RootManager(
                     runCatching { process.inputStream.close() }
                     runCatching { process.errorStream.close() }
                 }
-                val out = runCatching { stdout.await() }.getOrDefault("")
-                val err = runCatching { stderr.await() }.getOrDefault("")
+                val out = awaitOutput(stdout)
+                val err = awaitOutput(stderr)
                 if (!finished) {
                     RootResult(-1, out, err.ifBlank { "Command timed out after ${timeoutMs}ms." })
                 } else {
@@ -98,6 +100,16 @@ class RootManager(
                 RootResult(-1, "", "Could not start su: ${e.message ?: e::class.java.simpleName}")
             }
         }
+    }
+
+    /**
+     * The reader's output, or empty when a timeout closed its pipe. Only the expected [IOException]
+     * is absorbed, so cancellation still propagates out of the caller.
+     */
+    private suspend fun awaitOutput(reader: Deferred<String>): String = try {
+        reader.await()
+    } catch (_: IOException) {
+        ""
     }
 
     private fun readLimited(reader: java.io.BufferedReader): String {

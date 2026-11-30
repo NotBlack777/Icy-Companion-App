@@ -1,0 +1,84 @@
+package dev.hub.app.install
+
+import dev.hub.app.data.ExtensionRepository
+import dev.hub.app.data.SettingsRepository
+import dev.hub.app.data.compareVersions
+import dev.hub.app.github.RepoRef
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+
+/**
+ * Applies extension updates without the review screen.
+ *
+ * It runs when Hub starts, at most once per [CHECK_INTERVAL_MS], and only when the "Auto-update
+ * extensions" switch is on. Safe mode turns it off completely. An update that would add a
+ * permission is never applied silently: the extension keeps its UPDATE badge, so the normal
+ * preview screen shows the new access first.
+ */
+class AutoUpdater(
+    private val settings: SettingsRepository,
+    private val installer: ExtensionInstaller,
+    private val repository: ExtensionRepository,
+) {
+
+    data class Summary(
+        val updated: List<String> = emptyList(),
+        val needsReview: List<String> = emptyList(),
+        val failures: Int = 0,
+    ) {
+        /** True when there is nothing worth telling the user about. */
+        val silent: Boolean get() = updated.isEmpty() && needsReview.isEmpty()
+    }
+
+    /** Null when auto-update is off, paused, or still in its cooldown after the last check. */
+    suspend fun run(): Summary? = withContext(Dispatchers.IO) {
+        val current = settings.current()
+        if (!current.autoUpdate || current.safeMode) return@withContext null
+        val now = System.currentTimeMillis()
+        if (now - settings.lastAutoUpdate() < CHECK_INTERVAL_MS) return@withContext null
+        // Record the attempt before hitting the network: an offline launch must not make every
+        // following start retry the whole list.
+        settings.setLastAutoUpdate(now)
+
+        val updated = mutableListOf<String>()
+        val needsReview = mutableListOf<String>()
+        var failures = 0
+
+        for (extension in repository.extensions.first()) {
+            val repoSlug = extension.repo ?: continue
+            if (!extension.enabled) continue
+            try {
+                val repo = RepoRef.parse(repoSlug) ?: continue
+                val version = installer.remoteVersion(repo) ?: continue
+                if (compareVersions(version, extension.version) <= 0) {
+                    if (extension.latestVersion != null) repository.setLatestVersion(extension.id, null)
+                    continue
+                }
+                val pending = installer.prepare(repo, updating = extension)
+                if (!extension.permissions.containsAll(pending.manifest.permissionIds)) {
+                    // New access needs the user's eyes, so leave the badge for the manual flow.
+                    pending.apkFile.delete()
+                    repository.setLatestVersion(extension.id, version)
+                    needsReview += extension.name
+                    continue
+                }
+                val record = installer.install(pending)
+                updated += "${record.name} ${record.version}"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // One unreachable repository must not stop the others from updating.
+                failures++
+            }
+        }
+
+        Summary(updated = updated, needsReview = needsReview, failures = failures)
+    }
+
+    companion object {
+        /** Six hours: long enough that opening Hub a few times a day stays cheap. */
+        const val CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000L
+    }
+}

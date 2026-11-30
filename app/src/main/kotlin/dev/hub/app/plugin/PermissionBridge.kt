@@ -55,13 +55,18 @@ class PermissionBridge : PermissionRequestHost {
 
         val launched = runCatching { current.launch(permissions) }
         if (launched.isFailure) {
-            synchronized(lock) {
+            // Only answer when this request still owns the slot: a superseded or already
+            // delivered request has had its single callback already.
+            val claimed = synchronized(lock) {
                 if (pending === onResult) {
                     pending = null
                     awaiting = emptyList()
+                    true
+                } else {
+                    false
                 }
             }
-            onResult(false)
+            if (claimed) onResult(false)
         }
     }
 

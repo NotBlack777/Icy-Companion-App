@@ -6,6 +6,7 @@ import dev.hub.app.data.HubSettings
 import dev.hub.app.data.SettingsRepository
 import dev.hub.app.data.hubDataStore
 import dev.hub.app.github.GitHubClient
+import dev.hub.app.install.AutoUpdater
 import dev.hub.app.install.BundledExtensionInstaller
 import dev.hub.app.install.ExtensionInstaller
 import dev.hub.app.plugin.ExtensionStorage
@@ -54,6 +55,7 @@ class AppContainer(app: Application) {
     val runtime = PluginRuntime(app, storage, permissions, root)
     val sessionMarker = PluginSessionMarker(File(storage.root, ".session"))
     val bundled = BundledExtensionInstaller(app, settings, installer, registry, json)
+    val autoUpdater = AutoUpdater(settings, installer, registry)
 
     init {
         scope.launch {
