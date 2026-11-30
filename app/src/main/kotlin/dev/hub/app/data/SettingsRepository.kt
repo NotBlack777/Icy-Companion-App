@@ -54,6 +54,10 @@ data class HubSettings(
     val cacheLimitMb: Int = CacheLimits.DEFAULT_MB,
     /** What to do when leaving each extension. Missing ids mean [CacheBehavior.ASK]. */
     val cacheChoices: Map<String, CacheBehavior> = emptyMap(),
+    /** The screen refresh rate Hub asks the window for. Max by default. */
+    val refreshRate: RefreshRateMode = RefreshRateMode.MAX,
+    /** The small frames-per-second pill. Off by default. */
+    val showFps: Boolean = false,
 )
 
 class SettingsRepository(
@@ -78,6 +82,8 @@ class SettingsRepository(
                 cacheAuto = prefs[HubKeys.CACHE_AUTO] ?: true,
                 cacheLimitMb = CacheLimits.clampMb(prefs[HubKeys.CACHE_LIMIT_MB] ?: CacheLimits.DEFAULT_MB),
                 cacheChoices = decodeChoices(prefs[HubKeys.CACHE_CHOICES]),
+                refreshRate = RefreshRateMode.fromId(prefs[HubKeys.REFRESH_RATE]),
+                showFps = prefs[HubKeys.SHOW_FPS] ?: false,
             )
         }
         .distinctUntilChanged()
@@ -110,6 +116,11 @@ class SettingsRepository(
     suspend fun setDeveloperMode(enabled: Boolean) = store.edit { it[HubKeys.DEVELOPER_MODE] = enabled }
 
     suspend fun setCacheAuto(enabled: Boolean) = store.edit { it[HubKeys.CACHE_AUTO] = enabled }
+
+    suspend fun setRefreshRate(mode: RefreshRateMode) =
+        store.edit { it[HubKeys.REFRESH_RATE] = mode.name }
+
+    suspend fun setShowFps(enabled: Boolean) = store.edit { it[HubKeys.SHOW_FPS] = enabled }
 
     suspend fun setCacheLimitMb(mb: Int) =
         store.edit { it[HubKeys.CACHE_LIMIT_MB] = CacheLimits.clampMb(mb) }

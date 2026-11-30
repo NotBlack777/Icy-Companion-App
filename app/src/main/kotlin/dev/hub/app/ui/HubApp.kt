@@ -6,9 +6,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Home
@@ -60,6 +63,15 @@ fun HubApp(container: AppContainer) {
             // The ambient layer sits behind every screen; the screens themselves stay transparent.
             HubBackdrop(enabled = settings.backgroundEffects)
             HubRoot(vm, container, settings)
+            // Optional diagnostics pill; the settings switch lives under Settings -> Display.
+            if (settings.showFps) {
+                FpsOverlay(
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .padding(start = 10.dp, top = 6.dp),
+                )
+            }
         }
     }
 }

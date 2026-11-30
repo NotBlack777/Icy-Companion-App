@@ -297,6 +297,11 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setCacheLimit(mb: Int) = launchSetting { container.settings.setCacheLimitMb(mb) }
 
+    fun setRefreshRate(mode: dev.hub.app.data.RefreshRateMode) =
+        launchSetting { container.settings.setRefreshRate(mode) }
+
+    fun setShowFps(enabled: Boolean) = launchSetting { container.settings.setShowFps(enabled) }
+
     fun setCacheChoice(extensionId: String, behavior: CacheBehavior) = launchSetting {
         container.settings.setCacheChoice(extensionId, behavior)
     }

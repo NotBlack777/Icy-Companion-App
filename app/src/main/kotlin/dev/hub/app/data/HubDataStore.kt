@@ -28,6 +28,8 @@ object HubKeys {
     val CACHE_AUTO = booleanPreferencesKey("cache_auto")
     val CACHE_LIMIT_MB = intPreferencesKey("cache_limit_mb")
     val CACHE_CHOICES = stringPreferencesKey("cache_choices")
+    val REFRESH_RATE = stringPreferencesKey("refresh_rate")
+    val SHOW_FPS = booleanPreferencesKey("show_fps")
     val ROOT_LOG = stringPreferencesKey("root_log")
 }
 
