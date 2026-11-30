@@ -1,5 +1,7 @@
 package dev.hub.app.data
 
+import kotlin.math.roundToInt
+
 /**
  * What Hub should do when the user leaves an extension.
  *
@@ -28,6 +30,9 @@ object CacheLimits {
 
     const val DEFAULT_MB = 128
 
+    /** One arrow press in the memory allocation control changes the limit by this much. */
+    const val STEP_MB = 16
+
     /** One sixteenth of the free RAM, before the min/max clamp. */
     private const val AUTO_SHARE = 16
 
@@ -44,6 +49,26 @@ object CacheLimits {
     }
 
     fun clampMb(mb: Int): Int = mb.coerceIn(MIN_MB, MAX_MB)
+
+    /**
+     * One arrow press: [direction] is +1 or -1. The result is always a usable limit, so pressing
+     * the left arrow at the minimum keeps the old value instead of going out of range.
+     */
+    fun stepMb(current: Int, direction: Int): Int =
+        clampMb(clampMb(current) + STEP_MB * direction.coerceIn(-1, 1))
+
+    /**
+     * The slider's nearest step, measured from [MIN_MB], so 32/48/64… snap exactly and a value
+     * typed between two steps lands on the closer one.
+     */
+    fun snapMb(mb: Int): Int {
+        val steps = ((clampMb(mb) - MIN_MB).toFloat() / STEP_MB).roundToInt()
+        return clampMb(MIN_MB + steps * STEP_MB)
+    }
+
+    /** How full the usage bar is: 0 when nothing is cached, 1 when the limit is reached. */
+    fun usageFraction(usedBytes: Long, limitBytes: Long): Float =
+        if (limitBytes <= 0L || usedBytes <= 0L) 0f else (usedBytes.toDouble() / limitBytes).toFloat().coerceIn(0f, 1f)
 
     fun bytes(mb: Int): Long = clampMb(mb) * MB
 

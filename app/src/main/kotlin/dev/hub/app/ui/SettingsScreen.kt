@@ -25,15 +25,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -56,7 +53,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -69,14 +65,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -85,7 +78,6 @@ import androidx.compose.ui.unit.sp
 import dev.hub.app.BuildConfig
 import dev.hub.app.R
 import dev.hub.app.data.CacheBehavior
-import dev.hub.app.data.CacheLimits
 import dev.hub.app.data.DisplayMode
 import dev.hub.app.data.HubPalette
 import dev.hub.app.data.HubSettings
@@ -104,7 +96,6 @@ import dev.hub.app.ui.settings.SettingsCatalog
 import dev.hub.app.ui.settings.SettingsCategory
 import dev.hub.sdk.HubSdk
 import kotlinx.coroutines.delay
-import kotlin.math.roundToInt
 
 /**
  * Settings is a short list of categories; each category opens its own page with a back arrow.
@@ -570,10 +561,11 @@ private fun EntryContent(entry: SettingEntry, page: SettingsPage) {
             onCheckedChange = page.actions.cacheAuto,
         )
 
-        "cache.limit" -> CacheLimitRow(
+        "cache.limit" -> MemoryAllocation(
             enabled = !page.settings.cacheAuto,
             limitMb = if (page.settings.cacheAuto) page.autoCacheLimitMb else page.settings.cacheLimitMb,
-            onLimit = page.actions.cacheLimit,
+            usedBytes = page.cached.sumOf { it.approxBytes },
+            onCommit = page.actions.cacheLimit,
         )
 
         "cache.entries" -> CachedListEntry(page)
@@ -807,8 +799,11 @@ private fun CachedListEntry(page: SettingsPage) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    TextButton(onClick = { page.actions.removeCached(entry.id, entry.name) }) {
-                        Text("Remove")
+                    TextButton(
+                        onClick = { page.actions.removeCached(entry.id, entry.name) },
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                    ) {
+                        Text("Remove from cache", fontSize = 12.sp, maxLines = 1)
                     }
                 }
             }
@@ -891,69 +886,6 @@ private fun InstalledListEntry(page: SettingsPage) {
                     }
                 }
             }
-        }
-    }
-}
-
-/** Slider and text box stay in sync; both clamp to [CacheLimits.MIN_MB]..[CacheLimits.MAX_MB]. */
-@Composable
-private fun CacheLimitRow(enabled: Boolean, limitMb: Int, onLimit: (Int) -> Unit) {
-    var text by remember { mutableStateOf(limitMb.toString()) }
-    LaunchedEffect(limitMb) { text = limitMb.toString() }
-    val typed = text.toIntOrNull()
-    val outOfRange = typed != null && typed !in CacheLimits.MIN_MB..CacheLimits.MAX_MB
-
-    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-        Text("Cache size limit", fontSize = 14.sp)
-        Spacer(Modifier.height(2.dp))
-        Text(
-            if (enabled) {
-                "${CacheLimits.MIN_MB} to ${CacheLimits.MAX_MB} MB. Drag the slider or type a number."
-            } else {
-                "Set automatically, so the controls are locked."
-            },
-            fontSize = 11.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(6.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Slider(
-                value = limitMb.toFloat(),
-                onValueChange = { onLimit(it.roundToInt()) },
-                valueRange = CacheLimits.MIN_MB.toFloat()..CacheLimits.MAX_MB.toFloat(),
-                enabled = enabled,
-                modifier = Modifier.weight(1f).padding(end = 10.dp),
-            )
-            OutlinedTextField(
-                value = text,
-                onValueChange = { raw ->
-                    val digits = raw.filter { it.isDigit() }.take(4)
-                    text = digits
-                    digits.toIntOrNull()?.let { value ->
-                        if (value in CacheLimits.MIN_MB..CacheLimits.MAX_MB) onLimit(value)
-                    }
-                },
-                enabled = enabled,
-                singleLine = true,
-                isError = outOfRange,
-                suffix = { Text("MB") },
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Number,
-                    imeAction = ImeAction.Done,
-                ),
-                keyboardActions = KeyboardActions(onDone = { text = limitMb.toString() }),
-                modifier = Modifier
-                    .width(104.dp)
-                    // Leaving the field shows the value that is actually saved (clamped).
-                    .onFocusChanged { if (!it.isFocused) text = limitMb.toString() },
-            )
-        }
-        if (outOfRange) {
-            Text(
-                "Use a number between ${CacheLimits.MIN_MB} and ${CacheLimits.MAX_MB}.",
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.error,
-            )
         }
     }
 }
