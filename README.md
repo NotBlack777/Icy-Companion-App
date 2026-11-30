@@ -42,8 +42,9 @@ pipeline as a remote download, so the home grid is never empty.
 
 ## Using Hub
 
-- **Home** — a grid of installed extensions with search. Tap to open, long-press for
-  Update / Info / Uninstall. An update compares the installed version against the newest GitHub
+- **Home** — a grid of installed extensions with search. Tap to open; long-press or the three-dot
+  button on the card for Update / Info / Uninstall plus the cache controls. A cached extension
+  carries a small CACHED badge. An update compares the installed version against the newest GitHub
   release and only appears when the release is newer.
 - **Add extension** — paste a repository URL (`https://github.com/owner/repo` or `owner/repo`). Hub
   reads the latest release, downloads its `manifest.json` and `.apk`, validates both, and shows the
@@ -55,9 +56,17 @@ pipeline as a remote download, so the home grid is never empty.
   once every six hours, and installs newer versions itself — as long as the new manifest asks for
   no permission the extension does not already have. An update that widens access keeps its UPDATE
   badge and opens the normal preview screen first. Safe mode and the Settings switch turn this off.
+- **Cache** — every extension starts closed. When you leave one (back, gesture, Home or its close
+  button) Hub asks whether to keep it in cache, unless you saved an answer for that extension.
+  A cached extension stays loaded but **paused**: its `onPause` ran, its sensor listeners are
+  unregistered and its composition is gone, so it uses no CPU until you open it again (which is
+  instant and keeps its state). The cache lives in memory only: if Android kills Hub, everything
+  starts closed on the next launch and nothing is reported as a crash.
 - **Settings** — theme (system/light/dark), palette, ambient background, auto-update, safe mode,
-  per-device root switch plus audit log, restore bundled samples, store URL, optional GitHub token,
-  storage used and clear cache, installed list with uninstall, and the Hub/SDK versions.
+  cache size limit (slider plus number box, or Auto from the device's free RAM) with the cached
+  list and a per-extension Ask/Always/Never choice, per-device root switch plus audit log, restore
+  bundled samples, store URL, optional GitHub token, storage used and clear cache, installed list
+  with uninstall, and the Hub/SDK versions.
 
 Everything except installing, updating and loading the Store works offline: the registry lives in
 local storage, and installed extensions open without a network.
@@ -126,11 +135,23 @@ class MyExtension : HubExtension {
         // Plain Compose. Fill the window; Hub provides the theme.
     }
 
+    override fun onPause() {
+        // Stop timers and background work. Hub has already unregistered your sensor
+        // streams; they are armed again before onResume.
+    }
+
+    override fun onResume() {
+        // Start the work paused in onPause. Also called when a cached extension reopens.
+    }
+
     override fun onDestroy() {
-        // Release sensors, timers, listeners.
+        // Release everything else: files, listeners, native handles.
     }
 }
 ```
+
+Hub closes an extension with `onPause` followed by `onDestroy`, so anything released in
+`onDestroy` must also be safe to release twice.
 
 3. Describe it in `manifest.json`, bump `version`, commit, and push a tag `v1.0.1`. The bundled
    workflow builds `plugin.apk` and attaches it plus `manifest.json` to the release — that is
