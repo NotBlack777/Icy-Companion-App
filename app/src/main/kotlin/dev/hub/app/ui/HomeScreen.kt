@@ -329,6 +329,9 @@ private fun ExtensionTile(
         colors = CardDefaults.cardColors(
             // Translucent so the ambient backdrop warms the cards without hurting legibility.
             containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+            // A translucent color has no automatic content color, which used to leave the names
+            // black on dark cards. Pair it by hand.
+            contentColor = MaterialTheme.colorScheme.onSurface,
         ),
         border = BorderStroke(
             width = 1.dp,
@@ -376,6 +379,7 @@ private fun ExtensionTile(
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = extension.name,
+                        color = MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 15.sp,
                         maxLines = 1,
