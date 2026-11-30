@@ -1,6 +1,7 @@
 package dev.hub.app.install
 
 import dev.hub.app.data.ExtensionManifest
+import dev.hub.app.data.PublisherKeys
 import java.io.File
 import kotlinx.serialization.json.Json
 
@@ -72,7 +73,9 @@ object SignaturePolicy {
                     ),
                 )
 
-                pinnedPublicKey == verification.publicKey -> TrustResult.Signed(
+                // Compare canonical forms: a pin written by an older flow may differ only in
+                // base64 spelling from the key the signature verified with.
+                PublisherKeys.same(pinnedPublicKey, verification.publicKey) -> TrustResult.Signed(
                     VerifiedPublisher(
                         publicKey = verification.publicKey,
                         fingerprint = verification.fingerprint,

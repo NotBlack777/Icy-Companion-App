@@ -33,6 +33,25 @@ is exactly what Hub's **Add extension** screen downloads.
    If you work from a Hub fork, push a tag there first and change the owner/repository. JitPack
    builds the module the first time it is requested, so the very first CI run can fail while JitPack
    is still compiling; re-run it.
+
+   The Hub repository is currently private. The coordinate above only downloads without a token if
+   the SDK artifacts are shared publicly from that private source, or once the repository is public.
+   If you have been given JitPack access instead, add your token once to
+   `$HOME/.gradle/gradle.properties` (never commit it) and use it as the repository username:
+
+   ```properties
+   authToken=AUTHENTICATION_TOKEN
+   ```
+
+   ```kotlin
+   maven {
+       url = uri("https://jitpack.io")
+       credentials { username = providers.gradleProperty("authToken").get() }
+   }
+   ```
+
+   Otherwise CI fails with `401` (no token) or `403` (token cannot see the repository). The Hub
+   repository's `docs/SDK.md` explains all three options.
 3. **Rename the extension.** Change `applicationId` and `namespace` in `plugin/build.gradle.kts`, the
    package of `TemplateExtension.kt`, and in `manifest.json` the `id`, `name`, `entryClass` and
    `description`. The `id` is the identity Hub stores; changing it later makes Hub treat the plugin

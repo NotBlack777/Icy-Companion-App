@@ -11,6 +11,15 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /**
+ * Whether an update may be applied without the user looking at it.
+ *
+ * Only true when the release verified against the key already pinned for this extension. A missing
+ * publisher (unsigned release) or a first-time key (new publisher) always goes to review, so
+ * unattended updates can never introduce a new signer.
+ */
+internal fun canInstallUnattended(publisher: VerifiedPublisher?): Boolean = publisher?.newPublisher == false
+
+/**
  * Applies extension updates without the review screen.
  *
  * It runs when Hub starts, at most once per [CHECK_INTERVAL_MS], and only when the "Auto-update
@@ -72,8 +81,10 @@ class AutoUpdater(
                     needsReview += extension.name
                     continue
                 }
-                if (pending.publisher?.newPublisher == true) {
-                    // Never pin a publisher key without the user seeing its fingerprint.
+                // Only a release signed by the key already pinned for this extension may be
+                // applied unattended. Unsigned releases (null publisher) and any first-time key
+                // go through the review screen, so a new publisher is never pinned silently.
+                if (!canInstallUnattended(pending.publisher)) {
                     pending.apkFile.delete()
                     repository.setLatestVersion(extension.id, version)
                     needsReview += extension.name

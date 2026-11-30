@@ -51,7 +51,7 @@ you and people you explicitly invite.
        repositories {
            maven {
                name = "GitHubPackages"
-               url = uri("https://maven.pkg.github.com/NotBlack777/Icy-Companion-App")
+               url = uri("https://maven.pkg.github.com/notblack777/Icy-Companion-App")
                credentials {
                    username = System.getenv("GITHUB_ACTOR")
                    password = System.getenv("GITHUB_TOKEN")
@@ -76,7 +76,7 @@ you and people you explicitly invite.
            google()
            mavenCentral()
            maven {
-               url = uri("https://maven.pkg.github.com/NotBlack777/Icy-Companion-App")
+               url = uri("https://maven.pkg.github.com/notblack777/Icy-Companion-App")
                credentials {
                    username = System.getenv("GITHUB_ACTOR")
                    password = System.getenv("GITHUB_TOKEN") // read:packages
@@ -89,9 +89,56 @@ you and people you explicitly invite.
    // gpr.user / gpr.key come from the environment in CI
    ```
 
+4. Point the plugin at the published coordinate. GitHub Packages serves the same
+   `groupId:artifactId:version` the module publishes, so `template-extension/gradle.properties`
+   becomes:
+
+   ```properties
+   hubSdk=dev.hub.sdk:hub-sdk:1.0.0
+   ```
+
+   The JitPack coordinate (`com.github.…`) does not resolve for these artifacts; every extension
+   using Option B needs this line plus the credentials above.
+
 This works, but it moves the "just copy the template" step behind a token for every author, and
 `compileOnly` dependencies are not transitive for consumers unless the same coordinates are
 declared by hand. Prefer Option A.
+
+## Option C: keep it private and use JitPack's authorized access
+
+JitPack can build a private repository if you authorize it, and the artifacts then stay private:
+only people with access to the Git repository can download them.
+
+1. Open `https://jitpack.io/private` on the phone and press **Authorize** (this grants the JitPack
+   GitHub App access; an organization may have to approve it). Each person who needs the artifact
+   gets their own token the same way.
+2. Put the token in `$HOME/.gradle/gradle.properties` — never in the project:
+
+   ```properties
+   authToken=AUTHENTICATION_TOKEN
+   ```
+
+3. Use the token as the *username* in the extension's repositories:
+
+   ```kotlin
+   // settings.gradle.kts
+   maven {
+       url = uri("https://jitpack.io")
+       credentials { username = providers.gradleProperty("authToken").get() }
+   }
+   ```
+
+With that, the ordinary JitPack coordinate resolves for authorized people. A `401` means no token
+was supplied, `403` means the token cannot see the repository.
+
+### Sharing the SDK publicly while the source stays private
+
+JitPack can also publish the built artifacts publicly for a private repository, without exposing
+the source. Use that if you want `com.github.NotBlack777.Icy-Companion-App:hub-sdk:v1.0.0` to work
+for extension authors who have no GitHub access and no token: enable the sharing option for the
+artifact on JitPack, keep the repository private, and authors consume it exactly like Option A —
+no credentials in their build. Until that is enabled, a private repository means every consumer
+needs the Option C token.
 
 ## Build configuration on JitPack
 

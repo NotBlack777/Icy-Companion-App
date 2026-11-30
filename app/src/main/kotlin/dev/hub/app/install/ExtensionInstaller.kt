@@ -4,6 +4,7 @@ import android.content.Context
 import dev.hub.app.data.ExtensionManifest
 import dev.hub.app.data.ExtensionRepository
 import dev.hub.app.data.InstalledExtension
+import dev.hub.app.data.PublisherKeys
 import dev.hub.app.data.SettingsRepository
 import dev.hub.app.data.compareVersions
 import dev.hub.app.data.isVersionAtLeast
@@ -31,6 +32,8 @@ data class PendingInstall(
     val updating: InstalledExtension? = null,
     /** Null only when Developer mode allowed an unsigned first install. */
     val publisher: VerifiedPublisher? = null,
+    /** Public key that was pinned for this id when the preview was built, if any. */
+    val pinnedKeyAtPrepare: String? = null,
 )
 
 /**
@@ -131,6 +134,7 @@ class ExtensionInstaller(
                 manifestJson = manifestText,
                 updating = updating,
                 publisher = publisher,
+                pinnedKeyAtPrepare = updating?.publisherKey ?: repository.get(manifest.id)?.publisherKey,
             )
         }
 
@@ -143,6 +147,7 @@ class ExtensionInstaller(
             repo = pending.repo.slug,
             releaseTag = pending.releaseTag,
             publisherKey = pending.publisher?.publicKey,
+            expectedPinnedKey = pending.pinnedKeyAtPrepare,
         )
     }
 
@@ -202,6 +207,11 @@ class ExtensionInstaller(
         }
     }
 
+    /**
+     * Writes a prepared install. [expectedPinnedKey] is what the preview verified against; the
+     * registry write only happens if the record still matches it, so a pin cannot be swapped or an
+     * uninstall raced between the two steps.
+     */
     private suspend fun commit(
         manifest: ExtensionManifest,
         apk: File,
@@ -209,6 +219,7 @@ class ExtensionInstaller(
         repo: String?,
         releaseTag: String?,
         publisherKey: String?,
+        expectedPinnedKey: String? = null,
     ): InstalledExtension {
         val previous = repository.get(manifest.id)
 
@@ -237,18 +248,32 @@ class ExtensionInstaller(
             description = manifest.description,
             repo = repo ?: previous?.repo,
             releaseTag = releaseTag ?: previous?.releaseTag,
-            publisherKey = publisherKey ?: previous?.publisherKey,
+            // Stored canonicalized so later comparisons do not depend on the spelling in the file.
+            publisherKey = (publisherKey ?: previous?.publisherKey)?.let { PublisherKeys.canonicalize(it) ?: it },
             installedAt = System.currentTimeMillis(),
             enabled = previous?.enabled ?: true,
             launchCrashes = 0,
             latestVersion = null,
         )
         // The plugin's own data directory is deliberately left alone across updates.
-        try {
-            repository.upsert(record)
+        //
+        // Compare-and-set instead of a plain upsert: the pin re-check and the registry write are one
+        // atomic edit, so a key pinned (or an uninstall) between the preview and this point cannot be
+        // bypassed. On any refusal the previous files go back and nothing else changes.
+        val saved = try {
+            repository.upsertIfPinMatches(record, expectedPinnedKey)
         } catch (t: Throwable) {
             storage.restorePrevious(manifest.id)
             throw t
+        }
+        if (!saved) {
+            storage.restorePrevious(manifest.id)
+            throw UntrustedExtensionException(
+                "${manifest.name} changed while this install was being prepared: it was uninstalled, " +
+                    "or its pinned publisher key no longer matches.\n\n" +
+                    "Hub refused the install and put the previous version back. Open the extension's " +
+                    "screen again so you can review it.",
+            )
         }
         storage.discardPrevious(manifest.id)
         apk.delete()

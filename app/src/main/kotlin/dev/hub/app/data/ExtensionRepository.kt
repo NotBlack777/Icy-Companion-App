@@ -40,6 +40,30 @@ class ExtensionRepository(
         }
     }
 
+    /**
+     * Writes [extension] only if the stored record still matches what the caller verified against.
+     *
+     * [expectedPinnedKey] is the publisher key pinned when the install was prepared: blank means the
+     * id must still be uninstalled, otherwise the record must exist and have that same key. The
+     * check and the write happen inside one DataStore edit, so a concurrent install or uninstall
+     * cannot slip between them. Returns false when the registry no longer matches, in which case
+     * nothing was written.
+     */
+    suspend fun upsertIfPinMatches(extension: InstalledExtension, expectedPinnedKey: String?): Boolean {
+        var saved = false
+        store.edit { prefs ->
+            val list = decode(prefs)
+            val current = list.firstOrNull { it.id == extension.id }
+            if (!PublisherKeys.pinMatches(current, expectedPinnedKey)) return@edit
+            prefs[HubKeys.EXTENSIONS] = json.encodeToString(
+                RegistryFile.serializer(),
+                RegistryFile(list.filterNot { it.id == extension.id } + extension),
+            )
+            saved = true
+        }
+        return saved
+    }
+
     suspend fun remove(id: String): InstalledExtension? {
         var removed: InstalledExtension? = null
         store.edit { prefs ->

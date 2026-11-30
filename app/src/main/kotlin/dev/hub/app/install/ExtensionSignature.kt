@@ -1,5 +1,6 @@
 package dev.hub.app.install
 
+import dev.hub.app.data.PublisherKeys
 import java.io.File
 import java.security.MessageDigest
 import java.util.Base64
@@ -43,7 +44,6 @@ object ExtensionSignature {
     /** Prefixed to the signed message so a signature can never be reused for another purpose. */
     const val PAYLOAD_PREFIX = "hub-extension-signature-v1"
 
-    private const val PUBLIC_KEY_BYTES = 32
     private const val SIGNATURE_BYTES = 64
     private const val CURVE = EdDSANamedCurveTable.ED_25519
 
@@ -55,7 +55,11 @@ object ExtensionSignature {
     )
 
     sealed interface Verification {
-        /** The bytes were signed by [publicKey]. */
+        /**
+         * The bytes were signed by [publicKey], which is the canonical standard base64 of the
+         * verified 32 bytes (not the spelling that happened to be in the file), so two equal keys
+         * always compare equal and the fingerprint is derived from exactly those bytes.
+         */
         data class Valid(val publicKey: String, val fingerprint: String) : Verification
 
         /** Missing, malformed or cryptographically wrong: never install this. */
@@ -95,11 +99,8 @@ object ExtensionSignature {
         if (!envelope.algorithm.equals(ALGORITHM, ignoreCase = true)) {
             return Verification.Invalid("$FILE_NAME uses unsupported algorithm \"${envelope.algorithm}\"")
         }
-        val publicKey = decode(envelope.publicKey)
+        val publicKey = PublisherKeys.decode(envelope.publicKey)
             ?: return Verification.Invalid("$FILE_NAME has a malformed public key")
-        if (publicKey.size != PUBLIC_KEY_BYTES) {
-            return Verification.Invalid("$FILE_NAME has a public key of ${publicKey.size} bytes, expected $PUBLIC_KEY_BYTES")
-        }
         val signature = decode(envelope.signature)
             ?: return Verification.Invalid("$FILE_NAME has a malformed signature")
         if (signature.size != SIGNATURE_BYTES) {
@@ -127,7 +128,10 @@ object ExtensionSignature {
             false
         }
         return if (valid) {
-            Verification.Valid(publicKey = envelope.publicKey, fingerprint = fingerprint(publicKey))
+            Verification.Valid(
+                publicKey = Base64.getEncoder().encodeToString(publicKey),
+                fingerprint = fingerprint(publicKey),
+            )
         } else {
             Verification.Invalid(
                 "the signature does not match this APK and manifest (wrong key, edited file, or a " +
@@ -158,10 +162,18 @@ object ExtensionSignature {
 
     /** Fingerprint of a stored base64 key, or null when the stored value is corrupt. */
     fun fingerprintOfBase64(publicKeyBase64: String): String? =
-        decode(publicKeyBase64)?.takeIf { it.size == PUBLIC_KEY_BYTES }?.let { fingerprint(it) }
+        PublisherKeys.decode(publicKeyBase64)?.let { fingerprint(it) }
 
     private fun decode(value: String): ByteArray? = try {
-        Base64.getDecoder().decode(value.trim())
+        // Tolerant on the way in (whitespace, missing padding, URL-safe alphabet), canonical on the
+        // way out, so a signature file from any reasonable tooling verifies.
+        val text = value.filterNot { it.isWhitespace() }.replace('-', '+').replace('_', '/')
+        val padded = when (text.length % 4) {
+            2 -> "$text=="
+            3 -> "$text="
+            else -> text
+        }
+        Base64.getDecoder().decode(padded)
     } catch (_: IllegalArgumentException) {
         null
     }

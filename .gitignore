@@ -13,3 +13,12 @@ local.properties
 *.log
 
 .kotlin/
+
+# Signing keys and keystores never belong in the repository. CI decodes the app keystore from
+# HUB_KEYSTORE_BASE64 (docs/RELEASING.md) and extension keys live in EXT_SIGNING_KEY.
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+*.b64

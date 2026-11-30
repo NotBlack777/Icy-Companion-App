@@ -19,8 +19,10 @@ keytool -genkeypair -v \
   -keyalg RSA -keysize 4096 -validity 10000
 ```
 
-`keytool` asks for a store password, then a key password, then your name/organisation. Keep the
-passwords identical unless you have a reason not to — they become two separate secrets below.
+`keytool` asks for a store password, then your name/organisation. With JDK 21's defaults it does
+**not** ask for a separate key password: the key uses the store password. So `HUB_KEY_PASSWORD` must
+be the same value as `HUB_KEYSTORE_PASSWORD` for this keystore. (If you create the key with an
+explicitly different `-keypass`, then the two secrets differ; nothing else changes.)
 
 This file is your app-signing identity. **If you lose it, you cannot update Hub for anyone who
 already installed it**: they have to uninstall and reinstall, losing Hub's settings and extension
@@ -50,7 +52,7 @@ GitHub mobile web → your repository → **Settings** → **Secrets and variabl
 | `HUB_KEYSTORE_BASE64` | the whole contents of `hub-release.b64` |
 | `HUB_KEYSTORE_PASSWORD` | the store password you typed in `keytool` |
 | `HUB_KEY_ALIAS` | `hub` (or whatever `-alias` you used) |
-| `HUB_KEY_PASSWORD` | the key password you typed in `keytool` |
+| `HUB_KEY_PASSWORD` | the same value as `HUB_KEYSTORE_PASSWORD` (JDK 21 uses the store password for the key; only different if you passed `-keypass`) |
 
 They are write-only: GitHub never shows them again, and the workflow only reads them into
 environment variables. Nothing prints them. If one is missing, the release job stops immediately

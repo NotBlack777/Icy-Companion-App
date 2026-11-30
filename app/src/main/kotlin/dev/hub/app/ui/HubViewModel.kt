@@ -264,7 +264,9 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
                 summary.updated.isNotEmpty() && summary.needsReview.isNotEmpty() ->
                     "Updated ${summary.updated.joinToString()}; ${summary.needsReview.joinToString()} needs review"
                 summary.updated.isNotEmpty() -> "Updated ${summary.updated.joinToString()}"
-                else -> "${summary.needsReview.joinToString()} has an update that asks for new access"
+                // Review can be triggered by new permissions, a new publisher key or a signature
+                // Hub could not verify; the badge and preview screen explain which.
+                else -> "${summary.needsReview.joinToString()} has an update that needs review"
             }
         }
     }

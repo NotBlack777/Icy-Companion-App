@@ -36,6 +36,24 @@ fun gitTagAtHead(): String? = try {
     null
 }
 
+/**
+ * Largest major that still fits: major * 10_000 + 99 * 100 + 99 must stay inside an Int, because
+ * Android and Play read versionCode as a signed 32-bit value.
+ */
+val maxVersionMajor = 214_748
+
+/**
+ * major*10_000 + minor*100 + patch, or null when the triple cannot be encoded without breaking
+ * ordering (minor/patch outside 0-99) or overflowing Int. Null means the tag is not a release we
+ * can publish; the caller fails the build unless -PversionCode was given.
+ */
+fun encodeVersionCode(triple: Triple<Int, Int, Int>): Int? {
+    val (major, minor, patch) = triple
+    if (major !in 0..maxVersionMajor) return null
+    if (minor !in 0..99 || patch !in 0..99) return null
+    return major * 10_000 + minor * 100 + patch
+}
+
 /** major.minor.patch of a tag, ignoring a leading `v` and any prerelease/build suffix. */
 fun versionTriple(raw: String): Triple<Int, Int, Int>? {
     val parts = raw.removePrefix("v").substringBefore('-').substringBefore('+').split('.')
@@ -52,10 +70,17 @@ val versionSource = providers.gradleProperty("hubVersion").orNull
 val releaseVersion = versionSource?.removePrefix("v")?.takeIf { it.isNotBlank() }
 val releaseVersionTriple = releaseVersion?.let { versionTriple(it) }
 val hubVersionName = releaseVersion ?: "0.0.0"
-val hubVersionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull()
-    ?: releaseVersionTriple?.let { (major, minor, patch) -> major * 10_000 + minor * 100 + patch }
-    ?: 1
+val versionCodeOverride = providers.gradleProperty("versionCode").orNull?.toIntOrNull()
+val tagVersionCode = releaseVersionTriple?.let(::encodeVersionCode)
+val hubVersionCode = versionCodeOverride ?: tagVersionCode ?: 1
 
+if (releaseVersion != null && versionCodeOverride == null && tagVersionCode == null) {
+    throw GradleException(
+        "Hub: cannot derive a versionCode from \"$releaseVersion\". minor and patch must be 0-99 " +
+            "and major at most $maxVersionMajor so the value fits in an Int and keeps ordering. " +
+            "Use a tag like v1.2.3, or pass -PversionCode=<n> explicitly.",
+    )
+}
 if (releaseVersion == null) {
     logger.lifecycle("Hub: no v* tag on HEAD, building version $hubVersionName ($hubVersionCode).")
 }

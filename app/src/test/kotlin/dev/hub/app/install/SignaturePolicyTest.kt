@@ -71,6 +71,41 @@ class SignaturePolicyTest {
         assertEquals(false, signed.publisher.newPublisher)
     }
 
+    @Test
+    fun `pinned key kept in another base64 spelling is still the same publisher`() {
+        val key = TestKey()
+        val apk = apk()
+        val pinnedUnpadded = key.publicKeyBase64.trimEnd('=')
+
+        val result = evaluate(
+            apk = apk,
+            envelope = key.signEnvelope(apk, manifestJson, manifest),
+            pinnedPublicKey = pinnedUnpadded,
+        )
+
+        assertEquals(false, (result as TrustResult.Signed).publisher.newPublisher)
+    }
+
+    @Test
+    fun `verified publisher key is returned canonically even when the file wraps it`() {
+        val key = TestKey()
+        val apk = apk()
+        val envelope = key.signEnvelope(apk, manifestJson, manifest)
+        val parsed = json.decodeFromString(ExtensionSignature.Envelope.serializer(), envelope)
+        // Same key bytes, spelled with a line break and no padding: tolerated on the way in, but
+        // what gets stored and compared must be the canonical form.
+        val wrapped = parsed.copy(publicKey = parsed.publicKey.trimEnd('=').chunked(16).joinToString("\n"))
+
+        val result = evaluate(
+            apk = apk,
+            envelope = json.encodeToString(ExtensionSignature.Envelope.serializer(), wrapped),
+        )
+
+        val signed = result as TrustResult.Signed
+        assertEquals(key.publicKeyBase64, signed.publisher.publicKey)
+        assertEquals(key.fingerprint, signed.publisher.fingerprint)
+    }
+
     // ------------------------------------------------------------------ tampering
 
     @Test
