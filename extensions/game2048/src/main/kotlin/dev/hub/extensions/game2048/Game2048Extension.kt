@@ -39,6 +39,8 @@ import dev.hub.sdk.HubExtension
 import java.io.File
 import kotlin.math.abs
 import kotlin.random.Random
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** A complete 2048 game in a plugin: swipe to merge, score, best score, restart. */
 class Game2048Extension : HubExtension {
@@ -166,12 +168,19 @@ private class Game2048 {
 private fun GameScreen(hub: HubContext) {
     val game = remember { Game2048().apply { reset() } }
     val bestFile = remember { File(hub.filesDir, "best.txt") }
-    var best by remember { mutableIntStateOf(readBest(bestFile)) }
+    var best by remember { mutableIntStateOf(0) }
+
+    // Reading and writing the best score happens on a background thread; doing it inline would
+    // touch the disk on every frame where the score changes and can jank the swipe animation.
+    LaunchedEffect(bestFile) {
+        val saved = withContext(Dispatchers.IO) { readBest(bestFile) }
+        if (saved > best) best = saved
+    }
 
     LaunchedEffect(game.score) {
         if (game.score > best) {
             best = game.score
-            runCatching { bestFile.writeText(best.toString()) }
+            withContext(Dispatchers.IO) { runCatching { bestFile.writeText(game.score.toString()) } }
         }
     }
 
