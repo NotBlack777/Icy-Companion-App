@@ -6,6 +6,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -37,6 +39,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +65,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.hub.app.R
+import dev.hub.app.data.CacheBehavior
 import dev.hub.app.data.InstalledExtension
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -69,11 +74,15 @@ fun HomeScreen(
     extensions: List<InstalledExtension>,
     busyIds: Set<String>,
     safeMode: Boolean,
+    cachedBytes: Map<String, Long>,
+    cacheChoices: Map<String, CacheBehavior>,
     onOpen: (InstalledExtension) -> Unit,
     onAdd: () -> Unit,
     onCheckUpdate: (InstalledExtension) -> Unit,
     onUninstall: (InstalledExtension) -> Unit,
     onSetEnabled: (InstalledExtension, Boolean) -> Unit,
+    onRemoveFromCache: (String, String) -> Unit,
+    onCacheChoice: (String, CacheBehavior) -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var actionsFor by remember { mutableStateOf<InstalledExtension?>(null) }
@@ -164,8 +173,10 @@ fun HomeScreen(
                     ExtensionTile(
                         extension = extension,
                         busy = extension.id in busyIds,
+                        cached = extension.id in cachedBytes,
                         onClick = { onOpen(extension) },
                         onLongClick = { actionsFor = extension },
+                        onMenu = { actionsFor = extension },
                     )
                 }
             }
@@ -220,6 +231,59 @@ fun HomeScreen(
                     actionsFor = null
                     uninstallFor = extension
                 }
+
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                    modifier = Modifier.padding(vertical = 6.dp),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Cache status",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    val cachedBytesFor = cachedBytes[extension.id]
+                    Text(
+                        text = if (cachedBytesFor != null) {
+                            "Cached · approx. ${formatBytes(cachedBytesFor)}"
+                        } else {
+                            "Not cached"
+                        },
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+                SheetAction(
+                    "Remove from cache",
+                    Icons.Default.Delete,
+                    enabled = extension.id in cachedBytes,
+                ) {
+                    actionsFor = null
+                    onRemoveFromCache(extension.id, extension.name)
+                }
+                Text(
+                    text = "Cache behavior",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 20.dp, top = 6.dp, bottom = 2.dp),
+                )
+                FlowRow(
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val chosen = cacheChoices[extension.id] ?: CacheBehavior.ASK
+                    CacheBehavior.entries.forEach { behavior ->
+                        FilterChip(
+                            selected = chosen == behavior,
+                            onClick = { onCacheChoice(extension.id, behavior) },
+                            label = { Text(behavior.label) },
+                        )
+                    }
+                }
             }
         }
     }
@@ -252,8 +316,10 @@ fun HomeScreen(
 private fun ExtensionTile(
     extension: InstalledExtension,
     busy: Boolean,
+    cached: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    onMenu: () -> Unit,
 ) {
     Card(
         modifier = Modifier
@@ -278,40 +344,62 @@ private fun ExtensionTile(
             Row(verticalAlignment = Alignment.Top) {
                 ExtensionGlyph(extension.icon)
                 Spacer(Modifier.weight(1f))
-                when {
-                    busy -> Text("…", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                    extension.updateAvailable -> Surface(
-                        color = MaterialTheme.colorScheme.primary,
-                        shape = RoundedCornerShape(50),
-                    ) {
-                        Text(
-                            text = "  UPDATE  ",
-                            fontSize = 9.sp,
+                // Badges stack in the top-right corner, clear of the icon, the name and the dots.
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    when {
+                        busy -> Text(
+                            "…",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.padding(vertical = 3.dp),
                         )
+                        extension.updateAvailable -> Surface(
+                            color = MaterialTheme.colorScheme.primary,
+                            shape = RoundedCornerShape(50),
+                        ) {
+                            Text(
+                                text = "  UPDATE  ",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.padding(vertical = 3.dp),
+                            )
+                        }
                     }
+                    if (cached) CachedBadge()
                 }
             }
-            Column {
-                Text(
-                    text = extension.name,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = if (extension.enabled) "v${extension.version}" else "disabled",
-                    fontSize = 11.sp,
-                    color = if (extension.enabled) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.error
-                    },
-                    maxLines = 1,
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = extension.name,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = if (extension.enabled) "v${extension.version}" else "disabled",
+                        fontSize = 11.sp,
+                        color = if (extension.enabled) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.error
+                        },
+                        maxLines = 1,
+                    )
+                }
+                IconButton(onClick = onMenu, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        Icons.Default.MoreVert,
+                        contentDescription = "Options for ${extension.name}",
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
@@ -344,33 +432,66 @@ private fun EmptyHub(onAdd: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 @Composable
+private fun CachedBadge() {
+    Surface(
+        color = MaterialTheme.colorScheme.primaryContainer,
+        shape = RoundedCornerShape(50),
+    ) {
+        Text(
+            text = "CACHED",
+            fontSize = 8.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
 private fun SheetAction(
     label: String,
     icon: ImageVector,
     danger: Boolean = false,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
+    val contentColor = when {
+        danger -> MaterialTheme.colorScheme.error
+        !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+        else -> MaterialTheme.colorScheme.onSurface
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .combinedClickable(onClick = onClick, onLongClick = onClick)
+            .combinedClickable(
+                enabled = enabled,
+                onClick = onClick,
+                onLongClick = onClick,
+            )
             .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             icon,
             contentDescription = null,
-            tint = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = if (danger) {
+                MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.38f)
+            },
             modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.size(16.dp))
-        Text(
-            text = label,
-            color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-            fontSize = 15.sp,
-        )
+        Text(text = label, color = contentColor, fontSize = 15.sp)
     }
 }
+
+private val CacheBehavior.label: String
+    get() = when (this) {
+        CacheBehavior.ASK -> "Ask"
+        CacheBehavior.ALWAYS -> "Always cache"
+        CacheBehavior.NEVER -> "Never cache"
+    }
 
 @Composable
 private fun ExtensionInfoDialog(extension: InstalledExtension, onDismiss: () -> Unit) {

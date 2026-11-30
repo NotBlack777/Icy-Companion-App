@@ -19,6 +19,7 @@ import dev.hub.app.github.HubException
 import dev.hub.app.github.RepoRef
 import dev.hub.app.install.PendingInstall
 import dev.hub.app.plugin.CacheSnapshot
+import dev.hub.app.plugin.PluginSession
 import dev.hub.app.root.RootAuditEntry
 import dev.hub.app.root.RootManager
 import kotlinx.coroutines.CancellationException
@@ -70,6 +71,9 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
     /** The extension waiting for an answer to "Keep it in cache?", if any. */
     var leavePrompt by mutableStateOf<InstalledExtension?>(null)
         private set
+
+    // The paused session held aside while the dialog is up: it is neither drawn nor cached yet.
+    private var pendingLeaveSession: PluginSession? = null
 
     var install by mutableStateOf(InstallState())
         private set
@@ -226,7 +230,8 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
             CacheBehavior.ALWAYS -> leaveExtension(record, keepInCache = true)
             CacheBehavior.NEVER -> leaveExtension(record, keepInCache = false)
             CacheBehavior.ASK -> {
-                container.cache.pauseActive()
+                // Hold the session aside paused: the screen goes away, the dialog decides later.
+                pendingLeaveSession = container.cache.detachActive()
                 // The extension left the screen normally, so this is never a crash strike.
                 clearCrashStrike(active.extensionId)
                 leavePrompt = record
@@ -241,29 +246,35 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
             val behavior = CacheLimits.rememberedBehavior(keepInCache)
             viewModelScope.launch { runCatching { container.settings.setCacheChoice(record.id, behavior) } }
         }
-        leaveExtension(record, keepInCache)
+        val session = pendingLeaveSession
+        pendingLeaveSession = null
+        if (session == null) {
+            leaveExtension(record, keepInCache)
+            return
+        }
+        if (keepInCache) parkSession(record, session) else container.cache.discard(session)
+        clearCrashStrike(record.id)
     }
 
     /** Tapping outside the dialog counts as "Close": nothing is kept in memory. */
     fun dismissLeavePrompt() {
-        val record = leavePrompt ?: return
-        leavePrompt = null
-        leaveExtension(record, keepInCache = false)
+        confirmLeave(keepInCache = false, remember = false)
     }
 
     private fun leaveExtension(record: InstalledExtension, keepInCache: Boolean) {
-        if (keepInCache) {
-            val parked = container.cache.parkActive(record) ?: return
-            message = when {
-                !parked.cached -> "${record.name} was closed: it needs more memory than the cache limit."
-                parked.evicted.isNotEmpty() ->
-                    "Closed ${parked.evicted.joinToString { it.name }} to free memory"
-                else -> null
-            }
-        } else {
-            container.cache.closeActive()
-        }
+        val session = container.cache.detachActive() ?: return
+        if (keepInCache) parkSession(record, session) else container.cache.discard(session)
         clearCrashStrike(record.id)
+    }
+
+    private fun parkSession(record: InstalledExtension, session: PluginSession) {
+        val parked = container.cache.park(record, session)
+        message = when {
+            !parked.cached -> "${record.name} was closed: it needs more memory than the cache limit."
+            parked.evicted.isNotEmpty() ->
+                "Closed ${parked.evicted.joinToString { it.name }} to free memory"
+            else -> null
+        }
     }
 
     /** A normal close or a cache must never count as a crash. */
@@ -272,9 +283,9 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         container.scope.launch { runCatching { container.registry.clearLaunchCrashes(extensionId) } }
     }
 
-    fun removeFromCache(extension: InstalledExtension) {
-        val removed = container.cache.drop(extension.id)
-        message = if (removed) "${extension.name} removed from the cache" else "${extension.name} is not cached."
+    fun removeFromCache(id: String, name: String) {
+        val removed = container.cache.drop(id)
+        message = if (removed) "$name removed from the cache" else "$name is not cached."
     }
 
     fun clearExtensionCache() {
@@ -286,8 +297,8 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setCacheLimit(mb: Int) = launchSetting { container.settings.setCacheLimitMb(mb) }
 
-    fun setCacheChoice(extension: InstalledExtension, behavior: CacheBehavior) = launchSetting {
-        container.settings.setCacheChoice(extension.id, behavior)
+    fun setCacheChoice(extensionId: String, behavior: CacheBehavior) = launchSetting {
+        container.settings.setCacheChoice(extensionId, behavior)
     }
 
     /** Called when a plugin throws while launching or composing. Two strikes disable it. */

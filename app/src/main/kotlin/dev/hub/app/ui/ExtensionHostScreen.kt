@@ -86,10 +86,14 @@ fun ExtensionHostScreen(
 
     // The marker stays on disk for as long as the plugin is on screen. If the process dies here,
     // the next launch counts a strike against the extension instead of blaming Hub. The cache
-    // owns the session now, so leaving the screen only clears the marker: the leave flow decides
-    // whether the session is parked or closed.
+    // owns the session now, so leaving normally only clears the marker: the leave flow already
+    // parked or closed the session. A screen that disappears some other way (the activity was
+    // recreated) closes its still-active session so no plugin keeps running undrawn.
     DisposableEffect(session) {
-        onDispose { container.sessionMarker.clear() }
+        onDispose {
+            container.sessionMarker.clear()
+            if (session != null) container.cache.closeIfActive(session)
+        }
     }
 
     LaunchedEffect(session) {

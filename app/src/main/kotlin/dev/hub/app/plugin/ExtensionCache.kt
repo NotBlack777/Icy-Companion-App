@@ -43,25 +43,35 @@ class ExtensionCache(
         return result
     }
 
-    /** Pauses the on-screen session without deciding yet whether to cache or close it. */
-    fun pauseActive() {
-        active?.onCached()
+    /**
+     * Pauses the on-screen session and hands it over, so the caller can decide to cache or close
+     * it. Nothing is drawn while the answer is pending, and the plugin is already paused.
+     */
+    fun detachActive(): PluginSession? {
+        val session = active ?: return null
+        active = null
+        session.onCached()
+        return session
     }
 
-    /** Pauses the on-screen session and keeps it in the cache. */
-    fun parkActive(record: InstalledExtension): ParkResult? {
-        val session = active ?: return null
+    /** Keeps a detached session in the cache. */
+    fun park(record: InstalledExtension, session: PluginSession): ParkResult =
+        store.park(record.id, record.name, record.icon, session.approxBytes, session)
+
+    /** Closes a detached session for good. */
+    fun discard(session: PluginSession) {
         session.onCached()
-        active = null
-        return store.park(record.id, record.name, record.icon, session.approxBytes, session)
+        session.dispose()
     }
 
     /** Pauses and disposes the on-screen session. */
     fun closeActive() {
-        val session = active ?: return
-        active = null
-        session.onCached()
-        session.dispose()
+        detachActive()?.let { discard(it) }
+    }
+
+    /** Closes the session only when it is still the one on screen (used when a screen goes away). */
+    fun closeIfActive(session: PluginSession) {
+        if (active === session) closeActive()
     }
 
     /** Forgets one extension: closes it when it is on screen, otherwise drops it from the cache. */

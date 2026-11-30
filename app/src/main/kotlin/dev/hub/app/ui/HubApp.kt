@@ -80,6 +80,7 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
     var route by remember { mutableStateOf<Route>(Route.Home) }
     val extensions by vm.extensions.collectAsStateWithLifecycle()
     val rootLog by vm.rootLog.collectAsStateWithLifecycle()
+    val cache by vm.cacheSnapshot.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val message = vm.message
 
@@ -159,6 +160,10 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                         onCheckUpdate = vm::checkUpdate,
                         onUninstall = vm::uninstall,
                         onSetEnabled = vm::setEnabled,
+                        cachedBytes = cache.entries.associate { it.id to it.approxBytes },
+                        cacheChoices = settings.cacheChoices,
+                        onRemoveFromCache = vm::removeFromCache,
+                        onCacheChoice = vm::setCacheChoice,
                     )
 
                     Route.Store -> StoreScreen(
@@ -175,6 +180,8 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                     Route.Settings -> SettingsScreen(
                         settings = settings,
                         extensions = extensions,
+                        cachedExtensions = cache.entries,
+                        autoCacheLimitMb = vm.autoCacheLimitMb,
                         rootStatus = vm.rootStatus,
                         rootLog = rootLog,
                         installedBytes = vm.installedBytes,
@@ -185,6 +192,11 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                         onSafeMode = vm::setSafeMode,
                         onAllowRoot = vm::setAllowRoot,
                         onDeveloperMode = vm::setDeveloperMode,
+                        onCacheAuto = vm::setCacheAuto,
+                        onCacheLimit = vm::setCacheLimit,
+                        onCacheChoice = vm::setCacheChoice,
+                        onRemoveCached = vm::removeFromCache,
+                        onClearCached = vm::clearExtensionCache,
                         onStoreUrl = vm::setStoreUrl,
                         onGithubToken = vm::setGithubToken,
                         onClearCache = vm::clearCache,
