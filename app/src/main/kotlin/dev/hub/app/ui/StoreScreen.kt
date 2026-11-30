@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
@@ -102,7 +102,9 @@ fun StoreScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 110.dp),
             ) {
-                items(state.index?.extensions.orEmpty(), key = { it.repo }) { entry ->
+                // The key includes the position because `store.json` is edited by hand: a
+                // repository listed twice used to crash the list with "key was already used".
+                itemsIndexed(state.index?.extensions.orEmpty(), key = { index, entry -> "$index:${entry.repo}" }) { _, entry ->
                     StoreCard(
                         entry = entry,
                         installed = installedIds.contains(entry.id),
