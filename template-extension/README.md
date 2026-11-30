@@ -23,10 +23,12 @@ is exactly what Hub's **Add extension** screen downloads.
 2. **Point at the SDK.** `gradle.properties` has a single line:
 
    ```properties
-   hubSdk=com.github.NotBlack777.Icy-Companion-App:hub-sdk:1.0.0
+   hubSdk=com.github.NotBlack777.Icy-Companion-App:hub-sdk:v1.0.0
    ```
 
-   That coordinate is built by JitPack from the Hub repository's `hub-sdk` module at tag `v1.0.0`.
+   The trailing segment is the git tag `v1.0.0`, `v` included: JitPack publishes the tag name
+   verbatim, so the tag and the coordinate must match exactly. That coordinate is built by JitPack
+   from the Hub repository's `hub-sdk` module at tag `v1.0.0`.
    If you work from a Hub fork, push a tag there first and change the owner/repository. JitPack
    builds the module the first time it is requested, so the very first CI run can fail while JitPack
    is still compiling; re-run it.

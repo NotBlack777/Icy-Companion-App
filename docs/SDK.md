@@ -1,0 +1,117 @@
+# Consuming the Hub SDK (`hub-sdk`)
+
+An extension needs one dependency at compile time:
+
+```kotlin
+compileOnly("com.github.NotBlack777.Icy-Companion-App:hub-sdk:v1.0.0")
+```
+
+`compileOnly` is required: the classes already exist inside Hub's process and plugins resolve them
+from Hub's class loader at runtime. Packaging them into the plugin creates duplicate classes.
+
+The coordinate is `com.github.<owner>:<repo>:<tag>` with the module after the repository name
+(`hub-sdk`). The last segment is the **git tag as written**, `v1.0.0` in this repository. JitPack
+also tolerates `1.0.0` for a `v1.0.0` tag, but matching the tag exactly is the value that always
+resolves.
+
+## The blocker: the repository is private
+
+JitPack fetches the repository anonymously from GitHub. For a private repository it gets a 401 and
+the build fails, so `https://jitpack.io/com/github/NotBlack777/Icy-Companion-App/hub-sdk/v1.0.0/`
+does not resolve for anybody. Only the two options below fix that; neither can be done from code.
+
+## Option A (recommended): make the repository public
+
+1. On the phone, in the GitHub mobile site: open the repository → **Settings** → scroll to
+   **Danger Zone** → **Change repository visibility** → **Change to public** → type the repository
+   name to confirm.
+2. Open `https://jitpack.io/#NotBlack777/Icy-Companion-App` and press **Get it** on the latest
+   release (or wait for the first extension build to trigger it).
+3. Confirm the module resolves: open
+   `https://jitpack.io/com/github/NotBlack777/Icy-Companion-App/hub-sdk/v1.0.0/` — a `200` with a
+   file listing means the SDK is consumable.
+
+After that the template and every extension build against the SDK with no token. This is the only
+option that keeps "copy the template, push a tag" working, which is the whole point of the
+extension flow. It also makes the SDK's `javadoc`/sources jar downloadable by anyone.
+
+I have not flipped the visibility setting, and this repository cannot do it: it is a GitHub
+account-level setting that only you can change.
+
+## Option B: keep the repository private and publish to GitHub Packages
+
+GitHub Packages can serve a private Maven repository to anyone who has a token with `read:packages`
+on this repository. Every extension author then needs their own token, so this only makes sense for
+you and people you explicitly invite.
+
+1. Add the publishing repository to `hub-sdk/build.gradle.kts`:
+
+   ```kotlin
+   publishing {
+       repositories {
+           maven {
+               name = "GitHubPackages"
+               url = uri("https://maven.pkg.github.com/NotBlack777/Icy-Companion-App")
+               credentials {
+                   username = System.getenv("GITHUB_ACTOR")
+                   password = System.getenv("GITHUB_TOKEN")
+               }
+           }
+       }
+   }
+   ```
+
+2. Add a workflow step (or run it locally) with a token that has `write:packages`:
+
+   ```bash
+   ./gradlew :hub-sdk:publishAllPublicationsToGitHubPackagesRepository
+   ```
+
+3. In the extension project, point Gradle at the repository and authenticate:
+
+   ```kotlin
+   // settings.gradle.kts
+   dependencyResolutionManagement {
+       repositories {
+           google()
+           mavenCentral()
+           maven {
+               url = uri("https://maven.pkg.github.com/NotBlack777/Icy-Companion-App")
+               credentials {
+                   username = System.getenv("GITHUB_ACTOR")
+                   password = System.getenv("GITHUB_TOKEN") // read:packages
+               }
+           }
+       }
+   }
+
+   // gradle.properties (never commit a token)
+   // gpr.user / gpr.key come from the environment in CI
+   ```
+
+This works, but it moves the "just copy the template" step behind a token for every author, and
+`compileOnly` dependencies are not transitive for consumers unless the same coordinates are
+declared by hand. Prefer Option A.
+
+## Build configuration on JitPack
+
+`jitpack.yml` at the repository root pins the toolchain JitPack uses: JDK 21, the
+`android-37.0` platform and `build-tools;36.0.0` (AGP 8.13 targets `compileSdk 37`), and the
+`install:` command that publishes only `hub-sdk`:
+
+```bash
+./gradlew :hub-sdk:publishToMavenLocal -x lint -x test
+```
+
+JitPack builds a tag the first time somebody requests it, so the very first CI run of a new
+extension can fail while JitPack is still compiling. Re-run it. `jitpack.yml` is read from the
+tagged commit: after changing it, push a **new** tag, because JitPack keys builds by tag.
+
+## Troubleshooting
+
+| Symptom | Cause |
+| --- | --- |
+| `401` from `jitpack.io/...` | Repository is private and JitPack is not authorized (Option A or B). |
+| `Could not find com.github.…:hub-sdk:v1.0.0` | Tag missing on GitHub, tag name differs from the coordinate, or JitPack's first build is still running. |
+| `Unsupported class file major version` / AGP/SDK errors | `jitpack.yml` missing or not on the tagged commit; retag after adding it. |
+| `Duplicate class dev.hub.sdk.…` in a plugin | The SDK was declared with `implementation` instead of `compileOnly`. |
