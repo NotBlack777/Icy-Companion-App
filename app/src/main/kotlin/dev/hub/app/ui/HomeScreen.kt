@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.hub.app.R
 import dev.hub.app.data.CacheBehavior
+import dev.hub.app.data.ExtensionFilter
 import dev.hub.app.data.InstalledExtension
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -85,21 +86,16 @@ fun HomeScreen(
     onCacheChoice: (String, CacheBehavior) -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
+    var filterId by rememberSaveable { mutableStateOf(ExtensionFilter.ALL.name) }
     var actionsFor by remember { mutableStateOf<InstalledExtension?>(null) }
     var infoFor by remember { mutableStateOf<InstalledExtension?>(null) }
     var uninstallFor by remember { mutableStateOf<InstalledExtension?>(null) }
 
-    val filtered = remember(extensions, query) {
-        val needle = query.trim()
-        if (needle.isEmpty()) {
-            extensions
-        } else {
-            extensions.filter {
-                it.name.contains(needle, ignoreCase = true) ||
-                    it.id.contains(needle, ignoreCase = true) ||
-                    it.author.contains(needle, ignoreCase = true)
-            }
-        }
+    val filter = ExtensionFilter.fromId(filterId)
+    val cachedIds = cachedBytes.keys
+    // Search and filter are combined once, so the grid, the empty message and the counts agree.
+    val filtered = remember(extensions, query, filter, cachedIds) {
+        ExtensionFilter.apply(extensions, query, filter, cachedIds)
     }
 
     Column(
@@ -118,7 +114,11 @@ fun HomeScreen(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = if (extensions.isEmpty()) "No extensions yet" else "${extensions.size} installed",
+                    text = when {
+                        extensions.isEmpty() -> "No extensions yet"
+                        filtered.size != extensions.size -> "${filtered.size} of ${extensions.size} shown"
+                        else -> "${extensions.size} installed"
+                    },
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 13.sp,
                 )
@@ -151,16 +151,54 @@ fun HomeScreen(
             shape = RoundedCornerShape(14.dp),
         )
 
+        Spacer(Modifier.height(10.dp))
+
+        // Filter chips: one tap narrows the grid, and each chip carries the number it will show.
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ExtensionFilter.entries.forEach { option ->
+                val count = ExtensionFilter.count(extensions, option, cachedIds)
+                FilterChip(
+                    selected = filter == option,
+                    onClick = { filterId = option.name },
+                    label = {
+                        Text(
+                            text = if (option == ExtensionFilter.ALL) option.label else "${option.label} $count",
+                            fontSize = 12.sp,
+                        )
+                    },
+                )
+            }
+        }
+
         Spacer(Modifier.height(14.dp))
 
         when {
             extensions.isEmpty() -> EmptyHub(onAdd = onAdd, modifier = Modifier.fillMaxSize())
             filtered.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                Text(
-                    text = "No extension matches \"$query\".",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 32.dp),
-                )
+                Column(
+                    modifier = Modifier.padding(top = 32.dp, start = 12.dp, end = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = when {
+                            query.isNotBlank() && filter != ExtensionFilter.ALL ->
+                                "No ${filter.label.lowercase()} extension matches \"${query.trim()}\"."
+                            query.isNotBlank() -> "No extension matches \"${query.trim()}\"."
+                            else -> filter.emptyMessage
+                        },
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    TextButton(onClick = {
+                        query = ""
+                        filterId = ExtensionFilter.ALL.name
+                    }) { Text("Show all") }
+                }
             }
             else -> LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
