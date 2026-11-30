@@ -9,6 +9,18 @@ compileOnly("com.github.NotBlack777.Icy-Companion-App:hub-sdk:v1.0.0")
 `compileOnly` is required: the classes already exist inside Hub's process and plugins resolve them
 from Hub's class loader at runtime. Packaging them into the plugin creates duplicate classes.
 
+The same applies to the Kotlin runtime: Hub already ships it, and `kotlin.*` resolves through Hub's
+class loader. A plugin does not need it packaged, and this repository's two sample extensions
+exclude it from their runtime classpath — that alone takes a debug APK from ~900 KB to ~30 KB. If
+your plugin is built from the templates here, you get the exclusion for free; with your own build
+script add:
+
+```kotlin
+configurations.matching { it.name.endsWith("RuntimeClasspath") }.configureEach {
+    exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib")
+}
+```
+
 The coordinate is `com.github.<owner>:<repo>:<tag>` with the module after the repository name
 (`hub-sdk`). The last segment is the **git tag as written**, `v1.0.0` in this repository. JitPack
 also tolerates `1.0.0` for a `v1.0.0` tag, but matching the tag exactly is the value that always
