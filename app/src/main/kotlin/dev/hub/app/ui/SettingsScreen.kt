@@ -792,7 +792,7 @@ private fun CachedListEntry(page: SettingsPage) {
                     Text(entry.icon, fontSize = 20.sp)
                     Spacer(Modifier.size(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(entry.name, fontSize = 13.sp)
+                        Text(entry.name, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             "approx. ${formatBytes(entry.approxBytes)}",
                             fontSize = 11.sp,

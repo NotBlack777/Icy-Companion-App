@@ -17,7 +17,15 @@ class RefreshRatesTest {
 
     @Test
     fun `distinct rates are rounded and sorted`() {
-        assertEquals(listOf(59, 60, 90), RefreshRates.supportedRates(sixtyOnly + DisplayMode(2, 90f)))
+        // 59.94 Hz is a 60 Hz panel, not a 59 Hz one, and duplicates collapse.
+        assertEquals(listOf(60, 90), RefreshRates.supportedRates(sixtyOnly + DisplayMode(2, 90f)))
+    }
+
+    @Test
+    fun `a 119 point 88 Hz panel is offered 120`() {
+        val modes = listOf(DisplayMode(0, 60f), DisplayMode(1, 119.88f))
+        assertTrue(RefreshRates.options(modes).contains(RefreshRateMode.HZ120))
+        assertEquals("Max (120 Hz)", RefreshRates.label(RefreshRateMode.MAX, modes))
     }
 
     @Test

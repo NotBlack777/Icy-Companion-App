@@ -1,8 +1,5 @@
 package dev.hub.app.ui.theme
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -13,6 +10,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import dev.hub.app.data.HubPalette
 import dev.hub.app.data.ThemeMode
+import dev.hub.app.display.findActivity
 
 /** True when the current mode resolves to dark, which the backdrop and bars need to know. */
 @Composable
@@ -45,11 +43,4 @@ fun HubTheme(mode: ThemeMode, palette: HubPalette, content: @Composable () -> Un
     CompositionLocalProvider(LocalContentColor provides scheme.onBackground) {
         MaterialTheme(colorScheme = scheme, content = content)
     }
-}
-
-/** Walks out of any Compose context wrappers to the activity that owns the window. */
-private fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
 }

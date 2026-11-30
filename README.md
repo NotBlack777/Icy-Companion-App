@@ -62,11 +62,16 @@ pipeline as a remote download, so the home grid is never empty.
   unregistered and its composition is gone, so it uses no CPU until you open it again (which is
   instant and keeps its state). The cache lives in memory only: if Android kills Hub, everything
   starts closed on the next launch and nothing is reported as a crash.
-- **Settings** — theme (system/light/dark), palette, ambient background, auto-update, safe mode,
-  cache size limit (slider plus number box, or Auto from the device's free RAM) with the cached
-  list and a per-extension Ask/Always/Never choice, per-device root switch plus audit log, restore
-  bundled samples, store URL, optional GitHub token, storage used and clear cache, installed list
-  with uninstall, and the Hub/SDK versions.
+- **Settings** — a short list of categories (Appearance, Display, Cache, Network and storage,
+  Extensions and security, About), each opening its own page with a back arrow. The search box at
+  the top finds a single setting and jumps to it. Appearance holds theme (system/light/dark),
+  palette and ambient background; Display holds the refresh rate (Auto / 60 / 90 / 120 / Max, only
+  the rates the screen reports, Max by default) and the optional FPS counter; Cache holds the
+  memory-allocation control (slider, 16 MB arrows, tap-to-type value or Auto from the device's free
+  RAM), the cached list with a per-extension Ask/Always/Never choice, and Clear all. Network and
+  storage has the store URL, optional GitHub token, storage used and clear cache; Extensions and
+  security has auto-update, safe mode, the per-device root switch with its audit log, developer
+  mode and the installed list with uninstall; About has the Hub/SDK versions.
 
 Everything except installing, updating and loading the Store works offline: the registry lives in
 local storage, and installed extensions open without a network.
@@ -303,3 +308,7 @@ See `store/README.md` for the schema.
   permission checks govern those calls and are not a sandbox.
 - Hub targets API 37 but has been verified by compilation only; see the build log for the last
   successful `assembleDebug`/`assembleRelease`.
+- `assembleRelease` runs R8 and resource shrinking with every symbol a plugin can link against kept
+  by name (`proguard-rules.pro`), plus a small baseline profile for Hub's own start-up. Expect the
+  release APK to be roughly half the debug APK and to start and scroll noticeably faster; the debug
+  APK is unminified and includes Compose tooling, so it is only for development.
