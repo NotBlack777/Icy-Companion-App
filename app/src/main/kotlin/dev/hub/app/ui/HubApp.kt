@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -94,6 +95,14 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
     val extensions by vm.extensions.collectAsStateWithLifecycle()
     val rootLog by vm.rootLog.collectAsStateWithLifecycle()
     val cache by vm.cacheSnapshot.collectAsStateWithLifecycle()
+    // Rebuilt only when the data changes. Building these maps inline made every home tile and store
+    // row recompose whenever anything else in the app updated.
+    val cachedBytes by remember(cache.entries) {
+        derivedStateOf { cache.entries.associate { it.id to it.approxBytes } }
+    }
+    val installedIds by remember(extensions) {
+        derivedStateOf { extensions.map { it.id }.toSet() }
+    }
     val snackbar = remember { SnackbarHostState() }
     val message = vm.message
 
@@ -173,7 +182,7 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                         onCheckUpdate = vm::checkUpdate,
                         onUninstall = vm::uninstall,
                         onSetEnabled = vm::setEnabled,
-                        cachedBytes = cache.entries.associate { it.id to it.approxBytes },
+                        cachedBytes = cachedBytes,
                         cacheChoices = settings.cacheChoices,
                         onRemoveFromCache = vm::removeFromCache,
                         onCacheChoice = vm::setCacheChoice,
@@ -181,7 +190,7 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
 
                     Route.Store -> StoreScreen(
                         state = vm.store,
-                        installedIds = extensions.map { it.id }.toSet(),
+                        installedIds = installedIds,
                         onLoad = { vm.loadStore() },
                         onRefresh = { vm.loadStore(force = true) },
                         onInstall = { entry ->

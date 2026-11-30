@@ -1,17 +1,15 @@
 package dev.hub.app.ui.theme
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -35,13 +33,23 @@ fun HubBackdrop(enabled: Boolean, modifier: Modifier = Modifier) {
     }
 
     val scheme = MaterialTheme.colorScheme
-    val transition = rememberInfiniteTransition(label = "hub-backdrop")
-    val drift = transition.animateFloat(
-        initialValue = 0f,
-        targetValue = TWO_PI,
-        animationSpec = infiniteRepeatable(tween(42_000, easing = LinearEasing), RepeatMode.Restart),
-        label = "hub-backdrop-drift",
-    )
+    // The full-screen glows are the most expensive thing Hub draws, so they move at ~12 updates a
+    // second instead of every frame. A 42 second drift looks identical either way, and the savings
+    // go to scrolling and animations.
+    val drift = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        var last = withFrameNanos { it }
+        var pending = 0f
+        while (true) {
+            val now = withFrameNanos { it }
+            pending += (now - last) / 1_000_000_000f
+            last = now
+            if (pending >= 1f / 12f) {
+                drift.floatValue = (drift.floatValue + pending * TWO_PI / 42f) % TWO_PI
+                pending = 0f
+            }
+        }
+    }
 
     val primaryGlow = scheme.primary.copy(alpha = 0.22f)
     val secondaryGlow = scheme.secondary.copy(alpha = 0.16f)
@@ -51,7 +59,7 @@ fun HubBackdrop(enabled: Boolean, modifier: Modifier = Modifier) {
     Canvas(modifier.fillMaxSize()) {
         drawRect(background)
 
-        val angle = drift.value
+        val angle = drift.floatValue
         val width = size.width
         val height = size.height
         if (width <= 0f || height <= 0f) return@Canvas
