@@ -63,6 +63,25 @@ interface HubContext {
      *
      * Returns a failure result when the plugin did not get root approval, root is disabled in
      * Hub's settings, or the command times out. Never throws.
+     *
+     * @deprecated This blocks the calling thread. Use [execAsRootAsync] instead so the UI
+     * cannot freeze. Kept for binary compatibility with plugins compiled against older SDKs.
      */
+    @Deprecated("Blocking call. Use execAsRootAsync for a non-blocking call.", ReplaceWith("execAsRootAsync(argv, timeoutMs) { }"))
     fun execAsRoot(argv: List<String>, timeoutMs: Long = 10_000L): RootResult
+
+    /**
+     * Non-blocking version of [execAsRoot]. Runs the command off the calling thread and delivers
+     * the result to [onResult] on the main thread. Never blocks; safe to call from the UI thread.
+     *
+     * The default implementation delegates to the blocking [execAsRoot] for compatibility with
+     * hosts that predate this method; Hub overrides it with a truly asynchronous implementation.
+     */
+    fun execAsRootAsync(
+        argv: List<String>,
+        timeoutMs: Long = 10_000L,
+        onResult: (RootResult) -> Unit,
+    ) {
+        onResult(execAsRoot(argv, timeoutMs))
+    }
 }

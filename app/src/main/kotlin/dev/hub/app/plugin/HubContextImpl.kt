@@ -17,6 +17,10 @@ import dev.hub.sdk.HubPermission
 import dev.hub.sdk.HubSensors
 import dev.hub.sdk.RootResult
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * The host services handed to one plugin. Everything is filtered through the permissions the user
@@ -42,6 +46,7 @@ class HubContextImpl(
     override val sensors: HubSensors get() = sensorBridge
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** False while the session is paused or cached, so stale work cannot drive Hub's UI or root. */
     @Volatile
@@ -114,6 +119,7 @@ class HubContextImpl(
     override val hasRoot: Boolean
         get() = active && HubPermission.ROOT in approvedPermissions && root.isAllowed()
 
+    @Deprecated("Blocking call. Use execAsRootAsync.")
     override fun execAsRoot(argv: List<String>, timeoutMs: Long): RootResult {
         if (!active) {
             return RootResult(-1, "", "This extension is paused, so it cannot run commands as root.")
@@ -122,6 +128,26 @@ class HubContextImpl(
             return RootResult(-1, "", "Superuser access was not approved for this extension.")
         }
         return runBlockingRoot { root.exec(extension.id, extension.name, argv, timeoutMs) }
+    }
+
+    override fun execAsRootAsync(
+        argv: List<String>,
+        timeoutMs: Long,
+        onResult: (RootResult) -> Unit,
+    ) {
+        if (!active) {
+            mainHandler.post { onResult(RootResult(-1, "", "This extension is paused, so it cannot run commands as root.")) }
+            return
+        }
+        if (HubPermission.ROOT !in approvedPermissions) {
+            mainHandler.post { onResult(RootResult(-1, "", "Superuser access was not approved for this extension.")) }
+            return
+        }
+        scope.launch {
+            val result = runCatching { root.exec(extension.id, extension.name, argv, timeoutMs) }
+                .getOrElse { RootResult(-1, "", "Could not run as root: ${it.message ?: it::class.java.simpleName}") }
+            mainHandler.post { if (active) onResult(result) }
+        }
     }
 
     private fun runBlockingRoot(block: suspend () -> RootResult): RootResult =
