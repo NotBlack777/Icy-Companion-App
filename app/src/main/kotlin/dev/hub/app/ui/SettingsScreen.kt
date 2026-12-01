@@ -624,11 +624,17 @@ private fun EntryContent(entry: SettingEntry, page: SettingsPage) {
 
         "security.root-status" -> SettingRow(
             title = "Root status",
-            subtitle = when (page.rootStatus) {
-                RootManager.Status.GRANTED -> "superuser is available"
-                RootManager.Status.DENIED -> "su exists but access was denied"
-                RootManager.Status.UNAVAILABLE -> "no su binary found"
-                RootManager.Status.UNKNOWN -> "not checked yet"
+            // Checking calls su, which can show a root-manager prompt, so it is skipped while the
+            // switch above is off. The row says so instead of leaving a dead button looking broken.
+            subtitle = if (!RootManager.mayProbe(page.settings)) {
+                "not checked: turn on the switch above"
+            } else {
+                when (page.rootStatus) {
+                    RootManager.Status.GRANTED -> "superuser is available"
+                    RootManager.Status.DENIED -> "su exists but access was denied"
+                    RootManager.Status.UNAVAILABLE -> "no su binary found"
+                    RootManager.Status.UNKNOWN -> "not checked yet"
+                }
             },
         ) {
             TextButton(onClick = page.actions.refreshRoot) { Text("Recheck") }

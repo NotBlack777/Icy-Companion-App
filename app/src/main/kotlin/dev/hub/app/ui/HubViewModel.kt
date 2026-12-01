@@ -451,6 +451,12 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         withContext(Dispatchers.IO) { container.storage.installedBytes() }
 
     fun refreshRootStatus() {
+        // Probing su can pop a root-manager prompt, so it only happens while the user has the
+        // superuser switch on. With it off the status stays "not checked yet" and su is untouched.
+        if (!RootManager.mayProbe(container.currentSettings)) {
+            rootStatus = RootManager.Status.UNKNOWN
+            return
+        }
         viewModelScope.launch { rootStatus = container.root.detect(force = true) }
     }
 

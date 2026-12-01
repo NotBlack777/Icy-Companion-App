@@ -99,7 +99,7 @@ class AppContainer(app: Application) {
             // Never touch su unless the user has turned superuser access on: probing can make a
             // root manager show a prompt, and Hub has no reason to ask while the switch is off.
             val current = settings.current()
-            if (current.allowRoot && !current.safeMode) runCatching { root.detect() }
+            if (RootManager.mayProbe(current)) runCatching { root.detect() }
         }
     }
 }
