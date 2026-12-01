@@ -1,5 +1,8 @@
 package dev.hub.app.ui
 
+import android.content.Intent
+import android.os.Build
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -75,9 +78,11 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import dev.hub.app.BuildConfig
 import dev.hub.app.R
 import dev.hub.app.data.CacheBehavior
+import dev.hub.app.data.DiagnosticsReport
 import dev.hub.app.data.DisplayMode
 import dev.hub.app.data.HubPalette
 import dev.hub.app.data.HubSettings
@@ -664,6 +669,8 @@ private fun EntryContent(entry: SettingEntry, page: SettingsPage) {
             subtitle = "Plugin SDK ${HubSdk.VERSION} · API level ${HubSdk.API_LEVEL}",
         ) {}
 
+        "about.diagnostics" -> DiagnosticsEntry(page)
+
         "about.plugins" -> Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Text("How plugins run", fontSize = 14.sp)
             Spacer(Modifier.height(2.dp))
@@ -905,6 +912,48 @@ private fun InstalledListEntry(page: SettingsPage) {
 // -------------------------------------------------------------------------------------------
 // Small shared rows
 // -------------------------------------------------------------------------------------------
+
+@Composable
+private fun DiagnosticsEntry(page: SettingsPage) {
+    val context = LocalContext.current
+    val report = remember(page.extensions, page.rootLog) {
+        DiagnosticsReport.build(
+            environment = DiagnosticsReport.Environment(
+                hubVersion = BuildConfig.VERSION_NAME,
+                androidVersion = Build.VERSION.RELEASE,
+                sdkInt = Build.VERSION.SDK_INT,
+                abis = Build.SUPPORTED_ABIS.toList(),
+            ),
+            extensions = page.extensions,
+            rootLog = page.rootLog,
+        )
+    }
+    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Text("Share diagnostics", fontSize = 14.sp)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            "Creates a redacted text file and opens the system share/save dialog. Nothing is sent automatically.",
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        Button(onClick = {
+            val file = java.io.File(context.cacheDir, "hub-diagnostics.txt")
+            file.writeText(report)
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                file,
+            )
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(intent, "Share diagnostics"))
+        }) { Text("Share diagnostics") }
+    }
+}
 
 @Composable
 private fun SettingRow(

@@ -64,6 +64,7 @@ object SettingsCatalog {
 
         SettingEntry("about.version", SettingsCategory.ABOUT, "Hub version", "version sdk api level about"),
         SettingEntry("about.plugins", SettingsCategory.ABOUT, "How plugins run", "dexclassloader sandbox security"),
+        SettingEntry("about.diagnostics", SettingsCategory.ABOUT, "Share diagnostics", "crash logs export share save file"),
     )
 
     fun inCategory(category: SettingsCategory): List<SettingEntry> =
