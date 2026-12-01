@@ -3,6 +3,9 @@ package dev.hub.app.data
 import android.content.Context
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Stores the saved GitHub token encrypted at rest using an Android Keystore-backed key.
@@ -29,14 +32,21 @@ class SecureTokenStore(context: Context) {
 
     fun read(): String = runCatching { prefs.getString(KEY, "").orEmpty() }.getOrDefault("")
 
-    fun write(token: String) {
-        runCatching {
-            prefs.edit().putString(KEY, token).apply()
-        }
+    /**
+     * Encrypts and durably writes the token.
+     *
+     * Failures (keystore initialization, encryption, the disk write) are thrown rather than
+     * swallowed, and `commit` reports whether the value really reached the disk. The migration
+     * relies on both: a token that was not stored must not cost the user their saved copy.
+     */
+    suspend fun write(token: String) = withContext(Dispatchers.IO) {
+        val durable = prefs.edit().putString(KEY, token).commit()
+        if (!durable) throw IOException("Could not save the GitHub token to encrypted storage.")
     }
 
-    fun clear() {
-        runCatching { prefs.edit().remove(KEY).apply() }
+    suspend fun clear() = withContext(Dispatchers.IO) {
+        val durable = prefs.edit().remove(KEY).commit()
+        if (!durable) throw IOException("Could not clear the saved GitHub token.")
     }
 
     companion object {

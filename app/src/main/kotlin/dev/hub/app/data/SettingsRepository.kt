@@ -94,14 +94,18 @@ class SettingsRepository(
 
     suspend fun current(): HubSettings = settings.first()
 
-    /** Migrates any legacy plaintext token to encrypted storage, then wipes the old value. */
+    /**
+     * Migrates any legacy plaintext token to encrypted storage, then wipes the old value.
+     *
+     * The plaintext copy is only removed once the encrypted write is confirmed: a failed write
+     * leaves it in place, so the next launch retries instead of losing the token.
+     */
     suspend fun migrateGithubToken() {
         val prefs = store.data.first()
-        val plain = prefs[HubKeys.GITHUB_TOKEN]
-        if (!plain.isNullOrBlank()) {
-            secureTokenStore.write(plain.trim())
-            store.edit { it.remove(HubKeys.GITHUB_TOKEN) }
-        }
+        val token = prefs[HubKeys.GITHUB_TOKEN]?.takeIf { it.isNotBlank() }?.trim() ?: return
+        val stored = runCatching { secureTokenStore.write(token) }.isSuccess
+        if (!canDropLegacyToken(stored, secureTokenStore.read(), token)) return
+        store.edit { it.remove(HubKeys.GITHUB_TOKEN) }
     }
 
     suspend fun githubToken(): String {
@@ -123,13 +127,19 @@ class SettingsRepository(
     }
 
     suspend fun setGithubToken(token: String) {
-        if (token.isBlank()) {
+        val trimmed = token.trim()
+        if (trimmed.isBlank()) {
             secureTokenStore.clear()
         } else {
-            secureTokenStore.write(token.trim())
+            secureTokenStore.write(trimmed)
         }
-        // Wipe any legacy plaintext copy so the token only ever lives in encrypted storage.
-        store.edit { it.remove(HubKeys.GITHUB_TOKEN) }
+        // Wipe any legacy plaintext copy so the token only ever lives in encrypted storage, and
+        // bump a stamp key: DataStore does not observe the encrypted store, so without a real
+        // write here a save or clear would emit nothing and `githubToken` would stay stale.
+        store.edit { prefs ->
+            prefs.remove(HubKeys.GITHUB_TOKEN)
+            prefs[HubKeys.GITHUB_TOKEN_STAMP] = System.currentTimeMillis().toString()
+        }
     }
 
     suspend fun setAllowRoot(enabled: Boolean) = store.edit { it[HubKeys.ALLOW_ROOT] = enabled }
@@ -185,3 +195,10 @@ class SettingsRepository(
         }
     }
 }
+
+/**
+ * Whether the legacy plaintext token may be deleted after a migration attempt: only when the
+ * encrypted write succeeded and reading it back returns exactly what was written.
+ */
+internal fun canDropLegacyToken(writeSucceeded: Boolean, readBack: String, token: String): Boolean =
+    writeSucceeded && readBack == token
