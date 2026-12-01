@@ -42,6 +42,56 @@ class SecretRedactorTest {
     }
 
     @Test
+    fun `a credential flag hides the argument after it`() {
+        val redacted = SecretRedactor.redactArgv(
+            listOf("curl", "--user", "alice:hunter2", "https://example.test"),
+        )
+        assertEquals(listOf("curl", "--user", "[redacted]", "https://example.test"), redacted)
+        assertFalse(redacted.any { it.contains("hunter2") })
+    }
+
+    @Test
+    fun `short credential flags are handled too`() {
+        val redacted = SecretRedactor.redactArgv(listOf("tool", "-p", "s3cret"))
+        assertEquals(listOf("tool", "-p", "[redacted]"), redacted)
+    }
+
+    @Test
+    fun `an inline credential flag hides its own value`() {
+        val redacted = SecretRedactor.redactArgv(listOf("tool", "--password=hunter2"))
+        assertEquals(listOf("tool", "--password=[redacted]"), redacted)
+    }
+
+    @Test
+    fun `the whole authorization value is removed before the generic key value pass`() {
+        val redacted = SecretRedactor.redact("Authorization: Bearer abc.def.ghi")
+        assertEquals("Authorization: [redacted]", redacted)
+        assertFalse(redacted.contains("abc.def.ghi"))
+    }
+
+    @Test
+    fun `basic authorization keeps no credential`() {
+        val redacted = SecretRedactor.redactArgv(
+            listOf("curl", "-H", "Authorization: Basic YTpiOnBhc3M="),
+        )
+        assertEquals(listOf("curl", "-H", "Authorization: [redacted]"), redacted)
+    }
+
+    @Test
+    fun `a quoted secret value is masked as one unit`() {
+        val redacted = SecretRedactor.redact("PASSWORD='two words'")
+        assertEquals("PASSWORD=[redacted]", redacted)
+        assertFalse(redacted.contains("two words"))
+    }
+
+    @Test
+    fun `a double quoted secret value is masked too`() {
+        val redacted = SecretRedactor.redact("token=\"a b c\"")
+        assertEquals("token=[redacted]", redacted)
+        assertFalse(redacted.contains("a b c"))
+    }
+
+    @Test
     fun `ordinary command text survives`() {
         val text = "cat /etc/os-release"
         assertEquals(text, SecretRedactor.redact(text))
