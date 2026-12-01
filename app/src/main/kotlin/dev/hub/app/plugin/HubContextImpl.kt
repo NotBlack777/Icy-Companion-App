@@ -47,6 +47,8 @@ class HubContextImpl(
     fun updateApprovedPermissions(permissions: Set<HubPermission>) {
         _approvedPermissions.clear()
         _approvedPermissions.addAll(permissions)
+        // Revocation must reach listeners that are already registered, not just new calls.
+        sensorBridge.onPermissionsChanged()
     }
 
     private val sensorBridge = HubSensorsImpl(appContext) { approvedPermissions }

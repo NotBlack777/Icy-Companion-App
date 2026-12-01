@@ -50,6 +50,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -89,7 +90,7 @@ fun HomeScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var filterId by rememberSaveable { mutableStateOf(ExtensionFilter.ALL.name) }
     var actionsFor by remember { mutableStateOf<InstalledExtension?>(null) }
-    var infoFor by remember { mutableStateOf<InstalledExtension?>(null) }
+    var infoForId by remember { mutableStateOf<String?>(null) }
     var uninstallFor by remember { mutableStateOf<InstalledExtension?>(null) }
 
     val filter = ExtensionFilter.fromId(filterId)
@@ -251,7 +252,7 @@ fun HomeScreen(
                 }
                 SheetAction("Info", Icons.Default.Info) {
                     actionsFor = null
-                    infoFor = extension
+                    infoForId = extension.id
                 }
                 if (extension.repo != null) {
                     SheetAction("Check for update", Icons.Default.Refresh) {
@@ -327,10 +328,16 @@ fun HomeScreen(
         }
     }
 
+    // The dialog follows the current list, not the record captured when it opened: a revoked
+    // permission disappears at once, and a record that is gone closes the dialog.
+    val infoFor = infoForId?.let { id -> extensions.firstOrNull { it.id == id } }
+    LaunchedEffect(infoForId, extensions) {
+        if (infoForId != null && infoFor == null) infoForId = null
+    }
     infoFor?.let { extension ->
         ExtensionInfoDialog(
             extension = extension,
-            onDismiss = { infoFor = null },
+            onDismiss = { infoForId = null },
             onRevokePermission = { permission -> onRevokePermission(extension, permission) },
         )
     }

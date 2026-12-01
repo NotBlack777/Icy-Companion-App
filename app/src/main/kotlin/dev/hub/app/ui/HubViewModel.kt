@@ -223,8 +223,13 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
     /** Revokes one previously granted permission for an extension, effective immediately. */
     fun revokePermission(extension: InstalledExtension, permissionId: String) {
         viewModelScope.launch {
-            val newPermissions = extension.permissions.filterNot { it.equals(permissionId, ignoreCase = true) }
-            container.registry.setPermissions(extension.id, newPermissions)
+            // Remove it from the record as saved now, not from the snapshot the dialog opened
+            // with, so a second revoke cannot restore the first one.
+            val newPermissions = container.registry.revokePermission(extension.id, permissionId)
+            if (newPermissions == null) {
+                message = "${extension.name} is no longer installed"
+                return@launch
+            }
             val approved = newPermissions.mapNotNull { HubPermission.fromId(it) }.toSet()
             container.cache.active
                 ?.takeIf { it.extensionId == extension.id }
