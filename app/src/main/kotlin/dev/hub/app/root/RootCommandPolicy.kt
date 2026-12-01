@@ -21,6 +21,25 @@ object RootCommandPolicy {
 
     fun clampTimeout(timeoutMs: Long): Long = timeoutMs.coerceIn(MIN_TIMEOUT_MS, MAX_TIMEOUT_MS)
 
+    /**
+     * The gate a command passes twice: once on entry and again when it actually starts, after any
+     * wait for the queue. [blockedReason] carries the extension's live state (paused, revoked,
+     * disposed), so a request that waited through a revocation is refused instead of running.
+     */
+    fun evaluateStart(
+        settings: HubSettings,
+        hasRootPermission: Boolean,
+        rootAvailable: Boolean,
+        argv: List<String>,
+        timeoutMs: Long,
+        blockedReason: String? = null,
+    ): Evaluation {
+        if (blockedReason != null) {
+            return Evaluation(false, blockedReason, clampTimeout(timeoutMs))
+        }
+        return evaluate(settings, hasRootPermission, rootAvailable, argv, timeoutMs)
+    }
+
     fun evaluate(
         settings: HubSettings,
         hasRootPermission: Boolean,

@@ -127,15 +127,44 @@ class HubContextImpl(
     override val hasRoot: Boolean
         get() = active && HubPermission.ROOT in approvedPermissions && root.isAllowed()
 
+    /**
+     * The live reason root is not usable right now, or null when it is. Asked again by
+     * [RootManager] when the command actually starts, so a queued command cannot run after a
+     * revocation, a pause or a dispose.
+     */
+    private fun rootBlockedReason(): String? = when {
+        !active -> "This extension is paused, so it cannot run commands as root."
+        HubPermission.ROOT !in approvedPermissions ->
+            "Superuser access was not approved for this extension."
+        else -> null
+    }
+
+    private fun hasRootPermissionNow(): Boolean = HubPermission.ROOT in approvedPermissions
+
+    /**
+     * One protected reply path for every root result, refusals included. Plugin code runs in the
+     * callback, so a throw is caught and closes the extension instead of crashing Hub's main
+     * thread; successful results still arrive on the main thread.
+     */
+    private fun replyRoot(onResult: (RootResult) -> Unit, result: RootResult) {
+        mainHandler.post {
+            runCatching { onResult(result) }.onFailure { onClose() }
+        }
+    }
+
     @Deprecated("Blocking call. Use execAsRootAsync.")
     override fun execAsRoot(argv: List<String>, timeoutMs: Long): RootResult {
-        if (!active) {
-            return RootResult(-1, "", "This extension is paused, so it cannot run commands as root.")
+        rootBlockedReason()?.let { return RootResult(-1, "", it) }
+        return runBlockingRoot {
+            root.exec(
+                extension.id,
+                extension.name,
+                argv,
+                timeoutMs,
+                hasRootPermission = ::hasRootPermissionNow,
+                blockedReason = ::rootBlockedReason,
+            )
         }
-        if (HubPermission.ROOT !in approvedPermissions) {
-            return RootResult(-1, "", "Superuser access was not approved for this extension.")
-        }
-        return runBlockingRoot { root.exec(extension.id, extension.name, argv, timeoutMs) }
     }
 
     override fun execAsRootAsync(
@@ -143,18 +172,22 @@ class HubContextImpl(
         timeoutMs: Long,
         onResult: (RootResult) -> Unit,
     ) {
-        if (!active) {
-            mainHandler.post { onResult(RootResult(-1, "", "This extension is paused, so it cannot run commands as root.")) }
-            return
-        }
-        if (HubPermission.ROOT !in approvedPermissions) {
-            mainHandler.post { onResult(RootResult(-1, "", "Superuser access was not approved for this extension.")) }
+        rootBlockedReason()?.let {
+            replyRoot(onResult, RootResult(-1, "", it))
             return
         }
         scope.launch {
-            val result = runCatching { root.exec(extension.id, extension.name, argv, timeoutMs) }
-                .getOrElse { RootResult(-1, "", "Could not run as root: ${it.message ?: it::class.java.simpleName}") }
-            mainHandler.post { if (active) onResult(result) }
+            val result = runCatching {
+                root.exec(
+                    extension.id,
+                    extension.name,
+                    argv,
+                    timeoutMs,
+                    hasRootPermission = ::hasRootPermissionNow,
+                    blockedReason = ::rootBlockedReason,
+                )
+            }.getOrElse { RootResult(-1, "", "Could not run as root: ${it.message ?: it::class.java.simpleName}") }
+            replyRoot(onResult, result)
         }
     }
 

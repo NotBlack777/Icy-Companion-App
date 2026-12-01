@@ -87,6 +87,47 @@ class RootCommandPolicyTest {
     }
 
     @Test
+    fun `start gate refuses a request whose approval was revoked while queued`() {
+        val decision = RootCommandPolicy.evaluateStart(
+            settings = HubSettings(allowRoot = true),
+            hasRootPermission = false,
+            rootAvailable = true,
+            argv = listOf("id"),
+            timeoutMs = 10_000L,
+        )
+        assertFalse(decision.allowed)
+        assertTrue(decision.reason!!.contains("approved"))
+    }
+
+    @Test
+    fun `start gate refuses when the extension paused or was disposed`() {
+        val decision = RootCommandPolicy.evaluateStart(
+            settings = HubSettings(allowRoot = true),
+            hasRootPermission = true,
+            rootAvailable = true,
+            argv = listOf("id"),
+            timeoutMs = 10_000L,
+            blockedReason = "This extension is paused, so it cannot run commands as root.",
+        )
+        assertFalse(decision.allowed)
+        assertEquals("This extension is paused, so it cannot run commands as root.", decision.reason)
+    }
+
+    @Test
+    fun `start gate allows a command when the live state is still valid`() {
+        val decision = RootCommandPolicy.evaluateStart(
+            settings = HubSettings(allowRoot = true),
+            hasRootPermission = true,
+            rootAvailable = true,
+            argv = listOf("id"),
+            timeoutMs = 10_000L,
+            blockedReason = null,
+        )
+        assertTrue(decision.allowed)
+        assertEquals(10_000L, decision.timeoutMs)
+    }
+
+    @Test
     fun `timeout is clamped to the supported range`() {
         assertEquals(1_000L, RootCommandPolicy.clampTimeout(100L))
         assertEquals(60_000L, RootCommandPolicy.clampTimeout(120_000L))
