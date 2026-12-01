@@ -19,6 +19,7 @@ data class ExtensionManifest(
     val author: String = "",
     val description: String = "",
     val minHubVersion: String = "1.0.0",
+    val minSdk: Int = 26,
 ) {
     /** Permission ids that Hub actually understands. Unknown ids are rejected at install time. */
     val permissionIds: List<String> get() = permissions.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct()

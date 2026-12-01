@@ -101,6 +101,12 @@ class ExtensionInstaller(
             val temp = storage.downloadTemp("${manifest.id}-${System.currentTimeMillis()}.apk")
             github.download(apkAsset.downloadUrl, temp)
 
+            // Preflight compatibility: refuse to install something this device cannot run.
+            CompatibilityChecker.check(manifest, apkMinSdk(temp), apkNativeAbis(temp))?.let { problem ->
+                temp.delete()
+                throw HubException(problem)
+            }
+
             // Signature first: the APK must prove its publisher before DexClassLoader ever opens
             // it, and before a single byte reaches the install directory. The hash is taken from
             // the file on disk, not from the network stream.
@@ -166,6 +172,8 @@ class ExtensionInstaller(
                 context.assets.open("bundled/$apkAssetName").use { input ->
                     temp.outputStream().use { output -> input.copyTo(output) }
                 }
+
+                CompatibilityChecker.check(manifest, apkMinSdk(temp), apkNativeAbis(temp))?.let { problem -> throw HubException(problem) }
 
                 verifyEntryClass(manifest, temp)?.let { problem -> throw HubException(problem) }
 
@@ -335,6 +343,25 @@ class ExtensionInstaller(
         } catch (t: Throwable) {
             "Hub could not load the plugin code: ${t.message ?: t::class.java.simpleName}"
         }
+    }
+
+    private fun apkMinSdk(apk: File): Int? = try {
+        context.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)?.applicationInfo?.minSdkVersion
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun apkNativeAbis(apk: File): List<String> = try {
+        java.util.zip.ZipFile(apk).use { zip ->
+            zip.entries().asSequence()
+                .map { it.name }
+                .filter { it.startsWith("lib/") && it.endsWith(".so") }
+                .map { it.removePrefix("lib/").substringBefore('/') }
+                .distinct()
+                .toList()
+        }
+    } catch (_: Exception) {
+        emptyList()
     }
 
     /** True when the archive has at least one dex, including the extra ones of a multi-dex build. */
