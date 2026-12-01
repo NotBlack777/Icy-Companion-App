@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -21,8 +22,14 @@ object HubKeys {
     val GITHUB_TOKEN = stringPreferencesKey("github_token")
     val BUNDLED_SEEDED = booleanPreferencesKey("bundled_seeded")
     val ALLOW_ROOT = booleanPreferencesKey("allow_root")
+    val DEVELOPER_MODE = booleanPreferencesKey("developer_mode")
     val AUTO_UPDATE = booleanPreferencesKey("auto_update")
     val AUTO_UPDATE_AT = longPreferencesKey("auto_update_at")
+    val CACHE_AUTO = booleanPreferencesKey("cache_auto")
+    val CACHE_LIMIT_MB = intPreferencesKey("cache_limit_mb")
+    val CACHE_CHOICES = stringPreferencesKey("cache_choices")
+    val REFRESH_RATE = stringPreferencesKey("refresh_rate")
+    val SHOW_FPS = booleanPreferencesKey("show_fps")
     val ROOT_LOG = stringPreferencesKey("root_log")
 }
 

@@ -16,7 +16,10 @@ import androidx.compose.runtime.Composable
  * 2. [onCreate] is called once, on the main thread
  * 3. [Content] is composed inside Hub's window, fullscreen
  * 4. [onResume] / [onPause] mirror the host lifecycle while the plugin is on screen
- * 5. [onDestroy] is called when the plugin is closed or Hub goes away
+ * 5. leaving the screen pauses the plugin. If the user keeps it in cache it stays loaded, paused
+ *    and sensor-free, and the next open calls [onResume] again **without** a new [onCreate]
+ * 6. [onDestroy] is called when the plugin is closed for good, always after [onPause], or when
+ *    Hub itself goes away. A cached plugin is not destroyed until it is removed or evicted
  *
  * Any exception thrown from these methods is caught by Hub and shown as an error screen instead of
  * crashing the host. A plugin that throws during launch twice is disabled automatically.
@@ -30,12 +33,21 @@ interface HubExtension {
     @Composable
     fun Content()
 
-    /** Hub moved to the background while this plugin was open. */
+    /**
+     * The plugin is no longer visible: Hub went to the background, or the user left the screen.
+     * Stop timers and background work here; sensor streams are already unregistered by Hub.
+     */
     fun onPause() {}
 
-    /** Hub came back to the foreground with this plugin still open. */
+    /**
+     * The plugin is visible again: Hub came back to the foreground, or a cached plugin was
+     * reopened. Called again after every [onPause], never after [onDestroy].
+     */
     fun onResume() {}
 
-    /** The plugin was closed. Release sensors, timers and other resources here. */
+    /**
+     * The plugin is closed for good, always after [onPause]. Release everything still held here;
+     * it must be safe to release twice.
+     */
     fun onDestroy() {}
 }

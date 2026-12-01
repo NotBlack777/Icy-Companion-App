@@ -4,17 +4,23 @@ import android.content.Context
 import dev.hub.app.data.ExtensionManifest
 import dev.hub.app.data.ExtensionRepository
 import dev.hub.app.data.InstalledExtension
+import dev.hub.app.data.PublisherKeys
+import dev.hub.app.data.SettingsRepository
 import dev.hub.app.data.compareVersions
+import dev.hub.app.data.isVersionDowngrade
 import dev.hub.app.data.isVersionAtLeast
 import dev.hub.app.github.GitHubClient
 import dev.hub.app.github.HubException
 import dev.hub.app.github.RepoRef
+import dev.hub.app.github.UntrustedExtensionException
 import dev.hub.app.plugin.ExtensionStorage
+import dev.hub.app.plugin.PublishException
 import dalvik.system.DexClassLoader
 import dev.hub.sdk.HubExtension
 import dev.hub.sdk.HubSdk
 import java.io.File
 import java.util.zip.ZipFile
+import kotlin.concurrent.withLock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -27,6 +33,10 @@ data class PendingInstall(
     val apkFile: File,
     val manifestJson: String,
     val updating: InstalledExtension? = null,
+    /** Null only when Developer mode allowed an unsigned first install. */
+    val publisher: VerifiedPublisher? = null,
+    /** Public key that was pinned for this id when the preview was built, if any. */
+    val pinnedKeyAtPrepare: String? = null,
 )
 
 /**
@@ -38,6 +48,7 @@ class ExtensionInstaller(
     private val repository: ExtensionRepository,
     private val github: GitHubClient,
     private val storage: ExtensionStorage,
+    private val settings: SettingsRepository,
     private val json: Json,
 ) {
 
@@ -84,8 +95,34 @@ class ExtensionInstaller(
                 )
             }
 
+            val signatureAsset = release.assetNamed(HubSdk.SIGNATURE_ASSET)
+            val signatureText = signatureAsset?.let { github.fetchText(it.downloadUrl) }
+
             val temp = storage.downloadTemp("${manifest.id}-${System.currentTimeMillis()}.apk")
             github.download(apkAsset.downloadUrl, temp)
+
+            // Signature first: the APK must prove its publisher before DexClassLoader ever opens
+            // it, and before a single byte reaches the install directory. The hash is taken from
+            // the file on disk, not from the network stream.
+            val publisher = when (
+                val trust = SignaturePolicy.evaluate(
+                    apk = temp,
+                    manifestJson = manifestText,
+                    manifest = manifest,
+                    envelopeText = signatureText,
+                    pinnedPublicKey = updating?.publisherKey,
+                    developerMode = settings.current().developerMode,
+                    json = json,
+                )
+            ) {
+                is TrustResult.Refused -> {
+                    temp.delete()
+                    throw UntrustedExtensionException(trust.message)
+                }
+
+                TrustResult.UnsignedDeveloperMode -> null
+                is TrustResult.Signed -> trust.publisher
+            }
 
             verifyEntryClass(manifest, temp)?.let { problem ->
                 temp.delete()
@@ -99,6 +136,8 @@ class ExtensionInstaller(
                 apkFile = temp,
                 manifestJson = manifestText,
                 updating = updating,
+                publisher = publisher,
+                pinnedKeyAtPrepare = updating?.publisherKey ?: repository.get(manifest.id)?.publisherKey,
             )
         }
 
@@ -110,6 +149,9 @@ class ExtensionInstaller(
             manifestJson = pending.manifestJson,
             repo = pending.repo.slug,
             releaseTag = pending.releaseTag,
+            publisherKey = pending.publisher?.publicKey,
+            expectedPinnedKey = pending.pinnedKeyAtPrepare,
+            expectedRecordPresent = pending.updating != null,
         )
     }
 
@@ -127,7 +169,9 @@ class ExtensionInstaller(
 
                 verifyEntryClass(manifest, temp)?.let { problem -> throw HubException(problem) }
 
-                commit(manifest, temp, manifestText, repo = null, releaseTag = null)
+                // Bundled samples are inside Hub's own signed APK, so they carry no detached
+                // signature and pin nothing.
+                commit(manifest, temp, manifestText, repo = null, releaseTag = null, publisherKey = null)
             } finally {
                 // commit() already deletes the copy it moved into place; this covers the failures
                 // so a fixed-name bundled temp is never left behind. Remote installs keep theirs.
@@ -167,12 +211,21 @@ class ExtensionInstaller(
         }
     }
 
+    /**
+     * Writes a prepared install. [expectedPinnedKey] and [expectedRecordPresent] are what the
+     * preview verified against; the registry write only happens if the record still matches them,
+     * so a pin cannot be swapped or an uninstall raced between the two steps. The registry is
+     * updated before the files are published: refused code never becomes visible at the live path.
+     */
     private suspend fun commit(
         manifest: ExtensionManifest,
         apk: File,
         manifestJson: String,
         repo: String?,
         releaseTag: String?,
+        publisherKey: String?,
+        expectedPinnedKey: String? = null,
+        expectedRecordPresent: Boolean = false,
     ): InstalledExtension {
         val previous = repository.get(manifest.id)
 
@@ -188,7 +241,6 @@ class ExtensionInstaller(
             staging.deleteRecursively()
             throw t
         }
-        storage.publishStaged(manifest.id)
 
         val record = InstalledExtension(
             id = manifest.id,
@@ -201,16 +253,52 @@ class ExtensionInstaller(
             description = manifest.description,
             repo = repo ?: previous?.repo,
             releaseTag = releaseTag ?: previous?.releaseTag,
+            // Stored canonicalized so later comparisons do not depend on the spelling in the file.
+            publisherKey = (publisherKey ?: previous?.publisherKey)?.let { PublisherKeys.canonicalize(it) ?: it },
             installedAt = System.currentTimeMillis(),
             enabled = previous?.enabled ?: true,
             launchCrashes = 0,
             latestVersion = null,
         )
         // The plugin's own data directory is deliberately left alone across updates.
-        try {
-            repository.upsert(record)
+        //
+        // Compare-and-set instead of a plain upsert: the pin re-check and the registry write are one
+        // atomic edit, so a key pinned (or an uninstall) between the preview and this point cannot be
+        // bypassed. Doing this before publication also means a refusal changes no live files.
+        val saved = try {
+            repository.upsertIfPinMatches(record, expectedPinnedKey, expectedRecordPresent)
         } catch (t: Throwable) {
-            storage.restorePrevious(manifest.id)
+            staging.deleteRecursively()
+            throw t
+        }
+        if (!saved) {
+            staging.deleteRecursively()
+            throw UntrustedExtensionException(
+                "${manifest.name} changed while this install was being prepared: it was uninstalled, " +
+                    "or its pinned publisher key no longer matches.\n\n" +
+                    "Hub refused the install and changed nothing. Open the extension's screen again " +
+                    "so you can review it.",
+            )
+        }
+
+        try {
+            // Holding the per-extension lock means an open cannot read the new files with the
+            // record it loaded before this update started.
+            storage.installLock(manifest.id).withLock { storage.publishStaged(manifest.id) }
+        } catch (t: PublishException) {
+            val registryRestored = repository.restoreIfCurrent(record, previous)
+            // Only put the old files back when the publish really moved them, and only claim a
+            // rollback when both the registry and the directory are back in place.
+            val filesRestored = !t.liveFilesMoved ||
+                !storage.hasPrevious(manifest.id) ||
+                storage.restorePrevious(manifest.id)
+            staging.deleteRecursively()
+            if (!registryRestored || !filesRestored) {
+                throw HubException(
+                    "${manifest.name} could not be updated, and Hub could not fully roll the change " +
+                        "back.\n\nUninstall the extension and install it again.",
+                )
+            }
             throw t
         }
         storage.discardPrevious(manifest.id)
@@ -261,7 +349,7 @@ class ExtensionInstaller(
     }
 
     /** True when the newer manifest is older than what is installed, which Hub refuses to apply. */
-    fun isDowngrade(incoming: String, installed: String): Boolean = compareVersions(incoming, installed) < 0
+    fun isDowngrade(incoming: String, installed: String): Boolean = isVersionDowngrade(incoming, installed)
 
     private companion object {
         val DEX_ENTRY = Regex("classes([2-9]|[1-9][0-9]+)?\\.dex")

@@ -136,6 +136,13 @@ class RootManager(
     private fun quote(argument: String): String = "'" + argument.replace("'", "'\\''") + "'"
 
     companion object {
+        /**
+         * Whether Hub may run the `su` probe at all. The probe can make a root manager show a
+         * prompt, so Hub only asks while the user has turned superuser access on and safe mode is
+         * off; anything else reports "unknown" without touching `su`.
+         */
+        fun mayProbe(settings: HubSettings): Boolean = settings.allowRoot && !settings.safeMode
+
         private const val PROBE_TTL_MS = 60_000L
         private const val MAX_OUTPUT_CHARS = 64 * 1024
     }

@@ -6,16 +6,21 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.hub.app.AppContainer
+import dev.hub.app.data.CacheBehavior
+import dev.hub.app.data.CacheLimits
 import dev.hub.app.data.HubPalette
 import dev.hub.app.data.HubSettings
 import dev.hub.app.data.InstalledExtension
 import dev.hub.app.data.StoreEntry
 import dev.hub.app.data.StoreIndex
+import dev.hub.app.data.StoreInstallMatch
 import dev.hub.app.data.ThemeMode
 import dev.hub.app.data.compareVersions
 import dev.hub.app.github.HubException
 import dev.hub.app.github.RepoRef
 import dev.hub.app.install.PendingInstall
+import dev.hub.app.plugin.CacheSnapshot
+import dev.hub.app.plugin.PluginSession
 import dev.hub.app.root.RootAuditEntry
 import dev.hub.app.root.RootManager
 import kotlinx.coroutines.CancellationException
@@ -57,6 +62,19 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
 
     val rootLog: StateFlow<List<RootAuditEntry>> = container.rootAudit.entries
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Cached extensions (paused, still loaded) with their approximate memory estimate. */
+    val cacheSnapshot: StateFlow<CacheSnapshot> = container.cache.snapshot
+
+    /** The limit "Auto" picked from this device's free memory, in megabytes. */
+    val autoCacheLimitMb: Int = container.autoCacheLimitMb
+
+    /** The extension waiting for an answer to "Keep it in cache?", if any. */
+    var leavePrompt by mutableStateOf<InstalledExtension?>(null)
+        private set
+
+    // The paused session held aside while the dialog is up: it is neither drawn nor cached yet.
+    private var pendingLeaveSession: PluginSession? = null
 
     var install by mutableStateOf(InstallState())
         private set
@@ -115,6 +133,8 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             try {
                 val record = container.installer.install(pending)
+                // An update replaces the code on disk, so an old cached session must not stay.
+                container.cache.drop(record.id)
                 installedBytes = storageSize()
                 install = InstallState(phase = InstallState.Phase.DONE, installed = record)
                 message = if (pending.updating != null) {
@@ -180,6 +200,7 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
 
     fun uninstall(extension: InstalledExtension) {
         viewModelScope.launch {
+            container.cache.drop(extension.id)
             withContext(Dispatchers.IO) {
                 container.registry.remove(extension.id)
                 container.storage.delete(extension.id)
@@ -191,9 +212,99 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setEnabled(extension: InstalledExtension, enabled: Boolean) {
         viewModelScope.launch {
+            // A disabled extension must not keep a paused session in memory.
+            if (!enabled) container.cache.drop(extension.id)
             container.registry.setEnabled(extension.id, enabled)
             message = if (enabled) "${extension.name} enabled" else "${extension.name} disabled"
         }
+    }
+
+    // ---------------------------------------------------------------- cache
+
+    /**
+     * Called when the user leaves an extension screen. Parks the paused session when the saved
+     * choice says so, closes it when it says so, and shows the question otherwise.
+     */
+    fun requestLeave(record: InstalledExtension) {
+        val active = container.cache.active ?: return
+        when (container.currentSettings.cacheChoices[record.id] ?: CacheBehavior.ASK) {
+            CacheBehavior.ALWAYS -> leaveExtension(record, keepInCache = true)
+            CacheBehavior.NEVER -> leaveExtension(record, keepInCache = false)
+            CacheBehavior.ASK -> {
+                // Hold the session aside paused: the screen goes away, the dialog decides later.
+                pendingLeaveSession = container.cache.detachActive()
+                // The extension left the screen normally, so this is never a crash strike.
+                clearCrashStrike(active.extensionId)
+                leavePrompt = record
+            }
+        }
+    }
+
+    fun confirmLeave(keepInCache: Boolean, remember: Boolean) {
+        val record = leavePrompt ?: return
+        leavePrompt = null
+        if (remember) {
+            val behavior = CacheLimits.rememberedBehavior(keepInCache)
+            viewModelScope.launch { runCatching { container.settings.setCacheChoice(record.id, behavior) } }
+        }
+        val session = pendingLeaveSession
+        pendingLeaveSession = null
+        if (session == null) {
+            leaveExtension(record, keepInCache)
+            return
+        }
+        if (keepInCache) parkSession(record, session) else container.cache.discard(session)
+        clearCrashStrike(record.id)
+    }
+
+    /** Tapping outside the dialog counts as "Close": nothing is kept in memory. */
+    fun dismissLeavePrompt() {
+        confirmLeave(keepInCache = false, remember = false)
+    }
+
+    private fun leaveExtension(record: InstalledExtension, keepInCache: Boolean) {
+        val session = container.cache.detachActive() ?: return
+        if (keepInCache) parkSession(record, session) else container.cache.discard(session)
+        clearCrashStrike(record.id)
+    }
+
+    private fun parkSession(record: InstalledExtension, session: PluginSession) {
+        val parked = container.cache.park(record, session)
+        message = when {
+            !parked.cached -> "${record.name} was closed: it needs more memory than the cache limit."
+            parked.evicted.isNotEmpty() ->
+                "Closed ${parked.evicted.joinToString { it.name }} to free memory"
+            else -> null
+        }
+    }
+
+    /** A normal close or a cache must never count as a crash. */
+    private fun clearCrashStrike(extensionId: String) {
+        container.sessionMarker.clear()
+        container.scope.launch { runCatching { container.registry.clearLaunchCrashes(extensionId) } }
+    }
+
+    fun removeFromCache(id: String, name: String) {
+        val removed = container.cache.drop(id)
+        message = if (removed) "$name removed from the cache" else "$name is not cached."
+    }
+
+    fun clearExtensionCache() {
+        val count = container.cache.clear()
+        message = if (count == 0) "Nothing is cached." else "Closed $count cached extension(s)"
+    }
+
+    fun setCacheAuto(enabled: Boolean) = launchSetting { container.settings.setCacheAuto(enabled) }
+
+    fun setCacheLimit(mb: Int) = launchSetting { container.settings.setCacheLimitMb(mb) }
+
+    fun setRefreshRate(mode: dev.hub.app.data.RefreshRateMode) =
+        launchSetting { container.settings.setRefreshRate(mode) }
+
+    fun setShowFps(enabled: Boolean) = launchSetting { container.settings.setShowFps(enabled) }
+
+    fun setCacheChoice(extensionId: String, behavior: CacheBehavior) = launchSetting {
+        container.settings.setCacheChoice(extensionId, behavior)
     }
 
     /** Called when a plugin throws while launching or composing. Two strikes disable it. */
@@ -235,9 +346,13 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    /** Store "Reinstall" passes the installed record so the install is treated as an update. */
+    /**
+     * Store "Reinstall" passes the installed record so the install is treated as an update. The id
+     * is optional in store.json, so an entry without one is matched by its repository; otherwise
+     * the preview would refuse an already-installed extension with "uninstall it first".
+     */
     fun installFromStore(entry: StoreEntry) =
-        fetchPreview(entry.repo, updating = extensions.value.firstOrNull { it.id == entry.id })
+        fetchPreview(entry.repo, updating = StoreInstallMatch.installedFor(entry, extensions.value))
 
     // ---------------------------------------------------------------- settings
 
@@ -259,12 +374,16 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             val summary = runCatching { container.autoUpdater.run() }.getOrNull() ?: return@launch
             if (summary.silent) return@launch
+            // The same rule as a manual update: replaced code must not leave a cached session.
+            summary.updatedIds.forEach { container.cache.drop(it) }
             installedBytes = storageSize()
             message = when {
                 summary.updated.isNotEmpty() && summary.needsReview.isNotEmpty() ->
                     "Updated ${summary.updated.joinToString()}; ${summary.needsReview.joinToString()} needs review"
                 summary.updated.isNotEmpty() -> "Updated ${summary.updated.joinToString()}"
-                else -> "${summary.needsReview.joinToString()} has an update that asks for new access"
+                // Review can be triggered by new permissions, a new publisher key or a signature
+                // Hub could not verify; the badge and preview screen explain which.
+                else -> "${summary.needsReview.joinToString()} has an update that needs review"
             }
         }
     }
@@ -272,6 +391,15 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
     fun setAutoUpdate(enabled: Boolean) = launchSetting {
         container.settings.setAutoUpdate(enabled)
         message = if (enabled) "Hub will install safe extension updates on start." else "Auto-update is off."
+    }
+
+    fun setDeveloperMode(enabled: Boolean) = launchSetting {
+        container.settings.setDeveloperMode(enabled)
+        message = if (enabled) {
+            "Developer mode is on: unsigned local builds can be installed, but signed extensions stay pinned to their key."
+        } else {
+            "Developer mode is off: every extension release must be signed."
+        }
     }
 
     fun setSafeMode(enabled: Boolean) = launchSetting {
@@ -298,6 +426,9 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
 
     fun clearCache() {
         viewModelScope.launch {
+            // Deleting the dex output or a plugin's cache folder under a loaded session would
+            // break it the next time it loads a class or writes a file, so close them first.
+            container.cache.clear()
             withContext(Dispatchers.IO) { container.storage.clearCaches() }
             installedBytes = storageSize()
             message = "Download and dex caches cleared"
@@ -325,6 +456,12 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         withContext(Dispatchers.IO) { container.storage.installedBytes() }
 
     fun refreshRootStatus() {
+        // Probing su can pop a root-manager prompt, so it only happens while the user has the
+        // superuser switch on. With it off the status stays "not checked yet" and su is untouched.
+        if (!RootManager.mayProbe(container.currentSettings)) {
+            rootStatus = RootManager.Status.UNKNOWN
+            return
+        }
         viewModelScope.launch { rootStatus = container.root.detect(force = true) }
     }
 

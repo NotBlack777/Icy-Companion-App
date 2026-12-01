@@ -37,11 +37,27 @@ class HubContextImpl(
     override val approvedPermissions: Set<HubPermission> =
         extension.permissions.mapNotNull { HubPermission.fromId(it) }.toSet()
 
-    override val sensors: HubSensors = HubSensorsImpl(appContext, approvedPermissions)
+    private val sensorBridge = HubSensorsImpl(appContext, approvedPermissions)
+
+    override val sensors: HubSensors get() = sensorBridge
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    /** False while the session is paused or cached, so stale work cannot drive Hub's UI or root. */
+    @Volatile
+    private var active = true
+
+    internal fun setActive(value: Boolean) {
+        active = value
+    }
+
+    /** Pause and resume the plugin's sensor streams with the plugin itself. */
+    internal fun pauseSensors() = sensorBridge.pause()
+
+    internal fun resumeSensors() = sensorBridge.resume()
+
     override fun vibrate(durationMs: Long) {
+        if (!active) return
         if (HubPermission.VIBRATE !in approvedPermissions) return
         val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             (appContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
@@ -58,12 +74,13 @@ class HubContextImpl(
 
     override fun toast(message: String) {
         mainHandler.post {
+            if (!active) return@post
             runCatching { Toast.makeText(appContext, message.take(300), Toast.LENGTH_SHORT).show() }
         }
     }
 
     override fun close() {
-        mainHandler.post(onClose)
+        mainHandler.post { if (active) onClose() }
     }
 
     override fun isPermissionGranted(permission: HubPermission): Boolean {
@@ -83,7 +100,7 @@ class HubContextImpl(
                 runCatching { onResult(granted) }.onFailure { onClose() }
             }
         }
-        if (permission !in approvedPermissions) {
+        if (!active || permission !in approvedPermissions) {
             reply(false)
             return
         }
@@ -95,9 +112,12 @@ class HubContextImpl(
     }
 
     override val hasRoot: Boolean
-        get() = HubPermission.ROOT in approvedPermissions && root.isAllowed()
+        get() = active && HubPermission.ROOT in approvedPermissions && root.isAllowed()
 
     override fun execAsRoot(argv: List<String>, timeoutMs: Long): RootResult {
+        if (!active) {
+            return RootResult(-1, "", "This extension is paused, so it cannot run commands as root.")
+        }
         if (HubPermission.ROOT !in approvedPermissions) {
             return RootResult(-1, "", "Superuser access was not approved for this extension.")
         }

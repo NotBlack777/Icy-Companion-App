@@ -71,7 +71,8 @@ fun ExtensionHostScreen(
             // Mark the launch before any plugin code runs: if loading or onCreate kills the
             // process, the next start still counts a strike against this extension.
             container.sessionMarker.mark(record.id)
-            val result = container.runtime.open(record, onClose)
+            // A cached extension comes back instantly; otherwise the APK is loaded here.
+            val result = container.cache.open(record, onClose)
             if (result is PluginRuntime.OpenResult.Failed) container.sessionMarker.clear()
             result
         }
@@ -84,15 +85,14 @@ fun ExtensionHostScreen(
     }
 
     // The marker stays on disk for as long as the plugin is on screen. If the process dies here,
-    // the next launch counts a strike against the extension instead of blaming Hub.
+    // the next launch counts a strike against the extension instead of blaming Hub. The cache
+    // owns the session now, so leaving normally only clears the marker: the leave flow already
+    // parked or closed the session. A screen that disappears some other way (the activity was
+    // recreated) closes its still-active session so no plugin keeps running undrawn.
     DisposableEffect(session) {
         onDispose {
             container.sessionMarker.clear()
-            session?.dispose()
-            if (session != null) {
-                // Closing normally means the plugin survived this launch.
-                container.scope.launch { container.registry.clearLaunchCrashes(record.id) }
-            }
+            if (session != null) container.cache.closeIfActive(session)
         }
     }
 

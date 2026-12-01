@@ -12,8 +12,9 @@ is exactly what Hub's **Add extension** screen downloads.
 │   └── src/main/
 │       ├── AndroidManifest.xml       intentionally empty of components
 │       └── kotlin/dev/hub/template/TemplateExtension.kt
+├── scripts/sign-extension.sh         Ed25519-signs the APK and writes extension.sig
 ├── gradle/libs.versions.toml         pinned toolchain, same Compose as Hub
-└── .github/workflows/release.yml     tag → build → attach plugin.apk + manifest.json
+└── .github/workflows/release.yml     tag → build → sign → attach apk + manifest + signature
 ```
 
 ## Make it yours
@@ -23,13 +24,34 @@ is exactly what Hub's **Add extension** screen downloads.
 2. **Point at the SDK.** `gradle.properties` has a single line:
 
    ```properties
-   hubSdk=com.github.NotBlack777.Icy-Companion-App:hub-sdk:1.0.0
+   hubSdk=com.github.NotBlack777.Icy-Companion-App:hub-sdk:v1.0.0
    ```
 
-   That coordinate is built by JitPack from the Hub repository's `hub-sdk` module at tag `v1.0.0`.
+   The trailing segment is the git tag `v1.0.0`, `v` included: JitPack publishes the tag name
+   verbatim, so the tag and the coordinate must match exactly. That coordinate is built by JitPack
+   from the Hub repository's `hub-sdk` module at tag `v1.0.0`.
    If you work from a Hub fork, push a tag there first and change the owner/repository. JitPack
    builds the module the first time it is requested, so the very first CI run can fail while JitPack
    is still compiling; re-run it.
+
+   The Hub repository is currently private. The coordinate above only downloads without a token if
+   the SDK artifacts are shared publicly from that private source, or once the repository is public.
+   If you have been given JitPack access instead, add your token once to
+   `$HOME/.gradle/gradle.properties` (never commit it) and use it as the repository username:
+
+   ```properties
+   authToken=AUTHENTICATION_TOKEN
+   ```
+
+   ```kotlin
+   maven {
+       url = uri("https://jitpack.io")
+       credentials { username = providers.gradleProperty("authToken").get() }
+   }
+   ```
+
+   Otherwise CI fails with `401` (no token) or `403` (token cannot see the repository). The Hub
+   repository's `docs/SDK.md` explains all three options.
 3. **Rename the extension.** Change `applicationId` and `namespace` in `plugin/build.gradle.kts`, the
    package of `TemplateExtension.kt`, and in `manifest.json` the `id`, `name`, `entryClass` and
    `description`. The `id` is the identity Hub stores; changing it later makes Hub treat the plugin
@@ -43,11 +65,74 @@ is exactly what Hub's **Add extension** screen downloads.
    git push origin v1.0.1
    ```
 
-   The workflow runs `:plugin:assembleRelease` and uploads `plugin.apk` and `manifest.json` to the
-   release. In Hub, paste the repository URL on the Add extension screen.
+   The workflow runs `:plugin:assembleRelease`, signs the result, and uploads `plugin.apk`,
+   `manifest.json` and `extension.sig` to the release. In Hub, paste the repository URL on the Add
+   extension screen.
 
-No keystore is needed: a plugin APK is never installed by Android, so it is never signed for
-distribution. Hub reads the code out of the archive itself.
+A plugin APK is never installed by Android, so it needs no APK keystore. It **does** need the
+detached Ed25519 signature below: Hub refuses to install or update an unsigned release, because the
+signature is how it knows an update comes from the same author.
+
+## Signing your extension (required)
+
+Each release carries `extension.sig`, an Ed25519 signature over the APK, `manifest.json`, the
+extension id and the version. On the first install Hub shows the key's SHA-256 fingerprint and pins
+it when you approve. Every later update must be signed by that same key; a different key, a bad
+signature or a missing file is refused, including by auto-update.
+
+1. **Create the key once**, in Termux or any machine with OpenSSL 3:
+
+   ```bash
+   pkg install openssl   # Termux
+   openssl genpkey -algorithm ED25519 -out ext-signing.pem
+   ```
+
+   Back this file up. If you lose it you cannot publish updates for anyone who already installed
+   your extension: they would have to uninstall and reinstall, because Hub treats a new key as a
+   different publisher.
+
+2. **Store it as a repository secret.** Base64 the key and add it as `EXT_SIGNING_KEY` in
+   **Settings → Secrets and variables → Actions**:
+
+   ```bash
+   base64 -w0 ext-signing.pem | termux-clipboard-set
+   ```
+
+3. **Push a tag.** The workflow decodes the secret, runs `scripts/sign-extension.sh` and attaches
+   `extension.sig` next to the APK and manifest. The script prints the fingerprint, which should be
+   the same one Hub shows on the install screen.
+
+To sign by hand (a laptop, or a local build):
+
+```bash
+scripts/sign-extension.sh out/plugin.apk out/manifest.json ext-signing.pem out/extension.sig
+```
+
+### What exactly is signed
+
+The signature is over this UTF-8 string, with no trailing newline:
+
+```
+hub-extension-signature-v1
+<lowercase hex SHA-256 of plugin.apk>
+<lowercase hex SHA-256 of manifest.json>
+<manifest id>
+<manifest version>
+```
+
+`extension.sig` is JSON so it can be inspected:
+
+```json
+{
+  "algorithm": "Ed25519",
+  "publicKey": "<base64 raw 32-byte key>",
+  "signature": "<base64 64-byte signature>"
+}
+```
+
+Hub hashes the downloaded files on disk, so what it verifies is exactly what it later loads. For
+local testing without a key, Settings → **Developer mode: allow unsigned local installs** permits a
+first install of an unsigned build. It never permits replacing signed code.
 
 ## The plugin contract
 
@@ -137,8 +222,9 @@ not need to build locally: pushing a tag is enough, and that is the recommended 
 have a phone.
 
 To try it before publishing, build the plugin, then create a GitHub Release by hand with
-`plugin-release-unsigned.apk` renamed to `plugin.apk` plus `manifest.json`, and add that repository
-in Hub.
+`plugin-release-unsigned.apk` renamed to `plugin.apk` plus `manifest.json` and an `extension.sig`
+made by `scripts/sign-extension.sh`, and add that repository in Hub. Without a key at all, turn on
+Settings → Developer mode in Hub and install the unsigned release as a first-time install.
 
 ## Troubleshooting
 
@@ -148,5 +234,8 @@ in Hub.
 | `entryClass … does not implement dev.hub.sdk.HubExtension` | The class does not implement the interface, or you packaged your own copy of the SDK instead of using `compileOnly`. |
 | `… needs Hub X or newer` | `minHubVersion` is higher than the installed Hub. |
 | `The manifest … has problems` | Missing required field, malformed version, or an unknown permission id. |
+| `… is not signed` | The release has no `extension.sig`. Sign it with `scripts/sign-extension.sh`, or use Developer mode for a first local install. |
+| `… failed its signature check` | The APK or manifest changed after signing, the signature was made for another version, or the wrong key signed it. Re-sign the exact files you upload. |
+| `… is signed by a different publisher key` | The release uses a new key. Restore the original `ext-signing.pem`, or uninstall the extension so the new key can be approved as a first install. |
 | Plugin opens then shows Hub's error screen | An exception in `onCreate`; the message includes the exception type. |
 | Hub crashed and the plugin is disabled | Two failed launches; open its info sheet and re-enable, or uninstall it. |

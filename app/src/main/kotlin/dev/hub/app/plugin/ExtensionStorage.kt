@@ -3,6 +3,11 @@ package dev.hub.app.plugin
 import android.content.Context
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.locks.ReentrantLock
+
+/** A failed publish, with enough detail for the caller to undo only what was touched. */
+class PublishException(message: String, val liveFilesMoved: Boolean) : IOException(message)
 
 /**
  * Where plugin code and plugin data live.
@@ -26,6 +31,12 @@ class ExtensionStorage(context: Context) {
     val codeCacheRoot: File = File(appContext.codeCacheDir, "plugins")
     val dataRoot: File = File(appContext.filesDir, "extension-data")
     val cacheRoot: File = File(appContext.cacheDir, "extension-data")
+
+    // One lock per extension: publishing and opening must not overlap, so an open can never read
+    // newly published files under the record it loaded before the update started.
+    private val installLocks = ConcurrentHashMap<String, ReentrantLock>()
+
+    fun installLock(id: String): ReentrantLock = installLocks.computeIfAbsent(id) { ReentrantLock() }
 
     fun dirFor(id: String): File = File(root, id).apply { mkdirs() }
 
@@ -57,25 +68,46 @@ class ExtensionStorage(context: Context) {
         val dir = File(root, id)
         val staging = File(root, "$id.staging")
         val backup = previousDir(id)
-        if (!staging.isDirectory) throw IOException("The staged files for $id are missing.")
-        backup.deleteRecursively()
+        if (!staging.isDirectory) throw PublishException("The staged files for $id are missing.", false)
+        if (backup.exists() && !backup.deleteRecursively()) {
+            staging.deleteRecursively()
+            throw PublishException("Hub could not clear the previous copy of $id.", false)
+        }
         if (dir.exists() && !dir.renameTo(backup)) {
             staging.deleteRecursively()
-            throw IOException("Hub could not move the current installation of $id aside.")
+            throw PublishException("Hub could not move the current installation of $id aside.", false)
         }
         if (!staging.renameTo(dir)) {
-            if (backup.exists()) backup.renameTo(dir)
+            val restored = !backup.exists() || backup.renameTo(dir)
             staging.deleteRecursively()
-            throw IOException("Hub could not move the new installation of $id into place.")
+            throw PublishException(
+                if (restored) {
+                    "Hub could not move the new installation of $id into place."
+                } else {
+                    "Hub could not move the new installation of $id into place, and the previous " +
+                        "version is still in ${backup.name}."
+                },
+                liveFilesMoved = true,
+            )
         }
     }
 
-    /** Puts the previous install back after the registry refused the new version. */
-    fun restorePrevious(id: String) {
+    /** True when a prior install is still held aside for rollback. */
+    fun hasPrevious(id: String): Boolean = previousDir(id).exists()
+
+    /**
+     * Puts the previous install back. Returns false when it could not restore the directory, so a
+     * caller never reports a rollback that did not happen.
+     */
+    fun restorePrevious(id: String): Boolean {
         val backup = previousDir(id)
-        if (!backup.exists()) return
-        File(root, id).deleteRecursively()
-        backup.renameTo(File(root, id))
+        val live = File(root, id)
+        if (!backup.exists()) {
+            // No old version was moved aside: remove a half-published first install.
+            return !live.exists() || live.deleteRecursively()
+        }
+        if (live.exists() && !live.deleteRecursively()) return false
+        return backup.renameTo(live)
     }
 
     /** Drops the copy kept for rollback once the new version has been recorded. */

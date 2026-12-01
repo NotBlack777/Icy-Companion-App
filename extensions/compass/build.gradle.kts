@@ -50,6 +50,12 @@ android {
     }
 }
 
+// Hub's process already contains the Kotlin runtime, and a plugin resolves kotlin.* through Hub's
+// own class loader, so packaging a second copy only made every extension APK bigger.
+configurations.matching { it.name.endsWith("RuntimeClasspath") }.configureEach {
+    exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib")
+}
+
 dependencies {
     // compileOnly: these classes exist in Hub's process at runtime and must not be packaged.
     compileOnly(project(":hub-sdk"))

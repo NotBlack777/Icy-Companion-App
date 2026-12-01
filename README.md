@@ -42,8 +42,10 @@ pipeline as a remote download, so the home grid is never empty.
 
 ## Using Hub
 
-- **Home** — a grid of installed extensions with search. Tap to open, long-press for
-  Update / Info / Uninstall. An update compares the installed version against the newest GitHub
+- **Home** — a grid of installed extensions with search and filter chips (All / Cached / Updates /
+  Disabled, each showing its count). Tap to open; long-press or the three-dot
+  button on the card for Update / Info / Uninstall plus the cache controls. A cached extension
+  carries a small CACHED badge. An update compares the installed version against the newest GitHub
   release and only appears when the release is newer.
 - **Add extension** — paste a repository URL (`https://github.com/owner/repo` or `owner/repo`). Hub
   reads the latest release, downloads its `manifest.json` and `.apk`, validates both, and shows the
@@ -55,9 +57,24 @@ pipeline as a remote download, so the home grid is never empty.
   once every six hours, and installs newer versions itself — as long as the new manifest asks for
   no permission the extension does not already have. An update that widens access keeps its UPDATE
   badge and opens the normal preview screen first. Safe mode and the Settings switch turn this off.
-- **Settings** — theme (system/light/dark), palette, ambient background, auto-update, safe mode,
-  per-device root switch plus audit log, restore bundled samples, store URL, optional GitHub token,
-  storage used and clear cache, installed list with uninstall, and the Hub/SDK versions.
+- **Cache** — every extension starts closed. When you leave one (back, gesture, Home or its close
+  button) Hub asks whether to keep it in cache, unless you saved an answer for that extension.
+  A cached extension stays loaded but **paused**: its `onPause` ran, its sensor listeners are
+  unregistered and its composition is gone, so it uses no CPU until you open it again (which is
+  instant and keeps its state). The cache lives in memory only: if Android kills Hub, everything
+  starts closed on the next launch and nothing is reported as a crash. Picture sizes are the heap
+  growth measured around the load (with a 128 KB floor for the class loader), so a small plugin
+  reads as a few hundred KB instead of a fixed guess.
+- **Settings** — a short list of categories (Appearance, Display, Cache, Network and storage,
+  Extensions and security, About), each opening its own page with a back arrow. The search box at
+  the top finds a single setting and jumps to it. Appearance holds theme (system/light/dark),
+  palette and ambient background; Display holds the refresh rate (Auto / 60 / 90 / 120 / Max, only
+  the rates the screen reports, Max by default) and the optional FPS counter; Cache holds the
+  memory-allocation control (slider, 16 MB arrows, tap-to-type value or Auto from the device's free
+  RAM), the cached list with a per-extension Ask/Always/Never choice, and Clear all. Network and
+  storage has the store URL, optional GitHub token, storage used and clear cache; Extensions and
+  security has auto-update, safe mode, the per-device root switch with its audit log, developer
+  mode and the installed list with uninstall; About has the Hub/SDK versions.
 
 Everything except installing, updating and loading the Store works offline: the registry lives in
 local storage, and installed extensions open without a network.
@@ -85,15 +102,27 @@ documented:
   plugin will fail with duplicate-class errors.
 - Hub and its plugins must use the same Compose compiler output expectations, which is why the
   template pins the same Compose BOM Hub uses.
-- R8 is disabled for Hub's release build. Obfuscating Hub would rename the classes plugins link
-  against. Plugin builds must keep shrinking off for the same reason (`entryClass` is found by name).
+- R8 runs on Hub's release build, with every symbol a plugin can link against (`dev.hub.sdk`,
+  Compose, Kotlin, coroutines and serialization) kept by name in `proguard-rules.pro`, because
+  renaming or removing them would break plugins. Plugin builds must keep shrinking off for the same
+  reason (`entryClass` is found by name).
 - Only `classes*.dex` matters from a plugin APK; its manifest, resources and native libraries are
   never used, so a plugin cannot declare Android components of its own.
 - Plugin files are written to app-private storage and made **read-only before loading** (owner read
   only, mode 0444), which is what Android 14+ requires for dynamically loaded code.
 
 The validated APK is copied to `/data/data/dev.hub.app/extensions/<id>/plugin.apk` together with its
-`manifest.json`. The APK itself is never installed by Android and needs no signing key.
+`manifest.json`. The APK itself is never installed by Android and needs no Android signing key, but
+each release must ship a detached Ed25519 signature `extension.sig` over the APK, the manifest, the
+id and the version.
+
+Hub verifies that signature on the staged file before anything enters the install directory and
+before `DexClassLoader` opens it. The publisher key is pinned on first install (trust on first use,
+with the SHA-256 fingerprint shown on the preview screen) and every later update must be signed by
+the same key: a changed key, a bad signature or a missing file is refused, and auto-update reports
+such a release as needing review instead of applying it. Settings → **Developer mode: allow unsigned
+local installs** (off by default) exists for sideloading a local build; it never lets an unsigned
+file replace an installed, signed extension.
 
 ## Writing an extension
 
@@ -116,11 +145,23 @@ class MyExtension : HubExtension {
         // Plain Compose. Fill the window; Hub provides the theme.
     }
 
+    override fun onPause() {
+        // Stop timers and background work. Hub has already unregistered your sensor
+        // streams; they are armed again before onResume.
+    }
+
+    override fun onResume() {
+        // Start the work paused in onPause. Also called when a cached extension reopens.
+    }
+
     override fun onDestroy() {
-        // Release sensors, timers, listeners.
+        // Release everything else: files, listeners, native handles.
     }
 }
 ```
+
+Hub closes an extension with `onPause` followed by `onDestroy`, so anything released in
+`onDestroy` must also be safe to release twice.
 
 3. Describe it in `manifest.json`, bump `version`, commit, and push a tag `v1.0.1`. The bundled
    workflow builds `plugin.apk` and attaches it plus `manifest.json` to the release — that is
@@ -167,7 +208,7 @@ given permission was approved. Only install extensions whose code you trust.
 
 ## Root
 
-Root is **opt-in twice**, and off by default at every level:
+Root is **opt-in three times**, and off by default at every level:
 
 1. The extension declares `"permissions": ["root"]`. Its install screen shows a dedicated warning
    that the extension will be able to read and change anything on the device. The user can refuse
@@ -224,8 +265,10 @@ Prerequisites: JDK 17+ (CI uses 21), Android SDK with platform `android-37.0` an
 ```
 
 Building `:app` automatically builds the sample plugins and packs them into `assets/bundled/`.
-The release build is signed with the debug key on purpose, so a sideloadable APK can be produced
-without a keystore; replace the `signingConfig` in `app/build.gradle.kts` if you want a real key.
+The release build is signed with the keystore in `HUB_KEYSTORE_PATH` plus `HUB_KEYSTORE_PASSWORD`,
+`HUB_KEY_ALIAS` and `HUB_KEY_PASSWORD`, and the version comes from the `v*` tag (or
+`-PhubVersion`/`-PversionCode`). Without those variables a local release build is unsigned; in CI
+it fails. Setup, secrets and the keystore backup warning are in `docs/RELEASING.md`.
 
 Toolchain is pinned in `gradle/libs.versions.toml`: AGP 8.13.2, Gradle 8.14.3, Kotlin 2.4.21,
 Compose BOM 2026.03.00, `compileSdk`/`targetSdk` 37, `minSdk` 26. `compileSdkMinor = 0` matches the
@@ -238,7 +281,9 @@ each other, so do not bump one alone.
 
 - on every push to `main`/`master` and every pull request: installs the SDK, runs
   `:app:assembleDebug`, and uploads `hub-debug-apk` (30-day retention);
-- on a `v*` tag: also builds `:app:assembleRelease` and attaches `app-release.apk` to the release.
+- on a `v*` tag: also builds `:app:assembleRelease`, signed with the release keystore from the
+  repository secrets, and attaches `app-release.apk` to the release. Version name and code come
+  from the tag.
 
 ## Store
 
@@ -268,3 +313,7 @@ See `store/README.md` for the schema.
   permission checks govern those calls and are not a sandbox.
 - Hub targets API 37 but has been verified by compilation only; see the build log for the last
   successful `assembleDebug`/`assembleRelease`.
+- `assembleRelease` runs R8 and resource shrinking with every symbol a plugin can link against kept
+  by name (`proguard-rules.pro`), plus a small baseline profile for Hub's own start-up. Expect the
+  release APK to be roughly half the debug APK and to start and scroll noticeably faster; the debug
+  APK is unminified and includes Compose tooling, so it is only for development.

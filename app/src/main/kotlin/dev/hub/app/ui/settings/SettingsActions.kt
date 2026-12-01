@@ -1,0 +1,37 @@
+package dev.hub.app.ui.settings
+
+import dev.hub.app.data.CacheBehavior
+import dev.hub.app.data.HubPalette
+import dev.hub.app.data.InstalledExtension
+import dev.hub.app.data.RefreshRateMode
+import dev.hub.app.data.ThemeMode
+
+/**
+ * Every callback the Settings screens can trigger, kept in one object so the category pages do
+ * not have to pass twenty lambdas down three levels.
+ */
+class SettingsActions(
+    val theme: (ThemeMode) -> Unit,
+    val palette: (HubPalette) -> Unit,
+    val backgroundEffects: (Boolean) -> Unit,
+    val autoUpdate: (Boolean) -> Unit,
+    val safeMode: (Boolean) -> Unit,
+    val allowRoot: (Boolean) -> Unit,
+    val developerMode: (Boolean) -> Unit,
+    val refreshRate: (RefreshRateMode) -> Unit,
+    val showFps: (Boolean) -> Unit,
+    val cacheAuto: (Boolean) -> Unit,
+    val cacheLimit: (Int) -> Unit,
+    val cacheChoice: (String, CacheBehavior) -> Unit,
+    val removeCached: (String, String) -> Unit,
+    val clearCached: () -> Unit,
+    val storeUrl: (String) -> Unit,
+    val githubToken: (String) -> Unit,
+    val clearCache: () -> Unit,
+    val restoreSamples: () -> Unit,
+    val refreshRoot: () -> Unit,
+    val clearRootLog: () -> Unit,
+    val uninstall: (InstalledExtension) -> Unit,
+    val open: (InstalledExtension) -> Unit,
+    val refreshStorage: () -> Unit,
+)

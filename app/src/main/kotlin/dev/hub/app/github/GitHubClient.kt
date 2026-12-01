@@ -50,7 +50,7 @@ class GitHubClient(private val tokenProvider: suspend () -> String) {
         maxBytes: Long = MAX_PLUGIN_BYTES,
         onProgress: (downloaded: Long, total: Long) -> Unit = { _, _ -> },
     ): File = withContext(Dispatchers.IO) {
-        val request = request(url).header("Accept", "application/octet-stream").build()
+        val request = applyGitHubToken(request(url), url).header("Accept", "application/octet-stream").build()
         try {
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) throw httpError(response, null)
@@ -103,24 +103,27 @@ class GitHubClient(private val tokenProvider: suspend () -> String) {
     private fun applyToken(builder: Request.Builder, token: String): Request.Builder =
         if (token.isBlank()) builder else builder.header("Authorization", "Bearer $token")
 
+    /**
+     * Adds the saved token only for GitHub's own hosts. A custom store URL, or a manifest hosted
+     * somewhere else, is fetched anonymously, so a redirect cannot harvest it.
+     */
+    private suspend fun applyGitHubToken(builder: Request.Builder, url: String): Request.Builder {
+        if (!isGitHubEndpoint(url)) return builder
+        val token = try {
+            tokenProvider()
+        } catch (_: Exception) {
+            ""
+        }
+        return applyToken(builder, token)
+    }
+
     private suspend fun <T> execute(
         base: Request,
         repo: RepoRef?,
         maxBytes: Long = MAX_TEXT_BYTES,
         parse: (String) -> T,
     ): T {
-        val builder = base.newBuilder()
-        // The token only ever leaves Hub for GitHub itself. A custom store URL, or a manifest
-        // hosted somewhere else, is fetched anonymously, so a redirect cannot harvest it.
-        if (isGitHubEndpoint(base.url.toString())) {
-            val token = try {
-                tokenProvider()
-            } catch (_: Exception) {
-                ""
-            }
-            applyToken(builder, token)
-        }
-        val request = builder.build()
+        val request = applyGitHubToken(base.newBuilder(), base.url.toString()).build()
         return try {
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) throw httpError(response, repo)
@@ -153,12 +156,6 @@ class GitHubClient(private val tokenProvider: suspend () -> String) {
 
     private fun tooLarge() = HubException("That file is larger than Hub expects.")
 
-    private fun isGitHubEndpoint(url: String): Boolean {
-        val parsed = url.toHttpUrlOrNull() ?: return false
-        if (parsed.scheme != "https") return false
-        val host = parsed.host.lowercase()
-        return host == "github.com" || host == "api.github.com" || host.endsWith(".github.com")
-    }
 
     private fun httpError(response: Response, repo: RepoRef?): HubException {
         val target = repo?.slug ?: "that file"
@@ -170,10 +167,10 @@ class GitHubClient(private val tokenProvider: suspend () -> String) {
             )
             response.code == 404 -> HubException("That file is not available (HTTP 404).")
             response.code == 403 && rateLimited -> HubException(
-                "GitHub's rate limit was reached. Add a GitHub token in Settings → Network to raise the limit, or try again in an hour.",
+                "GitHub's rate limit was reached. Add a GitHub token in Settings → Network and storage to raise the limit, or try again in an hour.",
             )
             response.code == 403 -> HubException("GitHub refused the request (HTTP 403). The repository may be private.")
-            response.code == 401 -> HubException("GitHub rejected the token in Settings → Network.")
+            response.code == 401 -> HubException("GitHub rejected the token in Settings → Network and storage.")
             response.code == 410 -> HubException("That release asset is no longer downloadable (HTTP 410). Publish a new release.")
             response.code >= 500 -> HubException("GitHub is having trouble right now (HTTP ${response.code}). Try again later.")
             else -> HubException("GitHub returned HTTP ${response.code} for $target.")
@@ -184,4 +181,16 @@ class GitHubClient(private val tokenProvider: suspend () -> String) {
         const val MAX_PLUGIN_BYTES = 40L * 1024 * 1024
         const val MAX_TEXT_BYTES = 512L * 1024
     }
+}
+
+/**
+ * True when [url] points at GitHub itself, which is the only place the saved token is sent.
+ * `githubusercontent.com` (raw files, release objects) is deliberately not in the list: those
+ * hosts serve public files and already redirect anonymously.
+ */
+internal fun isGitHubEndpoint(url: String): Boolean {
+    val parsed = url.toHttpUrlOrNull() ?: return false
+    if (parsed.scheme != "https") return false
+    val host = parsed.host.lowercase()
+    return host == "github.com" || host == "api.github.com" || host.endsWith(".github.com")
 }

@@ -38,6 +38,12 @@ data class InstalledExtension(
     /** `owner/repo` for remote plugins, null for the bundled samples. */
     val repo: String? = null,
     val releaseTag: String? = null,
+    /**
+     * Base64 Ed25519 key that signed the installed release. Set on first install (trust on first
+     * use) and required not to change on every update. Null only for bundled samples and for
+     * unsigned installs made in Developer mode, which can never be updated over.
+     */
+    val publisherKey: String? = null,
     val installedAt: Long = 0L,
     val enabled: Boolean = true,
     val launchCrashes: Int = 0,

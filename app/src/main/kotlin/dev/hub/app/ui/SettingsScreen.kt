@@ -1,11 +1,21 @@
 package dev.hub.app.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -17,19 +27,28 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,228 +61,139 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.hub.app.BuildConfig
+import dev.hub.app.R
+import dev.hub.app.data.CacheBehavior
+import dev.hub.app.data.DisplayMode
 import dev.hub.app.data.HubPalette
 import dev.hub.app.data.HubSettings
 import dev.hub.app.data.InstalledExtension
+import dev.hub.app.data.RefreshRateMode
+import dev.hub.app.data.RefreshRates
 import dev.hub.app.data.ThemeMode
+import dev.hub.app.display.DisplayTuning
+import dev.hub.app.display.findActivity
+import dev.hub.app.plugin.CachedExtensionInfo
 import dev.hub.app.root.RootAuditEntry
 import dev.hub.app.root.RootManager
+import dev.hub.app.ui.settings.SettingEntry
+import dev.hub.app.ui.settings.SettingsActions
+import dev.hub.app.ui.settings.SettingsCatalog
+import dev.hub.app.ui.settings.SettingsCategory
 import dev.hub.sdk.HubSdk
+import kotlinx.coroutines.delay
 
+/**
+ * Settings is a short list of categories; each category opens its own page with a back arrow.
+ *
+ * The search box at the top matches individual settings, including ones buried in a category, and
+ * jumps straight to them: the category page scrolls to the matching card and tints it briefly.
+ */
 @Composable
 fun SettingsScreen(
     settings: HubSettings,
     extensions: List<InstalledExtension>,
+    cachedExtensions: List<CachedExtensionInfo>,
+    autoCacheLimitMb: Int,
     rootStatus: RootManager.Status,
     rootLog: List<RootAuditEntry>,
     installedBytes: Long,
-    onTheme: (ThemeMode) -> Unit,
-    onPalette: (HubPalette) -> Unit,
-    onBackgroundEffects: (Boolean) -> Unit,
-    onAutoUpdate: (Boolean) -> Unit,
-    onSafeMode: (Boolean) -> Unit,
-    onAllowRoot: (Boolean) -> Unit,
-    onStoreUrl: (String) -> Unit,
-    onGithubToken: (String) -> Unit,
-    onClearCache: () -> Unit,
-    onRestoreSamples: () -> Unit,
-    onRefreshRoot: () -> Unit,
-    onClearRootLog: () -> Unit,
-    onUninstall: (InstalledExtension) -> Unit,
-    onOpen: (InstalledExtension) -> Unit,
-    onRefreshStorage: () -> Unit,
+    actions: SettingsActions,
 ) {
+    var openCategoryId by rememberSaveable { mutableStateOf("") }
+    var focusId by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
+
     var storeUrlDialog by remember { mutableStateOf(false) }
     var tokenDialog by remember { mutableStateOf(false) }
     var logDialog by remember { mutableStateOf(false) }
     var uninstallFor by remember { mutableStateOf<InstalledExtension?>(null) }
 
+    val context = LocalContext.current
+    // The mode list almost never changes, so it is read once per Settings visit.
+    val displayModes = remember(context) { DisplayTuning.modes(context.findActivity()) }
+
     LaunchedEffect(Unit) {
-        onRefreshStorage()
-        onRefreshRoot()
+        actions.refreshStorage()
+        actions.refreshRoot()
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp),
-    ) {
-        Spacer(Modifier.height(10.dp))
-        Text("Settings", fontSize = 34.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(4.dp))
+    val openCategory = SettingsCategory.fromId(openCategoryId)
 
-        Section("Appearance") {
-            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                Text("Theme", fontSize = 14.sp)
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    "Follow the system, or force light or dark.",
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(8.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ThemeChip("System", ThemeMode.SYSTEM, settings.theme, onTheme)
-                    ThemeChip("Light", ThemeMode.LIGHT, settings.theme, onTheme)
-                    ThemeChip("Dark", ThemeMode.DARK, settings.theme, onTheme)
-                }
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                Text("Palette", fontSize = 14.sp)
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    "Accent colors used across Hub and its extensions.",
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(8.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HubPalette.entries.forEach { palette ->
-                        PaletteChip(palette.label, palette, settings.palette, onPalette)
-                    }
-                }
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            SwitchRow(
-                title = "Ambient background",
-                subtitle = "Slow palette-colored glows behind the screens. Turn off to save battery.",
-                checked = settings.backgroundEffects,
-                onCheckedChange = onBackgroundEffects,
-            )
-        }
+    BackHandler(enabled = openCategory != null) {
+        openCategoryId = ""
+        focusId = ""
+    }
 
-        Section("Security") {
-            SwitchRow(
-                title = "Safe mode",
-                subtitle = "Extensions do not load. Use this when a plugin misbehaves.",
-                checked = settings.safeMode,
-                onCheckedChange = onSafeMode,
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            SwitchRow(
-                title = "Allow extensions to use root",
-                subtitle = "Off by default. Even with this on, an extension also needs its own superuser permission approved at install.",
-                checked = settings.allowRoot,
-                onCheckedChange = onAllowRoot,
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            SettingRow(
-                title = "Root status",
-                subtitle = when (rootStatus) {
-                    RootManager.Status.GRANTED -> "superuser is available"
-                    RootManager.Status.DENIED -> "su exists but access was denied"
-                    RootManager.Status.UNAVAILABLE -> "no su binary found"
-                    RootManager.Status.UNKNOWN -> "not checked yet"
+    AnimatedContent(
+        targetState = openCategory,
+        transitionSpec = {
+            // Short slide + fade so opening a category feels like moving forward and Back like
+            // returning; the whole transition is under a fifth of a second.
+            val direction = if (targetState != null) 1 else -1
+            (slideInHorizontally(tween(190)) { width -> direction * width / 8 } + fadeIn(tween(190)))
+                .togetherWith(
+                    slideOutHorizontally(tween(160)) { width -> -direction * width / 8 } + fadeOut(tween(120)),
+                )
+        },
+        label = "settings-pane",
+    ) { category ->
+        if (category == null) {
+            CategoryListPane(
+                query = query,
+                onQueryChange = { query = it },
+                onOpenCategory = { chosen ->
+                    query = ""
+                    focusId = ""
+                    openCategoryId = chosen.name
                 },
-            ) {
-                TextButton(onClick = onRefreshRoot) { Text("Recheck") }
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            SettingRow(
-                title = "Root audit log",
-                subtitle = if (rootLog.isEmpty()) "no root commands yet" else "${rootLog.size} commands recorded",
-            ) {
-                TextButton(onClick = { logDialog = true }) { Text("View") }
-            }
-        }
-
-        Section("Extensions") {
-            SwitchRow(
-                title = "Auto-update extensions",
-                subtitle = "Checks GitHub when Hub starts and installs updates that ask for no new permission.",
-                checked = settings.autoUpdate,
-                onCheckedChange = onAutoUpdate,
+                onOpenEntry = { entry ->
+                    query = ""
+                    focusId = entry.id
+                    openCategoryId = entry.category.name
+                },
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            if (extensions.isEmpty()) {
-                SettingRow(title = "Nothing installed", subtitle = "Add extensions from the home screen.") {}
-            } else {
-                extensions.forEachIndexed { index, extension ->
-                    if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(extension.icon, fontSize = 22.sp)
-                        Spacer(Modifier.size(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(extension.name, fontSize = 14.sp)
-                            Text(
-                                text = "v${extension.version} · ${if (extension.enabled) "enabled" else "disabled"}",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        IconButton(onClick = { onOpen(extension) }) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = "Open ${extension.name}")
-                        }
-                        IconButton(onClick = { uninstallFor = extension }) {
-                            Icon(
-                                Icons.Default.Delete,
-                                contentDescription = "Uninstall ${extension.name}",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            SettingRow(
-                title = "Restore bundled samples",
-                subtitle = "Reinstall Compass and 2048 if you removed them.",
-            ) {
-                TextButton(onClick = onRestoreSamples) { Text("Restore") }
-            }
+        } else {
+            val page = SettingsPage(
+                settings = settings,
+                extensions = extensions,
+                cached = cachedExtensions,
+                autoCacheLimitMb = autoCacheLimitMb,
+                rootStatus = rootStatus,
+                rootLog = rootLog,
+                installedBytes = installedBytes,
+                displayModes = displayModes,
+                actions = actions,
+                onEditStoreUrl = { storeUrlDialog = true },
+                onEditToken = { tokenDialog = true },
+                onShowRootLog = { logDialog = true },
+                onAskUninstall = { uninstallFor = it },
+            )
+            CategoryPane(
+                category = category,
+                page = page,
+                focusId = focusId,
+                onBack = {
+                    openCategoryId = ""
+                    focusId = ""
+                },
+                onFocusShown = { focusId = "" },
+            )
         }
-
-        Section("Network and storage") {
-            SettingRow(
-                title = "Store URL",
-                subtitle = settings.storeUrl,
-            ) {
-                TextButton(onClick = { storeUrlDialog = true }) { Text("Edit") }
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            SettingRow(
-                title = "GitHub token",
-                subtitle = if (settings.githubToken.isBlank()) "not set (60 requests/hour)" else "saved (5000 requests/hour)",
-            ) {
-                TextButton(onClick = { tokenDialog = true }) { Text("Edit") }
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            SettingRow(
-                title = "Storage used",
-                subtitle = formatBytes(installedBytes),
-            ) {
-                TextButton(onClick = onClearCache) { Text("Clear cache") }
-            }
-        }
-
-        Section("About") {
-            SettingRow(
-                title = "Hub ${BuildConfig.VERSION_NAME}",
-                subtitle = "Plugin SDK ${HubSdk.VERSION} · API level ${HubSdk.API_LEVEL}",
-            ) {}
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            SettingRow(
-                title = "How plugins run",
-                subtitle = "Extensions are native code loaded from app-private storage with DexClassLoader. Hub keeps no WebView and no sandbox.",
-            ) {}
-        }
-
-        Spacer(Modifier.height(120.dp))
     }
 
     if (storeUrlDialog) {
@@ -274,7 +204,7 @@ fun SettingsScreen(
             onDismiss = { storeUrlDialog = false },
             onSave = {
                 storeUrlDialog = false
-                onStoreUrl(it)
+                actions.storeUrl(it)
             },
         )
     }
@@ -288,7 +218,7 @@ fun SettingsScreen(
             onDismiss = { tokenDialog = false },
             onSave = {
                 tokenDialog = false
-                onGithubToken(it)
+                actions.githubToken(it)
             },
         )
     }
@@ -328,7 +258,7 @@ fun SettingsScreen(
                 Row {
                     if (rootLog.isNotEmpty()) {
                         TextButton(onClick = {
-                            onClearRootLog()
+                            actions.clearRootLog()
                             logDialog = false
                         }) { Text("Clear") }
                     }
@@ -346,7 +276,7 @@ fun SettingsScreen(
             confirmButton = {
                 TextButton(onClick = {
                     uninstallFor = null
-                    onUninstall(extension)
+                    actions.uninstall(extension)
                 }) { Text("Uninstall", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
@@ -356,24 +286,625 @@ fun SettingsScreen(
     }
 }
 
+// -------------------------------------------------------------------------------------------
+// Category list + search
+// -------------------------------------------------------------------------------------------
+
 @Composable
-private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Spacer(Modifier.height(22.dp))
-    Text(
-        text = title.uppercase(),
-        fontSize = 11.sp,
-        letterSpacing = 1.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.primary,
-    )
-    Spacer(Modifier.height(8.dp))
+private fun CategoryListPane(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onOpenCategory: (SettingsCategory) -> Unit,
+    onOpenEntry: (SettingEntry) -> Unit,
+) {
+    val results = remember(query) { SettingsCatalog.search(query) }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Spacer(Modifier.height(10.dp))
+        Text("Settings", fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Search settings") },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { onQueryChange("") }) {
+                        Icon(Icons.Default.Close, contentDescription = "Clear search")
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+        )
+        Spacer(Modifier.height(12.dp))
+
+        when {
+            query.isBlank() -> LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 120.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(SettingsCategory.entries, key = { it.name }, contentType = { "category" }) { category ->
+                    CategoryRow(category = category, onClick = { onOpenCategory(category) })
+                }
+            }
+
+            results.isEmpty() -> Text(
+                text = "No setting matches \"$query\".",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 20.dp),
+            )
+
+            else -> LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 120.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(results, key = { it.id }, contentType = { "setting" }) { entry ->
+                    SearchResultRow(entry = entry, onClick = { onOpenEntry(entry) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryRow(category: SettingsCategory, onClick: () -> Unit) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+            // Explicit: a container color with alpha would otherwise leave the text uncoloured.
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = category.icon(),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Spacer(Modifier.size(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(category.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    text = category.subtitle,
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                Icons.Default.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SearchResultRow(entry: SettingEntry, onClick: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(entry.title, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text(
+                    text = entry.category.title,
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+            Icon(
+                Icons.Default.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+// -------------------------------------------------------------------------------------------
+// One category page
+// -------------------------------------------------------------------------------------------
+
+/** Everything a category page needs, assembled once per Settings visit. */
+private class SettingsPage(
+    val settings: HubSettings,
+    val extensions: List<InstalledExtension>,
+    val cached: List<CachedExtensionInfo>,
+    val autoCacheLimitMb: Int,
+    val rootStatus: RootManager.Status,
+    val rootLog: List<RootAuditEntry>,
+    val installedBytes: Long,
+    val displayModes: List<DisplayMode>,
+    val actions: SettingsActions,
+    val onEditStoreUrl: () -> Unit,
+    val onEditToken: () -> Unit,
+    val onShowRootLog: () -> Unit,
+    val onAskUninstall: (InstalledExtension) -> Unit,
+)
+
+@Composable
+private fun CategoryPane(
+    category: SettingsCategory,
+    page: SettingsPage,
+    focusId: String,
+    onBack: () -> Unit,
+    onFocusShown: () -> Unit,
+) {
+    val entries = remember(category) { SettingsCatalog.inCategory(category) }
+    val listState = rememberLazyListState()
+
+    // A search result jumps here: scroll to the card, let the tint fade, then forget the focus so
+    // coming back to this page later does not scroll again.
+    LaunchedEffect(focusId) {
+        if (focusId.isBlank()) return@LaunchedEffect
+        val index = entries.indexOfFirst { it.id == focusId }
+        if (index >= 0) listState.scrollToItem(index)
+        delay(1_500)
+        onFocusShown()
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 6.dp, end = 16.dp, top = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back to settings",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            Text(
+                text = category.title,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            itemsIndexed(entries, key = { _, entry -> entry.id }, contentType = { _, _ -> "setting" }) { _, entry ->
+                SettingsCard(highlighted = entry.id == focusId) {
+                    EntryContent(entry = entry, page = page)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsCard(highlighted: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (highlighted) {
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+            } else {
+                MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
+            },
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
     ) {
         Column(content = content)
     }
 }
+
+@Composable
+private fun EntryContent(entry: SettingEntry, page: SettingsPage) {
+    when (entry.id) {
+        "appearance.theme" -> ThemeEntry(page)
+        "appearance.palette" -> PaletteEntry(page)
+        "appearance.backdrop" -> SwitchRow(
+            title = "Ambient background",
+            subtitle = "Slow palette-colored glows behind the screens. Turn off to save battery.",
+            checked = page.settings.backgroundEffects,
+            onCheckedChange = page.actions.backgroundEffects,
+        )
+
+        "display.refresh" -> RefreshRateEntry(page)
+        "display.fps" -> SwitchRow(
+            title = "Show FPS counter",
+            subtitle = "A small frames-per-second pill in the top corner, to check the refresh rate.",
+            checked = page.settings.showFps,
+            onCheckedChange = page.actions.showFps,
+        )
+
+        "cache.auto" -> SwitchRow(
+            title = "Automatic cache limit",
+            subtitle = if (page.settings.cacheAuto) {
+                "Hub picked ${page.autoCacheLimitMb} MB from this device's free memory."
+            } else {
+                "Off, so you set the limit yourself."
+            },
+            checked = page.settings.cacheAuto,
+            onCheckedChange = page.actions.cacheAuto,
+        )
+
+        "cache.limit" -> MemoryAllocation(
+            enabled = !page.settings.cacheAuto,
+            limitMb = if (page.settings.cacheAuto) page.autoCacheLimitMb else page.settings.cacheLimitMb,
+            usedBytes = page.cached.sumOf { it.approxBytes },
+            onCommit = page.actions.cacheLimit,
+        )
+
+        "cache.entries" -> CachedListEntry(page)
+        "cache.behavior" -> CacheBehaviorEntry(page)
+
+        "network.store-url" -> SettingRow(title = "Store URL", subtitle = page.settings.storeUrl) {
+            TextButton(onClick = page.onEditStoreUrl) { Text("Edit") }
+        }
+
+        "network.token" -> SettingRow(
+            title = "GitHub token",
+            subtitle = if (page.settings.githubToken.isBlank()) {
+                "not set (60 requests/hour)"
+            } else {
+                "saved (5000 requests/hour)"
+            },
+        ) {
+            TextButton(onClick = page.onEditToken) { Text("Edit") }
+        }
+
+        "network.storage" -> SettingRow(
+            title = "Storage used",
+            subtitle = formatBytes(page.installedBytes),
+        ) {
+            TextButton(onClick = page.actions.clearCache) { Text("Clear cache") }
+        }
+
+        "extensions.autoupdate" -> SwitchRow(
+            title = "Auto-update extensions",
+            subtitle = "Checks GitHub when Hub starts and installs updates that ask for no new permission.",
+            checked = page.settings.autoUpdate,
+            onCheckedChange = page.actions.autoUpdate,
+        )
+
+        "extensions.installed" -> InstalledListEntry(page)
+        "extensions.restore" -> SettingRow(
+            title = "Restore bundled samples",
+            subtitle = "Reinstall Compass and 2048 if you removed them.",
+        ) {
+            TextButton(onClick = page.actions.restoreSamples) { Text("Restore") }
+        }
+
+        "security.safe-mode" -> SwitchRow(
+            title = "Safe mode",
+            subtitle = "Extensions do not load. Use this when a plugin misbehaves.",
+            checked = page.settings.safeMode,
+            onCheckedChange = page.actions.safeMode,
+        )
+
+        "security.root" -> SwitchRow(
+            title = "Allow extensions to use root",
+            subtitle = "Off by default. An extension also needs its own superuser permission approved at install.",
+            checked = page.settings.allowRoot,
+            onCheckedChange = page.actions.allowRoot,
+        )
+
+        "security.root-status" -> SettingRow(
+            title = "Root status",
+            // Checking calls su, which can show a root-manager prompt, so it is skipped while the
+            // switch above is off. The row says so instead of leaving a dead button looking broken.
+            subtitle = if (!RootManager.mayProbe(page.settings)) {
+                "not checked: turn on the switch above"
+            } else {
+                when (page.rootStatus) {
+                    RootManager.Status.GRANTED -> "superuser is available"
+                    RootManager.Status.DENIED -> "su exists but access was denied"
+                    RootManager.Status.UNAVAILABLE -> "no su binary found"
+                    RootManager.Status.UNKNOWN -> "not checked yet"
+                }
+            },
+        ) {
+            TextButton(onClick = page.actions.refreshRoot) { Text("Recheck") }
+        }
+
+        "security.root-log" -> SettingRow(
+            title = "Root audit log",
+            subtitle = if (page.rootLog.isEmpty()) {
+                "no root commands yet"
+            } else {
+                "${page.rootLog.size} commands recorded"
+            },
+        ) {
+            TextButton(onClick = page.onShowRootLog) { Text("View") }
+        }
+
+        "security.developer" -> SwitchRow(
+            title = "Developer mode: allow unsigned local installs",
+            subtitle = "Lets you install a release without extension.sig while testing. An installed " +
+                "extension stays pinned to its publisher key.",
+            checked = page.settings.developerMode,
+            onCheckedChange = page.actions.developerMode,
+        )
+
+        "about.version" -> SettingRow(
+            title = "${stringResource(R.string.app_name)} ${BuildConfig.VERSION_NAME}",
+            subtitle = "Plugin SDK ${HubSdk.VERSION} · API level ${HubSdk.API_LEVEL}",
+        ) {}
+
+        "about.plugins" -> Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Text("How plugins run", fontSize = 14.sp)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "Extensions are native code loaded from app-private storage with " +
+                    "DexClassLoader. Hub keeps no WebView and no sandbox.",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        // A card with no matching content can only appear if the catalog and this list disagree;
+        // the title keeps the page readable instead of leaving a blank card.
+        else -> Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Text(entry.title, fontSize = 14.sp)
+        }
+    }
+}
+
+// -------------------------------------------------------------------------------------------
+// Individual settings
+// -------------------------------------------------------------------------------------------
+
+@Composable
+private fun ThemeEntry(page: SettingsPage) {
+    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Text("Theme", fontSize = 14.sp)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            "Follow the system, or force light or dark.",
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ThemeMode.entries.forEach { mode ->
+                FilterChip(
+                    selected = mode == page.settings.theme,
+                    onClick = { page.actions.theme(mode) },
+                    label = { Text(mode.label) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PaletteEntry(page: SettingsPage) {
+    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Text("Palette", fontSize = 14.sp)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            "Accent colors used across Hub and its extensions.",
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HubPalette.entries.forEach { palette ->
+                FilterChip(
+                    selected = palette == page.settings.palette,
+                    onClick = { page.actions.palette(palette) },
+                    label = { Text(palette.label) },
+                    leadingIcon = {
+                        Box(Modifier.size(12.dp).background(palette.preview, CircleShape))
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RefreshRateEntry(page: SettingsPage) {
+    val modes = page.displayModes
+    val options = remember(modes) { RefreshRates.options(modes) }
+    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Text("Refresh rate", fontSize = 14.sp)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = if (modes.isEmpty()) {
+                "This device did not report any display modes, so Hub leaves the system setting alone."
+            } else {
+                "Hub asks the screen to run at this rate. Only rates this device reports are shown."
+            },
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { mode ->
+                FilterChip(
+                    selected = mode == page.settings.refreshRate,
+                    // A rate the panel cannot do is still selectable: it falls back to the closest
+                    // supported mode instead of being a dead button.
+                    onClick = { page.actions.refreshRate(mode) },
+                    label = { Text(RefreshRates.label(mode, modes)) },
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Saved choice: ${RefreshRates.label(page.settings.refreshRate, modes)}",
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun CachedListEntry(page: SettingsPage) {
+    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Cached extensions", fontSize = 14.sp)
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = page.actions.clearCached, enabled = page.cached.isNotEmpty()) {
+                Text("Clear all")
+            }
+        }
+        if (page.cached.isEmpty()) {
+            Text(
+                "Nothing is cached. An extension kept in cache stays loaded but paused.",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            Text(
+                "Sizes are measured when an extension is cached, so they are approximate.",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 2.dp),
+            )
+            page.cached.forEach { entry ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(entry.icon, fontSize = 20.sp)
+                    Spacer(Modifier.size(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(entry.name, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            "approx. ${formatBytes(entry.approxBytes)}",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    TextButton(
+                        onClick = { page.actions.removeCached(entry.id, entry.name) },
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                    ) {
+                        Text("Remove from cache", fontSize = 12.sp, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CacheBehaviorEntry(page: SettingsPage) {
+    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Text("Cache behavior per extension", fontSize = 14.sp)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            "Ask shows the keep-or-close question when you leave. Always keeps it loaded, " +
+                "Never closes it completely.",
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (page.extensions.isEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Nothing installed.",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        page.extensions.forEach { extension ->
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(extension.icon, fontSize = 18.sp)
+                Spacer(Modifier.size(8.dp))
+                Text(extension.name, fontSize = 13.sp)
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val chosen = page.settings.cacheChoices[extension.id] ?: CacheBehavior.ASK
+                CacheBehavior.entries.forEach { behavior ->
+                    FilterChip(
+                        selected = chosen == behavior,
+                        onClick = { page.actions.cacheChoice(extension.id, behavior) },
+                        label = { Text(behavior.label) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InstalledListEntry(page: SettingsPage) {
+    Column {
+        if (page.extensions.isEmpty()) {
+            SettingRow(title = "Nothing installed", subtitle = "Add extensions from the home screen.") {}
+        } else {
+            page.extensions.forEach { extension ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(extension.icon, fontSize = 22.sp)
+                    Spacer(Modifier.size(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(extension.name, fontSize = 14.sp)
+                        Text(
+                            text = "v${extension.version} · ${if (extension.enabled) "enabled" else "disabled"}",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    IconButton(onClick = { page.actions.open(extension) }) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = "Open ${extension.name}")
+                    }
+                    IconButton(onClick = { page.onAskUninstall(extension) }) {
+                        Icon(
+                            Icons.Default.Delete,
+                            contentDescription = "Uninstall ${extension.name}",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// -------------------------------------------------------------------------------------------
+// Small shared rows
+// -------------------------------------------------------------------------------------------
 
 @Composable
 private fun SettingRow(
@@ -417,35 +948,19 @@ private fun SwitchRow(
     }
 }
 
-@Composable
-private fun ThemeChip(label: String, mode: ThemeMode, selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
-    FilterChip(
-        selected = mode == selected,
-        onClick = { onSelect(mode) },
-        label = { Text(label) },
-    )
-}
+private val CacheBehavior.label: String
+    get() = when (this) {
+        CacheBehavior.ASK -> "Ask"
+        CacheBehavior.ALWAYS -> "Always cache"
+        CacheBehavior.NEVER -> "Never cache"
+    }
 
-@Composable
-private fun PaletteChip(
-    label: String,
-    palette: HubPalette,
-    selected: HubPalette,
-    onSelect: (HubPalette) -> Unit,
-) {
-    FilterChip(
-        selected = palette == selected,
-        onClick = { onSelect(palette) },
-        label = { Text(label) },
-        leadingIcon = {
-            Box(
-                Modifier
-                    .size(12.dp)
-                    .background(palette.preview, CircleShape),
-            )
-        },
-    )
-}
+private val ThemeMode.label: String
+    get() = when (this) {
+        ThemeMode.SYSTEM -> "System"
+        ThemeMode.LIGHT -> "Light"
+        ThemeMode.DARK -> "Dark"
+    }
 
 private val HubPalette.label: String
     get() = when (this) {
@@ -463,6 +978,16 @@ private val HubPalette.preview: Color
         HubPalette.VIOLET -> Color(0xFFD3BBFF)
         HubPalette.OCEAN -> Color(0xFF8FD0FF)
     }
+
+/** One core icon per category; material-icons-core has no palette icon, so pencil/refresh stand in. */
+private fun SettingsCategory.icon(): ImageVector = when (this) {
+    SettingsCategory.APPEARANCE -> Icons.Default.Create
+    SettingsCategory.DISPLAY -> Icons.Default.Refresh
+    SettingsCategory.CACHE -> Icons.Default.List
+    SettingsCategory.NETWORK -> Icons.Default.Lock
+    SettingsCategory.EXTENSIONS -> Icons.Default.Warning
+    SettingsCategory.ABOUT -> Icons.Default.Info
+}
 
 @Composable
 private fun TextEditDialog(
@@ -499,4 +1024,3 @@ private fun TextEditDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
-

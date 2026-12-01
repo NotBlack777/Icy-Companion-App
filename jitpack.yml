@@ -1,0 +1,13 @@
+# JitPack build configuration for the hub-sdk module.
+#
+# JitPack builds one module per tag. `:hub-sdk` needs JDK 21 (AGP 8.13 requires 17+, CI uses 21)
+# and the Android platform its compileSdk points at, which JitPack's image does not ship yet.
+jdk:
+  - openjdk21
+
+before_install:
+  - yes | sdkmanager --licenses > /dev/null || true
+  - sdkmanager --install "platforms;android-37.0" "build-tools;36.0.0" > /dev/null || true
+
+install:
+  - ./gradlew :hub-sdk:publishToMavenLocal -x lint -x test --no-daemon --stacktrace
