@@ -178,7 +178,7 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                 vm.uninstall(current.extension)
                 route = Route.Home
             },
-            onCrash = { vm.onPluginFailure(current.extension) },
+            onCrash = { counts -> if (counts) vm.onPluginFailure(current.extension) },
         )
 
         else -> Scaffold(
