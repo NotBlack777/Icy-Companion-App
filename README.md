@@ -102,8 +102,10 @@ documented:
   plugin will fail with duplicate-class errors.
 - Hub and its plugins must use the same Compose compiler output expectations, which is why the
   template pins the same Compose BOM Hub uses.
-- R8 is disabled for Hub's release build. Obfuscating Hub would rename the classes plugins link
-  against. Plugin builds must keep shrinking off for the same reason (`entryClass` is found by name).
+- R8 runs on Hub's release build, with every symbol a plugin can link against (`dev.hub.sdk`,
+  Compose, Kotlin, coroutines and serialization) kept by name in `proguard-rules.pro`, because
+  renaming or removing them would break plugins. Plugin builds must keep shrinking off for the same
+  reason (`entryClass` is found by name).
 - Only `classes*.dex` matters from a plugin APK; its manifest, resources and native libraries are
   never used, so a plugin cannot declare Android components of its own.
 - Plugin files are written to app-private storage and made **read-only before loading** (owner read
@@ -206,7 +208,7 @@ given permission was approved. Only install extensions whose code you trust.
 
 ## Root
 
-Root is **opt-in twice**, and off by default at every level:
+Root is **opt-in three times**, and off by default at every level:
 
 1. The extension declares `"permissions": ["root"]`. Its install screen shows a dedicated warning
    that the extension will be able to read and change anything on the device. The user can refuse
