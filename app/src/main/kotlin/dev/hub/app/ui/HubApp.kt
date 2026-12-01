@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -59,12 +60,17 @@ fun HubApp(container: AppContainer) {
         factory = viewModelFactory { initializer { HubViewModel(container) } },
     )
     val settings by vm.settings.collectAsStateWithLifecycle()
+    val startupComplete by container.startupComplete.collectAsStateWithLifecycle()
 
     HubTheme(settings.theme, settings.palette) {
         Box(Modifier.fillMaxSize()) {
             // The ambient layer sits behind every screen; the screens themselves stay transparent.
             HubBackdrop(enabled = settings.backgroundEffects)
-            HubRoot(vm, container, settings)
+            if (startupComplete) {
+                HubRoot(vm, container, settings)
+            } else {
+                LoadingScreen()
+            }
             // Optional diagnostics pill; the settings switch lives under Settings -> Display.
             if (settings.showFps) {
                 FpsOverlay(
@@ -74,6 +80,30 @@ fun HubApp(container: AppContainer) {
                         .padding(start = 10.dp, top = 6.dp),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun LoadingScreen() {
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = "Hub",
+                style = MaterialTheme.typography.headlineLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Spacer(Modifier.height(16.dp))
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = "Loading...",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
+            )
         }
     }
 }

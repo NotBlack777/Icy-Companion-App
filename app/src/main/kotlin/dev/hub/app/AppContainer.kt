@@ -24,6 +24,9 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
@@ -82,6 +85,14 @@ class AppContainer(app: Application) {
     val bundled = BundledExtensionInstaller(app, settings, installer, registry, json)
     val autoUpdater = AutoUpdater(settings, installer, registry)
 
+    private val _startupComplete = MutableStateFlow(false)
+    /** True once Hub's startup work (crash-strike check, bundled samples, root probe) is done. */
+    val startupComplete: StateFlow<Boolean> = _startupComplete.asStateFlow()
+
+    fun markStartupComplete() {
+        _startupComplete.value = true
+    }
+
     init {
         scope.launch {
             settings.settings.collect { currentSettings = it }
@@ -100,6 +111,7 @@ class AppContainer(app: Application) {
             // root manager show a prompt, and Hub has no reason to ask while the switch is off.
             val current = settings.current()
             if (RootManager.mayProbe(current)) runCatching { root.detect() }
+            markStartupComplete()
         }
     }
 }
