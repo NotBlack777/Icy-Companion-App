@@ -2,6 +2,7 @@ package dev.hub.app.root
 
 import android.content.Context
 import dev.hub.app.data.HubSettings
+import dev.hub.app.data.SecretRedactor
 import dev.hub.sdk.RootResult
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -58,17 +59,39 @@ class RootManager(
         extensionName: String,
         argv: List<String>,
         timeoutMs: Long,
+        hasRootPermission: Boolean = true,
     ): RootResult {
         val settings = settingsProvider()
-        if (!settings.allowRoot || settings.safeMode) {
-            return RootResult(-1, "", "Superuser access is turned off in Hub settings.")
-        }
-        if (argv.isEmpty()) return RootResult(-1, "", "No command was given.")
-        if (detect() != Status.GRANTED) {
-            return RootResult(-1, "", "Superuser access is not available. Approve the request in your root manager and try again.")
+
+        // Policy checks that never touch `su`: the global switch, safe mode, the extension's own
+        // approval, an empty command and the timeout bounds. A refusal is returned as a normal
+        // result with a plain-language reason, so the plugin can react instead of crashing.
+        val staticDecision = RootCommandPolicy.evaluate(
+            settings = settings,
+            hasRootPermission = hasRootPermission,
+            rootAvailable = true,
+            argv = argv,
+            timeoutMs = timeoutMs,
+        )
+        if (!staticDecision.allowed) {
+            runCatching { audit.record(extensionId, extensionName, argv, -1) }
+            return RootResult(-1, "", staticDecision.reason ?: "Superuser access is not available.")
         }
 
-        val result = mutex.withLock { run(argv.map(::quote).joinToString(" "), timeoutMs) }
+        val status = detect()
+        val decision = RootCommandPolicy.evaluate(
+            settings = settings,
+            hasRootPermission = hasRootPermission,
+            rootAvailable = status == Status.GRANTED,
+            argv = argv,
+            timeoutMs = timeoutMs,
+        )
+        if (!decision.allowed) {
+            runCatching { audit.record(extensionId, extensionName, argv, -1) }
+            return RootResult(-1, "", decision.reason ?: "Superuser access is not available.")
+        }
+
+        val result = mutex.withLock { run(argv.map(::quote).joinToString(" "), decision.timeoutMs) }
         // A failed audit write must never turn a completed command into a failure.
         runCatching { audit.record(extensionId, extensionName, argv, result.exitCode) }
         return result

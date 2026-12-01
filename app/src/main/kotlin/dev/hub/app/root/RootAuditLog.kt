@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import dev.hub.app.data.HubKeys
+import dev.hub.app.data.SecretRedactor
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
@@ -30,7 +31,7 @@ class RootAuditLog(
         val entry = RootAuditEntry(
             extensionId = extensionId,
             extensionName = extensionName,
-            argv = argv.map { it.take(200) }.take(16),
+            argv = SecretRedactor.redactArgv(argv).map { it.take(200) }.take(16),
             exitCode = exitCode,
             timestamp = System.currentTimeMillis(),
         )
