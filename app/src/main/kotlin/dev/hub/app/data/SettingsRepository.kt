@@ -62,6 +62,7 @@ data class HubSettings(
 
 class SettingsRepository(
     private val store: DataStore<Preferences>,
+    private val secureTokenStore: SecureTokenStore,
     private val json: Json,
 ) {
 
@@ -75,7 +76,10 @@ class SettingsRepository(
                 backgroundEffects = prefs[HubKeys.BACKGROUND_EFFECTS] ?: true,
                 safeMode = prefs[HubKeys.SAFE_MODE] ?: false,
                 storeUrl = prefs[HubKeys.STORE_URL]?.takeIf { it.isNotBlank() } ?: DEFAULT_STORE_URL,
-                githubToken = prefs[HubKeys.GITHUB_TOKEN].orEmpty(),
+                // Plaintext tokens are migrated on first launch; until then, surface the plaintext
+                // value so the UI never shows an empty field for a saved token.
+                githubToken = prefs[HubKeys.GITHUB_TOKEN]?.takeIf { it.isNotBlank() }
+                    ?: secureTokenStore.read(),
                 allowRoot = prefs[HubKeys.ALLOW_ROOT] ?: false,
                 autoUpdate = prefs[HubKeys.AUTO_UPDATE] ?: true,
                 developerMode = prefs[HubKeys.DEVELOPER_MODE] ?: false,
@@ -90,7 +94,20 @@ class SettingsRepository(
 
     suspend fun current(): HubSettings = settings.first()
 
-    suspend fun githubToken(): String = store.data.first()[HubKeys.GITHUB_TOKEN].orEmpty()
+    /** Migrates any legacy plaintext token to encrypted storage, then wipes the old value. */
+    suspend fun migrateGithubToken() {
+        val prefs = store.data.first()
+        val plain = prefs[HubKeys.GITHUB_TOKEN]
+        if (!plain.isNullOrBlank()) {
+            secureTokenStore.write(plain.trim())
+            store.edit { it.remove(HubKeys.GITHUB_TOKEN) }
+        }
+    }
+
+    suspend fun githubToken(): String {
+        migrateGithubToken()
+        return secureTokenStore.read()
+    }
 
     suspend fun setTheme(mode: ThemeMode) = store.edit { it[HubKeys.THEME] = mode.name }
 
@@ -105,8 +122,14 @@ class SettingsRepository(
         if (url.isBlank()) it.remove(HubKeys.STORE_URL) else it[HubKeys.STORE_URL] = url.trim()
     }
 
-    suspend fun setGithubToken(token: String) = store.edit {
-        if (token.isBlank()) it.remove(HubKeys.GITHUB_TOKEN) else it[HubKeys.GITHUB_TOKEN] = token.trim()
+    suspend fun setGithubToken(token: String) {
+        if (token.isBlank()) {
+            secureTokenStore.clear()
+        } else {
+            secureTokenStore.write(token.trim())
+        }
+        // Wipe any legacy plaintext copy so the token only ever lives in encrypted storage.
+        store.edit { it.remove(HubKeys.GITHUB_TOKEN) }
     }
 
     suspend fun setAllowRoot(enabled: Boolean) = store.edit { it[HubKeys.ALLOW_ROOT] = enabled }

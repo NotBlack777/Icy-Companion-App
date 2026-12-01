@@ -6,6 +6,7 @@ import android.content.Context
 import dev.hub.app.data.CacheLimits
 import dev.hub.app.data.ExtensionRepository
 import dev.hub.app.data.HubSettings
+import dev.hub.app.data.SecureTokenStore
 import dev.hub.app.data.SettingsRepository
 import dev.hub.app.data.hubDataStore
 import dev.hub.app.github.GitHubClient
@@ -59,7 +60,7 @@ class AppContainer(app: Application) {
         return CacheLimits.bytes(mb)
     }
 
-    val settings = SettingsRepository(dataStore, json)
+    val settings = SettingsRepository(dataStore, SecureTokenStore(app), json)
     val registry = ExtensionRepository(dataStore, json)
     val storage = ExtensionStorage(app)
     private val github = GitHubClient { settings.githubToken() }
@@ -101,6 +102,8 @@ class AppContainer(app: Application) {
 
     fun start() {
         scope.launch {
+            // Migrate any legacy plaintext GitHub token to encrypted storage first.
+            runCatching { settings.migrateGithubToken() }
             // A marker left behind means the previous launch died inside a plugin.
             sessionMarker.pending()?.let { crashedId ->
                 registry.recordLaunchCrash(crashedId)
