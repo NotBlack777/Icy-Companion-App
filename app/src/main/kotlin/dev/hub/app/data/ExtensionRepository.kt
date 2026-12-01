@@ -133,6 +133,10 @@ class ExtensionRepository(
 
     suspend fun clearLaunchCrashes(id: String) = update(id) { it.copy(launchCrashes = 0) }
 
+    /** Replaces the approved permission list for one extension (used by revoke). */
+    suspend fun setPermissions(id: String, permissions: List<String>) =
+        update(id) { it.copy(permissions = permissions) }
+
     suspend fun setLatestVersion(id: String, version: String?) =
         update(id) { it.copy(latestVersion = version) }
 

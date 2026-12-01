@@ -23,13 +23,13 @@ import kotlinx.coroutines.flow.emptyFlow
  */
 class HubSensorsImpl(
     context: Context,
-    private val approved: Set<HubPermission>,
+    private val approvedProvider: () -> Set<HubPermission>,
 ) : HubSensors {
 
     private val manager: SensorManager? =
         context.applicationContext.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
 
-    private val permitted: Boolean = HubPermission.SENSORS in approved
+    private val permitted: Boolean get() = HubPermission.SENSORS in approvedProvider()
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val lock = Any()

@@ -89,6 +89,12 @@ class ExtensionCache(
         return store.remove(id)
     }
 
+    /** Drops a cached (not on-screen) session so it reopens with fresh permissions. */
+    fun dropCached(id: String): Boolean {
+        if (active?.extensionId == id) return false
+        return store.remove(id)
+    }
+
     fun clear(): Int = store.clear()
 
     fun isCached(id: String): Boolean = store.snapshot.value.ids.contains(id)

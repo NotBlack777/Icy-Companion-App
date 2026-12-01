@@ -38,10 +38,18 @@ class HubContextImpl(
 
     override val context: Context get() = appContext
 
-    override val approvedPermissions: Set<HubPermission> =
-        extension.permissions.mapNotNull { HubPermission.fromId(it) }.toSet()
+    private val _approvedPermissions =
+        (extension.permissions.mapNotNull { HubPermission.fromId(it) }).toMutableSet()
 
-    private val sensorBridge = HubSensorsImpl(appContext, approvedPermissions)
+    override val approvedPermissions: Set<HubPermission> get() = _approvedPermissions.toSet()
+
+    /** Updates the approved set in place so revocation takes effect for live SDK calls. */
+    fun updateApprovedPermissions(permissions: Set<HubPermission>) {
+        _approvedPermissions.clear()
+        _approvedPermissions.addAll(permissions)
+    }
+
+    private val sensorBridge = HubSensorsImpl(appContext) { approvedPermissions }
 
     override val sensors: HubSensors get() = sensorBridge
 

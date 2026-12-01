@@ -82,6 +82,7 @@ fun HomeScreen(
     onCheckUpdate: (InstalledExtension) -> Unit,
     onUninstall: (InstalledExtension) -> Unit,
     onSetEnabled: (InstalledExtension, Boolean) -> Unit,
+    onRevokePermission: (InstalledExtension, String) -> Unit,
     onRemoveFromCache: (String, String) -> Unit,
     onCacheChoice: (String, CacheBehavior) -> Unit,
 ) {
@@ -327,7 +328,11 @@ fun HomeScreen(
     }
 
     infoFor?.let { extension ->
-        ExtensionInfoDialog(extension = extension, onDismiss = { infoFor = null })
+        ExtensionInfoDialog(
+            extension = extension,
+            onDismiss = { infoFor = null },
+            onRevokePermission = { permission -> onRevokePermission(extension, permission) },
+        )
     }
 
     uninstallFor?.let { extension ->
@@ -536,7 +541,11 @@ private val CacheBehavior.label: String
     }
 
 @Composable
-private fun ExtensionInfoDialog(extension: InstalledExtension, onDismiss: () -> Unit) {
+private fun ExtensionInfoDialog(
+    extension: InstalledExtension,
+    onDismiss: () -> Unit,
+    onRevokePermission: (String) -> Unit = {},
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("${extension.icon} ${extension.name}") },
@@ -549,7 +558,20 @@ private fun ExtensionInfoDialog(extension: InstalledExtension, onDismiss: () -> 
                 InfoRow("Release", extension.releaseTag ?: "bundled")
                 InfoRow("Entry class", extension.entryClass)
                 InfoRow("Installed", formatDate(extension.installedAt))
-                InfoRow("Permissions", extension.permissions.ifEmpty { listOf("none") }.joinToString(", "))
+                if (extension.permissions.isEmpty()) {
+                    InfoRow("Permissions", "none")
+                } else {
+                    Text("Permissions", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 3.dp))
+                    extension.permissions.forEach { permissionId ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(permissionId, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { onRevokePermission(permissionId) }) { Text("Revoke") }
+                        }
+                    }
+                }
                 InfoRow("Launch crashes", "${extension.launchCrashes}")
                 if (extension.description.isNotBlank()) {
                     Spacer(Modifier.height(10.dp))

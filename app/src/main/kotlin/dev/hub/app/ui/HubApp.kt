@@ -212,6 +212,7 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                         onCheckUpdate = vm::checkUpdate,
                         onUninstall = vm::uninstall,
                         onSetEnabled = vm::setEnabled,
+                        onRevokePermission = vm::revokePermission,
                         cachedBytes = cachedBytes,
                         cacheChoices = settings.cacheChoices,
                         onRemoveFromCache = vm::removeFromCache,
