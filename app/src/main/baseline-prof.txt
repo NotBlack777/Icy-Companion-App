@@ -5,8 +5,12 @@
 # how quickly the first screen appears. Nothing here is required for correctness; it tells ART what
 # to compile ahead of time. The format is ART's human-readable profile syntax (one dex signature
 # per line), which AGP compiles into assets/dexopt/baseline.prof.
+#
+# A line that does not match a real method is silently ignored, so keep these signatures exact:
+# BaselineProfileTest fails the build when one of them names a class, method or parameter list that
+# does not exist.
 HSPLdev/hub/app/HubApplication;-><init>()V
 HSPLdev/hub/app/MainActivity;-><init>()V
 HSPLdev/hub/app/MainActivity;->onCreate(Landroid/os/Bundle;)V
-HSPLdev/hub/app/MainActivity;->onResume()V
-HSPLdev/hub/app/ui/HubAppKt;->HubApp(Ldev/hub/app/ui/HubViewModel;Ldev/hub/app/di/AppContainer;Landroidx/compose/runtime/Composer;I)V
+HSPLdev/hub/app/ui/HubAppKt;->HubApp(Ldev/hub/app/AppContainer;Landroidx/compose/runtime/Composer;I)V
+HSPLdev/hub/app/ui/HubAppKt;->HubRoot(Ldev/hub/app/ui/HubViewModel;Ldev/hub/app/AppContainer;Ldev/hub/app/data/HubSettings;Landroidx/compose/runtime/Composer;I)V
