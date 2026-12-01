@@ -13,6 +13,7 @@ import dev.hub.app.data.HubSettings
 import dev.hub.app.data.InstalledExtension
 import dev.hub.app.data.StoreEntry
 import dev.hub.app.data.StoreIndex
+import dev.hub.app.data.StoreInstallMatch
 import dev.hub.app.data.ThemeMode
 import dev.hub.app.data.compareVersions
 import dev.hub.app.github.HubException
@@ -345,9 +346,13 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    /** Store "Reinstall" passes the installed record so the install is treated as an update. */
+    /**
+     * Store "Reinstall" passes the installed record so the install is treated as an update. The id
+     * is optional in store.json, so an entry without one is matched by its repository; otherwise
+     * the preview would refuse an already-installed extension with "uninstall it first".
+     */
     fun installFromStore(entry: StoreEntry) =
-        fetchPreview(entry.repo, updating = extensions.value.firstOrNull { it.id == entry.id })
+        fetchPreview(entry.repo, updating = StoreInstallMatch.installedFor(entry, extensions.value))
 
     // ---------------------------------------------------------------- settings
 
