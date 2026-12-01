@@ -1,0 +1,44 @@
+# Night shift log
+
+Automated maintenance runs on branch `night/auto`. One item per run, from the safe list in the
+run instructions. FORBIDDEN areas (root, permissions/revoke, signatures/keys/signing, CI and
+release workflows, token storage and redaction, installer/updater and the plugin SDK API) are
+never edited; anything noticed there is written under NEEDS REVIEW instead.
+
+## Runs
+
+### 2026-12-01 21:31 UTC — item (a) compiler and lint warnings
+
+- **Did:** cleared every Kotlin compiler warning in the app module that is inside an allowed area.
+  - Deprecated `Icons.Filled` arrow/list icons → `Icons.AutoMirrored.Filled.*` (5 call sites).
+  - `StoreScreen`: an unnecessary safe call (`state.index?.extensions.orEmpty()`) inside the
+    `else` branch that already proved the index non-null → `state.index.extensions`.
+  - `PaletteContrastTest`: a redundant `toDouble()` (the expression was already `Double`).
+- **Files:** `app/src/main/kotlin/dev/hub/app/ui/CacheAllocation.kt`,
+  `app/src/main/kotlin/dev/hub/app/ui/SettingsScreen.kt`,
+  `app/src/main/kotlin/dev/hub/app/ui/StoreScreen.kt`,
+  `app/src/test/kotlin/dev/hub/app/ui/theme/PaletteContrastTest.kt`.
+- **Test result:** `./gradlew :app:assembleDebug :app:testDebugUnitTest` → BUILD SUCCESSFUL,
+  145 tests, 0 failures, 0 errors, 0 skipped. `:app:compileDebugKotlin` re-ran and printed no
+  warnings.
+- **Skipped (forbidden area):** `hub-sdk/.../HubContext.kt:85` still calls the deprecated
+  `execAsRoot` in its default `execAsRootAsync`; `SecureTokenStore.kt` still uses the deprecated
+  `EncryptedSharedPreferences` / `MasterKey` APIs. Both live in forbidden files (SDK API and
+  token storage).
+
+## NEEDS REVIEW
+
+- `hub-sdk/src/main/kotlin/dev/hub/sdk/HubContext.kt:85` — the default `execAsRootAsync` calls the
+  deprecated blocking `execAsRoot` on the caller's thread, so it does not honour the documented
+  "off the calling thread, result on the main thread" contract. SDK file: needs an owner decision.
+- `app/src/main/kotlin/dev/hub/app/data/SecureTokenStore.kt` — `EncryptedSharedPreferences` and
+  `MasterKey` are deprecated in the current AndroidX Security library. Replacing them changes
+  token storage, so it is out of scope for the night shift.
+- Advisories left over from the CodeRabbit review on `audit/repo-review` (PR #3), still open at the
+  time of this run: compatibility preflight (items 8-9), diagnostics export naming/cleanup (11),
+  and the shared root reply helper's remaining callbacks (10). All in forbidden or unfinished areas.
+
+## NOT DONE YET
+
+- (b) extra unit tests, (c) accessibility pass, (d) performance pass, (e) docs vs code,
+  (f) dead code cleanup, (g) offline store cache.

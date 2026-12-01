@@ -40,8 +40,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -397,7 +397,7 @@ private fun CategoryRow(category: SettingsCategory, onClick: () -> Unit) {
                 )
             }
             Icon(
-                Icons.Default.KeyboardArrowRight,
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
@@ -430,7 +430,7 @@ private fun SearchResultRow(entry: SettingEntry, onClick: () -> Unit) {
                 )
             }
             Icon(
-                Icons.Default.KeyboardArrowRight,
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
@@ -1032,7 +1032,7 @@ private val HubPalette.preview: Color
 private fun SettingsCategory.icon(): ImageVector = when (this) {
     SettingsCategory.APPEARANCE -> Icons.Default.Create
     SettingsCategory.DISPLAY -> Icons.Default.Refresh
-    SettingsCategory.CACHE -> Icons.Default.List
+    SettingsCategory.CACHE -> Icons.AutoMirrored.Filled.List
     SettingsCategory.NETWORK -> Icons.Default.Lock
     SettingsCategory.EXTENSIONS -> Icons.Default.Warning
     SettingsCategory.ABOUT -> Icons.Default.Info

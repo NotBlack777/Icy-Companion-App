@@ -17,7 +17,7 @@ import kotlin.math.pow
 class PaletteContrastTest {
 
     private fun linear(channel: Float): Double =
-        if (channel <= 0.03928f) channel / 12.92 else ((channel + 0.055) / 1.055).toDouble().pow(2.4)
+        if (channel <= 0.03928f) channel / 12.92 else ((channel + 0.055) / 1.055).pow(2.4)
 
     private fun luminance(color: Color): Double =
         0.2126 * linear(color.red) + 0.7152 * linear(color.green) + 0.0722 * linear(color.blue)

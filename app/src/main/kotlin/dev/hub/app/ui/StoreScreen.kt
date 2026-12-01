@@ -104,7 +104,7 @@ fun StoreScreen(
             ) {
                 // The key includes the position because `store.json` is edited by hand: a
                 // repository listed twice used to crash the list with "key was already used".
-                itemsIndexed(state.index?.extensions.orEmpty(), key = { index, entry -> "$index:${entry.repo}" }) { _, entry ->
+                itemsIndexed(state.index.extensions, key = { index, entry -> "$index:${entry.repo}" }) { _, entry ->
                     StoreCard(
                         entry = entry,
                         installed = installedIds.contains(entry.id),

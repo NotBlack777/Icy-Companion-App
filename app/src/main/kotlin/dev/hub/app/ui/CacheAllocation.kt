@@ -18,8 +18,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -162,7 +162,7 @@ private fun Stepper(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ArrowButton(
-            icon = Icons.Default.KeyboardArrowLeft,
+            icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
             description = "Decrease by ${CacheLimits.STEP_MB} MB",
             enabled = enabled,
         ) { onStep(-1) }
@@ -231,7 +231,7 @@ private fun Stepper(
         }
 
         ArrowButton(
-            icon = Icons.Default.KeyboardArrowRight,
+            icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
             description = "Increase by ${CacheLimits.STEP_MB} MB",
             enabled = enabled,
         ) { onStep(1) }
