@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -440,7 +441,8 @@ private fun DetailLine(label: String, value: String) {
             label,
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(width = 108.dp, height = 16.dp),
+            // No fixed height: with a large system font size the label was cut in half.
+            modifier = Modifier.width(108.dp),
         )
         Text(value, fontSize = 12.sp, modifier = Modifier.weight(1f))
     }
