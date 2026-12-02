@@ -1,6 +1,7 @@
 package dev.hub.app.ui
 
 import android.content.Intent
+import android.widget.Toast
 import android.os.Build
 
 import androidx.activity.compose.BackHandler
@@ -938,19 +939,30 @@ private fun DiagnosticsEntry(page: SettingsPage) {
         )
         Spacer(Modifier.height(8.dp))
         Button(onClick = {
-            val file = java.io.File(context.cacheDir, "hub-diagnostics.txt")
-            file.writeText(report)
-            val uri = FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.fileprovider",
-                file,
-            )
-            val intent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_STREAM, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            // Keep each export under its own name so a still-open share of an earlier report
+            // cannot be overwritten by a later one. Clean up only files older than a week so a
+            // recipient that still holds a URI keeps working.
+            context.cacheDir.listFiles()
+                ?.filter { it.name.startsWith("hub-diagnostics-") && it.name.endsWith(".txt") }
+                ?.filter { it.lastModified() < System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000 }
+                ?.forEach { it.delete() }
+            val file = java.io.File(context.cacheDir, "hub-diagnostics-${System.currentTimeMillis()}.txt")
+            if (runCatching { file.writeText(report) }.isFailure) {
+                file.delete()
+                Toast.makeText(context, "Could not export diagnostics", Toast.LENGTH_SHORT).show()
+            } else {
+                val uri = FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    file,
+                )
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(Intent.createChooser(intent, "Share diagnostics"))
             }
-            context.startActivity(Intent.createChooser(intent, "Share diagnostics"))
         }) { Text("Share diagnostics") }
     }
 }

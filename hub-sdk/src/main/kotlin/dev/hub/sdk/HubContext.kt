@@ -1,6 +1,8 @@
 package dev.hub.sdk
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import java.io.File
 
 /**
@@ -82,6 +84,9 @@ interface HubContext {
         timeoutMs: Long = 10_000L,
         onResult: (RootResult) -> Unit,
     ) {
-        onResult(execAsRoot(argv, timeoutMs))
+        Thread {
+            val result = execAsRoot(argv, timeoutMs)
+            Handler(Looper.getMainLooper()).post { onResult(result) }
+        }.start()
     }
 }

@@ -38,15 +38,15 @@ class HubContextImpl(
 
     override val context: Context get() = appContext
 
-    private val _approvedPermissions =
-        (extension.permissions.mapNotNull { HubPermission.fromId(it) }).toMutableSet()
+    @Volatile
+    private var _approvedPermissions: Set<HubPermission> =
+        (extension.permissions.mapNotNull { HubPermission.fromId(it) }).toSet()
 
-    override val approvedPermissions: Set<HubPermission> get() = _approvedPermissions.toSet()
+    override val approvedPermissions: Set<HubPermission> get() = _approvedPermissions
 
-    /** Updates the approved set in place so revocation takes effect for live SDK calls. */
+    /** Replaces the approved set in one step so revocation takes effect for live SDK calls. */
     fun updateApprovedPermissions(permissions: Set<HubPermission>) {
-        _approvedPermissions.clear()
-        _approvedPermissions.addAll(permissions)
+        _approvedPermissions = permissions.toSet()
         // Revocation must reach listeners that are already registered, not just new calls.
         sensorBridge.onPermissionsChanged()
     }

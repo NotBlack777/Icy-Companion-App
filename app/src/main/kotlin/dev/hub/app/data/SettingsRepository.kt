@@ -7,6 +7,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -68,6 +70,8 @@ class SettingsRepository(
 
     private val choicesSerializer = MapSerializer(String.serializer(), String.serializer())
 
+    private val tokenMutex = Mutex()
+
     val settings: Flow<HubSettings> = store.data
         .map { prefs ->
             HubSettings(
@@ -101,11 +105,13 @@ class SettingsRepository(
      * leaves it in place, so the next launch retries instead of losing the token.
      */
     suspend fun migrateGithubToken() {
-        val prefs = store.data.first()
-        val token = prefs[HubKeys.GITHUB_TOKEN]?.takeIf { it.isNotBlank() }?.trim() ?: return
-        val stored = runCatching { secureTokenStore.write(token) }.isSuccess
-        if (!canDropLegacyToken(stored, secureTokenStore.read(), token)) return
-        store.edit { it.remove(HubKeys.GITHUB_TOKEN) }
+        tokenMutex.withLock {
+            val prefs = store.data.first()
+            val token = prefs[HubKeys.GITHUB_TOKEN]?.takeIf { it.isNotBlank() }?.trim() ?: return@withLock
+            val stored = runCatching { secureTokenStore.write(token) }.isSuccess
+            if (!canDropLegacyToken(stored, secureTokenStore.read(), token)) return@withLock
+            store.edit { it.remove(HubKeys.GITHUB_TOKEN) }
+        }
     }
 
     suspend fun githubToken(): String {
@@ -127,18 +133,20 @@ class SettingsRepository(
     }
 
     suspend fun setGithubToken(token: String) {
-        val trimmed = token.trim()
-        if (trimmed.isBlank()) {
-            secureTokenStore.clear()
-        } else {
-            secureTokenStore.write(trimmed)
-        }
-        // Wipe any legacy plaintext copy so the token only ever lives in encrypted storage, and
-        // bump a stamp key: DataStore does not observe the encrypted store, so without a real
-        // write here a save or clear would emit nothing and `githubToken` would stay stale.
-        store.edit { prefs ->
-            prefs.remove(HubKeys.GITHUB_TOKEN)
-            prefs[HubKeys.GITHUB_TOKEN_STAMP] = System.currentTimeMillis().toString()
+        tokenMutex.withLock {
+            val trimmed = token.trim()
+            if (trimmed.isBlank()) {
+                secureTokenStore.clear()
+            } else {
+                secureTokenStore.write(trimmed)
+            }
+            // Wipe any legacy plaintext copy so the token only ever lives in encrypted storage, and
+            // bump a stamp key: DataStore does not observe the encrypted store, so without a real
+            // write here a save or clear would emit nothing and `githubToken` would stay stale.
+            store.edit { prefs ->
+                prefs.remove(HubKeys.GITHUB_TOKEN)
+                prefs[HubKeys.GITHUB_TOKEN_STAMP] = System.currentTimeMillis().toString()
+            }
         }
     }
 

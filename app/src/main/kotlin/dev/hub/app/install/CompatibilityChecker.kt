@@ -26,8 +26,9 @@ object CompatibilityChecker {
             return "${manifest.name} ${manifest.version} needs Hub ${manifest.minHubVersion} or newer. " +
                 "This device runs Hub ${HubSdk.VERSION}. Update Hub and try again."
         }
-        // Device API level.
-        val requiredSdk = apkMinSdk ?: manifest.minSdk
+        // Device API level: enforce both the manifest's declared minimum and the APK's own
+        // minimum, whichever is higher. A missing APK minimum falls back to the manifest's.
+        val requiredSdk = apkMinSdk?.let { maxOf(manifest.minSdk, it) } ?: manifest.minSdk
         if (requiredSdk > device.sdkInt) {
             return "${manifest.name} ${manifest.version} needs Android API $requiredSdk or newer. " +
                 "This device runs API ${device.sdkInt}."
