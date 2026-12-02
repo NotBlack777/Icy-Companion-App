@@ -148,7 +148,7 @@ class ExtensionInstaller(
         }
 
     /** Writes a pending install to private storage and registers it. */
-    suspend fun install(pending: PendingInstall): InstalledExtension = withContext(Dispatchers.IO) {
+    suspend fun install(pending: PendingInstall, unattended: Boolean = false): InstalledExtension = withContext(Dispatchers.IO) {
         commit(
             manifest = pending.manifest,
             apk = pending.apkFile,
@@ -158,6 +158,7 @@ class ExtensionInstaller(
             publisherKey = pending.publisher?.publicKey,
             expectedPinnedKey = pending.pinnedKeyAtPrepare,
             expectedRecordPresent = pending.updating != null,
+            unattended = unattended,
         )
     }
 
@@ -234,6 +235,7 @@ class ExtensionInstaller(
         publisherKey: String?,
         expectedPinnedKey: String? = null,
         expectedRecordPresent: Boolean = false,
+        unattended: Boolean = false,
     ): InstalledExtension {
         val previous = repository.get(manifest.id)
 
@@ -250,13 +252,24 @@ class ExtensionInstaller(
             throw t
         }
 
+        // Never re-add a permission the user revoked. An unattended update keeps only the
+        // permissions still approved in the current saved record; a manual install grants the
+        // manifest's requested permissions because the user approved them in the preview.
+        val permissionsToSave = if (previous == null) {
+            manifest.permissionIds
+        } else if (unattended) {
+            previous.permissions.filter { it in manifest.permissionIds }
+        } else {
+            manifest.permissionIds
+        }
+
         val record = InstalledExtension(
             id = manifest.id,
             name = manifest.name,
             version = manifest.version,
             entryClass = manifest.entryClass,
             icon = manifest.icon.ifBlank { "🧩" },
-            permissions = manifest.permissionIds,
+            permissions = permissionsToSave,
             author = manifest.author,
             description = manifest.description,
             repo = repo ?: previous?.repo,
