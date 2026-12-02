@@ -20,6 +20,7 @@ import dev.hub.app.plugin.PluginRuntime
 import dev.hub.app.plugin.PluginSessionMarker
 import dev.hub.app.root.RootAuditLog
 import dev.hub.app.root.RootManager
+import dev.hub.app.store.StoreCache
 import dev.hub.app.store.StoreRepository
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -64,6 +65,7 @@ class AppContainer(app: Application) {
     val registry = ExtensionRepository(dataStore, json)
     val storage = ExtensionStorage(app)
     private val github = GitHubClient { settings.githubToken() }
+    private val storeCache = StoreCache(File(app.cacheDir, "store-cache.txt"))
     val permissions = PermissionBridge()
     val rootAudit = RootAuditLog(dataStore, json)
 
@@ -79,7 +81,7 @@ class AppContainer(app: Application) {
 
     val root = RootManager(app, { currentSettings }, rootAudit)
     val installer = ExtensionInstaller(app, registry, github, storage, settings, json)
-    val store = StoreRepository(github, settings, json)
+    val store = StoreRepository(github, settings, json, storeCache)
     val runtime = PluginRuntime(app, storage, permissions, root, json)
     val cache = ExtensionCache(runtime) { cacheLimitBytes() }
     val sessionMarker = PluginSessionMarker(File(storage.root, ".session"))

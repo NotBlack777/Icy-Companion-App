@@ -11,6 +11,7 @@ class StoreRepository(
     private val github: GitHubClient,
     private val settings: SettingsRepository,
     private val json: Json,
+    private val cache: StoreCache,
 ) {
 
     suspend fun load(): StoreIndex {
@@ -18,8 +19,19 @@ class StoreRepository(
         val text = try {
             github.fetchText(url)
         } catch (e: HubException) {
+            // Offline (or any network failure): try the last good catalog for this URL.
+            val cached = cache.read(url)
+            if (cached != null) {
+                return try {
+                    json.decodeFromString(StoreIndex.serializer(), cached)
+                } catch (_: Exception) {
+                    throw e
+                }
+            }
             throw HubException("Could not load the extension store.\n\n${e.message}")
         }
+        // Best-effort: remember this catalog so it can be shown offline next time.
+        cache.write(url, text)
         return try {
             json.decodeFromString(StoreIndex.serializer(), text)
         } catch (_: Exception) {

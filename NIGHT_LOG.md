@@ -78,6 +78,24 @@ never edited; anything noticed there is written under NEEDS REVIEW instead.
   RELEASING.md, store/README.md, template-extension/README.md all matched versions, permissions
   and default URLs). Skipped.
 
+### 2026-12-02 11:05 UTC — item (g) offline store cache
+
+- **Did:** added a small on-disk cache for the store catalog so the Store tab can show the
+  last good catalog when the network is unavailable.
+  - New `StoreCache`: writes the fetched store JSON keyed by its source URL (URL on the first
+    line, body after); a URL change makes the old cache unreadable.
+  - `StoreRepository.load()` now writes successful fetches to the cache and falls back to the
+    cached body on a network failure (parse errors are not masked by stale cache).
+  - Wired through `AppContainer` using `app.cacheDir/store-cache.txt`.
+- **Files:** `app/src/main/kotlin/dev/hub/app/store/StoreCache.kt` (new),
+  `app/src/main/kotlin/dev/hub/app/store/StoreRepository.kt`,
+  `app/src/main/kotlin/dev/hub/app/AppContainer.kt`,
+  `app/src/test/kotlin/dev/hub/app/store/StoreCacheTest.kt` (new).
+- **Test result:** `./gradlew :app:assembleDebug :app:testDebugUnitTest` → BUILD SUCCESSFUL,
+  StoreCacheTest (5 tests) plus existing suite, 0 failures, 0 errors, 0 skipped.
+- **Notes:** no TTL or size limit yet; cache lives in the app cache dir and may be cleared by
+  the OS. Forced refresh (`load(force = true)`? none) still re-fetches when online.
+
 ## NEEDS REVIEW
 
 - `hub-sdk/src/main/kotlin/dev/hub/sdk/HubContext.kt:85` — the default `execAsRootAsync` calls the
@@ -93,4 +111,6 @@ never edited; anything noticed there is written under NEEDS REVIEW instead.
 ## NOT DONE YET
 
 - (b) extra unit tests, (c) accessibility pass, (d) performance pass, (e) docs vs code,
-  (f) dead code cleanup, (g) offline store cache.
+  (f) dead code cleanup.
+  (g) offline store cache — basic disk cache added this run; further polish (TTL,
+  size limits, forced refresh semantics) left for review.
