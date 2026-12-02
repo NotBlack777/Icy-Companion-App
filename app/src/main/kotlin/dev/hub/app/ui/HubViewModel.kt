@@ -60,6 +60,15 @@ data class StoreState(
  * What the permission page needs about one extension: the permissions its installed manifest asks
  * for (which is the only set the user can grant) and which of those Android itself already allows.
  */
+/** Progress of the optional in-app update download, shown on the Updater page. */
+data class AppDownloadState(
+    val downloading: Boolean = false,
+    val downloaded: Long = 0L,
+    val total: Long = 0L,
+    val ready: Boolean = false,
+    val error: String? = null,
+)
+
 data class PermissionEditorState(
     val extensionId: String,
     val loading: Boolean = true,
@@ -112,6 +121,13 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
     /** Result of the last check for a newer Hub release, shown on the Updater page. */
     var appUpdate by mutableStateOf(AppUpdateState())
         private set
+
+    /** Download progress for the update the Updater page offers to install. */
+    var appDownload by mutableStateOf(AppDownloadState())
+        private set
+
+    // Download progress arrives on an IO thread; state is only ever written from the main thread.
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
     var message by mutableStateOf<String?>(null)
         private set
@@ -671,6 +687,8 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         appUpdate = appUpdate.copy(checking = true, error = null)
         try {
             val update = container.appUpdates.check(BuildConfig.VERSION_NAME)
+            // A new answer invalidates any file downloaded for the previous one.
+            appDownload = AppDownloadState()
             appUpdate = if (update != null) {
                 AppUpdateState(available = update, lastChecked = System.currentTimeMillis())
             } else {
@@ -695,6 +713,54 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
                 lastChecked = System.currentTimeMillis(),
             )
         }
+    }
+
+    /**
+     * Downloads the update APK into the cache. Nothing is installed here: the user taps Install
+     * afterwards and Android shows its own confirmation screen.
+     */
+    fun downloadAppUpdate() {
+        val update = appUpdate.available ?: return
+        if (appDownload.downloading) return
+        if (update.apkUrl == null) {
+            message = "That release has no .apk attached. Open the release page to download it."
+            return
+        }
+        appDownload = AppDownloadState(downloading = true, total = update.apkBytes)
+        viewModelScope.launch {
+            try {
+                val file = container.appUpdateInstaller.download(update) { done, total ->
+                    mainHandler.post {
+                        appDownload = appDownload.copy(downloaded = done, total = total)
+                    }
+                }
+                appDownload = AppDownloadState(
+                    downloaded = file.length(),
+                    total = file.length(),
+                    ready = true,
+                )
+                message = "Hub ${update.version} downloaded. Tap Install to finish."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: HubException) {
+                appDownload = AppDownloadState(error = e.message)
+            } catch (e: Exception) {
+                appDownload = AppDownloadState(
+                    error = "Download failed: ${e.message ?: e::class.java.simpleName}",
+                )
+            }
+        }
+    }
+
+    /** Opens Android's installer for the downloaded APK, or the "unknown apps" page first. */
+    fun installAppUpdate() {
+        val update = appUpdate.available ?: return
+        val file = container.appUpdateInstaller.downloadedFile(update)
+        if (file == null) {
+            appDownload = AppDownloadState(error = "The update is no longer downloaded. Download it again.")
+            return
+        }
+        container.appUpdateInstaller.install(file)?.let { message = it }
     }
 
     fun setAppAutoCheck(enabled: Boolean) = launchSetting {

@@ -14,6 +14,7 @@ import dev.hub.app.data.SettingsRepository
 import dev.hub.app.data.hubDataStore
 import dev.hub.app.github.GitHubClient
 import dev.hub.app.install.AppUpdateChecker
+import dev.hub.app.install.AppUpdateInstaller
 import dev.hub.app.install.AppUpdateNotifier
 import dev.hub.app.install.AutoUpdater
 import dev.hub.app.install.BundledExtensionInstaller
@@ -98,6 +99,7 @@ class AppContainer(app: Application) {
     val autoUpdater = AutoUpdater(settings, installer, registry)
     val appUpdates = AppUpdateChecker(github)
     val updateNotifier = AppUpdateNotifier(app)
+    val appUpdateInstaller = AppUpdateInstaller(app, github)
 
     private val appContext = app.applicationContext
 

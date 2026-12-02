@@ -18,6 +18,8 @@ class SettingsActions(
     val appAutoCheck: (Boolean) -> Unit,
     val appUpdateNotifications: (Boolean) -> Unit,
     val checkAppUpdate: () -> Unit,
+    val downloadAppUpdate: () -> Unit,
+    val installAppUpdate: () -> Unit,
     val safeMode: (Boolean) -> Unit,
     val allowRoot: (Boolean) -> Unit,
     val developerMode: (Boolean) -> Unit,

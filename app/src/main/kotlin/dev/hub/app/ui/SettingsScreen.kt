@@ -62,6 +62,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -101,6 +102,7 @@ import dev.hub.app.data.RefreshRates
 import dev.hub.app.data.ThemeMode
 import dev.hub.app.display.DisplayTuning
 import dev.hub.app.display.findActivity
+import dev.hub.app.install.AppUpdate
 import dev.hub.app.install.AppUpdateState
 import dev.hub.app.plugin.CachedExtensionInfo
 import dev.hub.app.root.RootAuditEntry
@@ -129,6 +131,7 @@ fun SettingsScreen(
     rootLog: List<RootAuditEntry>,
     installedBytes: Long,
     appUpdate: AppUpdateState,
+    appDownload: AppDownloadState,
     actions: SettingsActions,
 ) {
     var openCategoryId by rememberSaveable { mutableStateOf("") }
@@ -194,6 +197,7 @@ fun SettingsScreen(
                 rootLog = rootLog,
                 installedBytes = installedBytes,
                 appUpdate = appUpdate,
+                appDownload = appDownload,
                 displayModes = displayModes,
                 actions = actions,
                 onEditStoreUrl = { storeUrlDialog = true },
@@ -466,6 +470,7 @@ private class SettingsPage(
     val rootLog: List<RootAuditEntry>,
     val installedBytes: Long,
     val appUpdate: AppUpdateState,
+    val appDownload: AppDownloadState,
     val displayModes: List<DisplayMode>,
     val actions: SettingsActions,
     val onEditStoreUrl: () -> Unit,
@@ -1048,6 +1053,72 @@ private fun AppUpdateNotificationEntry(page: SettingsPage) {
 }
 
 @Composable
+private fun UpdateDownloadControls(page: SettingsPage, update: AppUpdate) {
+    val download = page.appDownload
+    when {
+        download.downloading -> {
+            val fraction = if (download.total > 0) {
+                (download.downloaded.toFloat() / download.total).coerceIn(0f, 1f)
+            } else {
+                0f
+            }
+            LinearProgressIndicator(
+                progress = { fraction },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = if (download.total > 0) {
+                    "Downloading ${formatBytes(download.downloaded)} of ${formatBytes(download.total)}"
+                } else {
+                    "Downloading ${formatBytes(download.downloaded)}"
+                },
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        download.ready -> {
+            Button(onClick = page.actions.installAppUpdate) { Text("Install update") }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Android shows its own confirmation screen before anything is installed. " +
+                    "Hub never installs silently. If Android asks, allow Hub to install unknown apps " +
+                    "and tap Install again.",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        download.error != null -> {
+            Text(download.error, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+            Spacer(Modifier.height(6.dp))
+            Button(onClick = page.actions.downloadAppUpdate, enabled = update.apkUrl != null) {
+                Text("Try again")
+            }
+        }
+
+        update.apkUrl != null -> {
+            Button(onClick = page.actions.downloadAppUpdate) {
+                Text(if (update.apkBytes > 0) "Download update (${formatBytes(update.apkBytes)})" else "Download update")
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Downloads the APK to Hub's cache, then opens Android's installer so you can approve it.",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        else -> Text(
+            "That release has no APK attached. Open the release page to download it yourself.",
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
 private fun AppUpdateCheckEntry(page: SettingsPage) {
     val context = LocalContext.current
     val state = page.appUpdate
@@ -1085,9 +1156,11 @@ private fun AppUpdateCheckEntry(page: SettingsPage) {
                     )
                 }
                 Spacer(Modifier.height(8.dp))
+                UpdateDownloadControls(page = page, update = update)
+                Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { openRelease(context, update.releaseUrl) }) {
-                        Text("Open release")
+                    TextButton(onClick = { openRelease(context, update.releaseUrl) }) {
+                        Text("Release page")
                     }
                     TextButton(onClick = page.actions.checkAppUpdate) { Text("Check again") }
                 }

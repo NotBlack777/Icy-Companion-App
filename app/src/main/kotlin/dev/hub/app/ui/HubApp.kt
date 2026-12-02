@@ -274,6 +274,7 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                         rootLog = rootLog,
                         installedBytes = vm.installedBytes,
                         appUpdate = vm.appUpdate,
+                        appDownload = vm.appDownload,
                         // Built once per view model: the category pages read it on every settings
                         // change, and rebuilding the lambdas would recompose them needlessly.
                         actions = remember(vm) {
@@ -285,6 +286,8 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                                 appAutoCheck = vm::setAppAutoCheck,
                                 appUpdateNotifications = vm::setAppUpdateNotifications,
                                 checkAppUpdate = vm::checkAppUpdate,
+                                downloadAppUpdate = vm::downloadAppUpdate,
+                                installAppUpdate = vm::installAppUpdate,
                                 safeMode = vm::setSafeMode,
                                 allowRoot = vm::setAllowRoot,
                                 developerMode = vm::setDeveloperMode,
