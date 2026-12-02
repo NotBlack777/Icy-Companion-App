@@ -3,7 +3,10 @@ package dev.hub.app
 import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import dev.hub.app.data.CacheLimits
+import dev.hub.app.data.ExtensionManifest
 import dev.hub.app.data.ExtensionRepository
 import dev.hub.app.data.HubSettings
 import dev.hub.app.data.SecureTokenStore
@@ -23,6 +26,7 @@ import dev.hub.app.plugin.PluginSessionMarker
 import dev.hub.app.root.RootAuditLog
 import dev.hub.app.root.RootManager
 import dev.hub.app.store.StoreRepository
+import dev.hub.sdk.HubPermission
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -89,6 +93,19 @@ class AppContainer(app: Application) {
     val autoUpdater = AutoUpdater(settings, installer, registry)
     val appUpdates = AppUpdateChecker(github)
     val updateNotifier = AppUpdateNotifier(app)
+
+    private val appContext = app.applicationContext
+
+    /** The manifest of the installed release, or null when its file is missing or unreadable. */
+    fun installedManifest(id: String): ExtensionManifest? = runCatching {
+        json.decodeFromString(ExtensionManifest.serializer(), storage.manifestFile(id).readText())
+    }.getOrNull()
+
+    /** Whether Android itself currently allows [permission]; empty permission lists count as yes. */
+    fun androidPermissionGranted(permission: HubPermission): Boolean =
+        permission.androidPermissions.all {
+            ContextCompat.checkSelfPermission(appContext, it) == PackageManager.PERMISSION_GRANTED
+        }
 
     private val _startupComplete = MutableStateFlow(false)
     /** True once Hub's startup work (crash-strike check, bundled samples, root probe) is done. */

@@ -42,6 +42,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Delete
@@ -108,6 +109,7 @@ import dev.hub.app.ui.settings.SettingEntry
 import dev.hub.app.ui.settings.SettingsActions
 import dev.hub.app.ui.settings.SettingsCatalog
 import dev.hub.app.ui.settings.SettingsCategory
+import dev.hub.sdk.HubPermission
 import dev.hub.sdk.HubSdk
 import kotlinx.coroutines.delay
 
@@ -684,6 +686,8 @@ private fun EntryContent(entry: SettingEntry, page: SettingsPage) {
 
         "updater.check" -> AppUpdateCheckEntry(page)
 
+        "permissions.manage" -> PermissionOverviewEntry(page)
+
         "security.developer" -> SwitchRow(
             title = "Developer mode: allow unsigned local installs",
             subtitle = "Lets you install a release without extension.sig while testing. An installed " +
@@ -893,6 +897,63 @@ private fun CacheBehaviorEntry(page: SettingsPage) {
                         selected = chosen == behavior,
                         onClick = { page.actions.cacheChoice(extension.id, behavior) },
                         label = { Text(behavior.label) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionOverviewEntry(page: SettingsPage) {
+    Column {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Text("Extension permissions", fontSize = 14.sp)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "Tap an extension to allow or deny each permission. Changes apply immediately: no reinstall.",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (page.extensions.isEmpty()) {
+            SettingRow(title = "Nothing installed", subtitle = "Add extensions from the home screen.") {}
+        } else {
+            page.extensions.forEach { extension ->
+                val allowed = extension.permissions.mapNotNull { HubPermission.fromId(it) }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { page.actions.managePermissions(extension) }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(extension.icon, fontSize = 22.sp)
+                    Spacer(Modifier.size(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(extension.name, fontSize = 14.sp)
+                        Text(
+                            text = if (allowed.isEmpty()) {
+                                "No permissions allowed"
+                            } else {
+                                allowed.joinToString { it.title }
+                            },
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(
+                        text = if (allowed.isEmpty()) "0" else "${allowed.size}",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Icon(
+                        Icons.Default.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
@@ -1195,6 +1256,7 @@ private fun SettingsCategory.icon(): ImageVector = when (this) {
     SettingsCategory.CACHE -> Icons.Default.List
     SettingsCategory.NETWORK -> Icons.Default.Lock
     SettingsCategory.EXTENSIONS -> Icons.Default.Warning
+    SettingsCategory.PERMISSIONS -> Icons.Default.CheckCircle
     SettingsCategory.UPDATER -> Icons.Default.Refresh
     SettingsCategory.ABOUT -> Icons.Default.Info
 }

@@ -69,6 +69,7 @@ import dev.hub.app.R
 import dev.hub.app.data.CacheBehavior
 import dev.hub.app.data.ExtensionFilter
 import dev.hub.app.data.InstalledExtension
+import dev.hub.sdk.HubPermission
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -84,6 +85,7 @@ fun HomeScreen(
     onUninstall: (InstalledExtension) -> Unit,
     onSetEnabled: (InstalledExtension, Boolean) -> Unit,
     onRevokePermission: (InstalledExtension, String) -> Unit,
+    onManagePermissions: (InstalledExtension) -> Unit,
     onRemoveFromCache: (String, String) -> Unit,
     onCacheChoice: (String, CacheBehavior) -> Unit,
 ) {
@@ -339,6 +341,10 @@ fun HomeScreen(
             extension = extension,
             onDismiss = { infoForId = null },
             onRevokePermission = { permission -> onRevokePermission(extension, permission) },
+            onManagePermissions = {
+                infoForId = null
+                onManagePermissions(extension)
+            },
         )
     }
 
@@ -552,6 +558,7 @@ private fun ExtensionInfoDialog(
     extension: InstalledExtension,
     onDismiss: () -> Unit,
     onRevokePermission: (String) -> Unit = {},
+    onManagePermissions: () -> Unit = {},
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -574,11 +581,20 @@ private fun ExtensionInfoDialog(
                             Modifier.fillMaxWidth().padding(vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(permissionId, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                            Text(
+                                HubPermission.fromId(permissionId)?.title ?: permissionId,
+                                fontSize = 12.sp,
+                                modifier = Modifier.weight(1f),
+                            )
                             TextButton(onClick = { onRevokePermission(permissionId) }) { Text("Revoke") }
                         }
                     }
                 }
+                Spacer(Modifier.height(4.dp))
+                TextButton(
+                    onClick = onManagePermissions,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Manage permissions") }
                 InfoRow("Launch crashes", "${extension.launchCrashes}")
                 if (extension.description.isNotBlank()) {
                     Spacer(Modifier.height(10.dp))

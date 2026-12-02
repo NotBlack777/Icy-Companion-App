@@ -1,0 +1,352 @@
+package dev.hub.app.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.hub.app.data.InstalledExtension
+import dev.hub.sdk.HubPermission
+
+/**
+ * One extension's permissions, in the shape of Android's own app-permissions page: everything
+ * allowed on top, everything not allowed below, one switch per permission.
+ *
+ * The point of the page is speed: flipping a switch writes the grant straight into the registry
+ * and into a live session, so an extension never has to be reinstalled to get access back.
+ */
+@Composable
+fun PermissionsScreen(
+    extension: InstalledExtension,
+    state: PermissionEditorState?,
+    onLoad: (InstalledExtension) -> Unit,
+    onBack: () -> Unit,
+    onSetPermission: (InstalledExtension, HubPermission, Boolean) -> Unit,
+    onAllowAll: (InstalledExtension) -> Unit,
+    onDenyAll: (InstalledExtension) -> Unit,
+) {
+    LaunchedEffect(extension.id) { onLoad(extension) }
+    // Registered after Hub's root back handler, so Back leaves this page before it leaves the tab.
+    BackHandler(onBack = onBack)
+
+    var confirmRoot by remember(extension.id) { mutableStateOf(false) }
+
+    val loaded = state?.takeIf { it.extensionId == extension.id }
+    val requested = loaded?.requested.orEmpty()
+    val approved = remember(extension.permissions) {
+        extension.permissions.mapNotNull { HubPermission.fromId(it) }.toSet()
+    }
+    val allowed = requested.filter { it in approved }
+    val denied = requested.filter { it !in approved }
+    val hasRoot = requested.any { it == HubPermission.ROOT }
+
+    fun toggle(permission: HubPermission, granted: Boolean) {
+        // Root stays behind one confirmation: it is the one grant that hands over the device.
+        if (granted && permission == HubPermission.ROOT) confirmRoot = true
+        else onSetPermission(extension, permission, granted)
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 6.dp, end = 16.dp, top = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            Text(
+                text = "App permissions",
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+        ) {
+            Spacer(Modifier.height(8.dp))
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                ExtensionGlyph(extension.icon, size = 72.dp, fontSize = 34)
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = extension.name,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "v${extension.version} · ${extension.source}",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = if (requested.isEmpty()) "No permissions declared" else "${allowed.size} of ${requested.size} allowed",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = if (denied.isEmpty() && requested.isNotEmpty()) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            when {
+                loaded == null || loaded.loading -> Box(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp),
+                    contentAlignment = Alignment.Center,
+                ) { CircularProgressIndicator() }
+
+                loaded.error != null -> Text(
+                    text = loaded.error,
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.error,
+                )
+
+                requested.isEmpty() -> Text(
+                    text = "This extension does not ask for any permission, so there is nothing to grant.",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                else -> {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = { onAllowAll(extension) },
+                            enabled = denied.isNotEmpty(),
+                        ) { Text("Allow all") }
+                        TextButton(
+                            onClick = { onDenyAll(extension) },
+                            enabled = allowed.isNotEmpty(),
+                        ) { Text("Deny all") }
+                    }
+
+                    if (allowed.isNotEmpty()) {
+                        Spacer(Modifier.height(16.dp))
+                        PermissionSection(
+                            title = "Allowed",
+                            permissions = allowed,
+                            approved = approved,
+                            androidGranted = loaded.androidGranted,
+                            onToggle = ::toggle,
+                        )
+                    }
+
+                    if (denied.isNotEmpty()) {
+                        Spacer(Modifier.height(16.dp))
+                        PermissionSection(
+                            title = "Not allowed",
+                            permissions = denied,
+                            approved = approved,
+                            androidGranted = loaded.androidGranted,
+                            onToggle = ::toggle,
+                        )
+                    }
+
+                    Spacer(Modifier.height(18.dp))
+                    Text(
+                        text = "Changes take effect immediately: an open extension gets the new access " +
+                            "without reinstalling. Hub can only offer what the extension declares in " +
+                            "its manifest." +
+                            if (hasRoot) " Root access is off unless you turn it on here." else "",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(32.dp))
+        }
+    }
+
+    if (confirmRoot) {
+        AlertDialog(
+            onDismissRequest = { confirmRoot = false },
+            title = { Text("Allow root access?") },
+            text = {
+                Text(
+                    "This gives ${extension.name} total control of the device: it can read and " +
+                        "change anything, including other apps' data and system files. Only allow " +
+                        "it for code you trust.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmRoot = false
+                    onSetPermission(extension, HubPermission.ROOT, true)
+                }) { Text("Allow root", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRoot = false }) { Text("Cancel") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun PermissionSection(
+    title: String,
+    permissions: List<HubPermission>,
+    approved: Set<HubPermission>,
+    androidGranted: Set<HubPermission>,
+    onToggle: (HubPermission, Boolean) -> Unit,
+) {
+    Text(
+        text = "$title (${permissions.size})",
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 2.dp, bottom = 6.dp),
+    )
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+    ) {
+        Column {
+            permissions.forEach { permission ->
+                PermissionRow(
+                    permission = permission,
+                    checked = permission in approved,
+                    needsAndroidApproval = permission.androidPermissions.isNotEmpty() &&
+                        permission !in androidGranted,
+                    onCheckedChange = { onToggle(permission, it) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionRow(
+    permission: HubPermission,
+    checked: Boolean,
+    needsAndroidApproval: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val danger = permission == HubPermission.ROOT
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .background(
+                    when {
+                        danger -> MaterialTheme.colorScheme.errorContainer
+                        checked -> MaterialTheme.colorScheme.primaryContainer
+                        else -> MaterialTheme.colorScheme.surfaceVariant
+                    },
+                    CircleShape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(permission.glyph, fontSize = 18.sp)
+        }
+        Spacer(Modifier.size(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = permission.title,
+                fontSize = 14.sp,
+                fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
+                color = when {
+                    danger -> MaterialTheme.colorScheme.error
+                    checked -> MaterialTheme.colorScheme.onSurface
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = permission.description,
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (needsAndroidApproval) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "Also needs Android's permission; turning it on asks once.",
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.tertiary,
+                )
+            }
+        }
+        Spacer(Modifier.size(12.dp))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+/** One glyph per permission, matching the emoji style the extension icons already use. */
+private val HubPermission.glyph: String
+    get() = when (this) {
+        HubPermission.CAMERA -> "📷"
+        HubPermission.LOCATION -> "📍"
+        HubPermission.MICROPHONE -> "🎙️"
+        HubPermission.VIBRATE -> "📳"
+        HubPermission.SENSORS -> "🧭"
+        HubPermission.NOTIFICATIONS -> "🔔"
+        HubPermission.WAKE_LOCK -> "☀️"
+        HubPermission.ROOT -> "⚡"
+    }

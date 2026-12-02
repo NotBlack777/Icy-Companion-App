@@ -53,6 +53,18 @@ data class StoreState(
 )
 
 /**
+ * What the permission page needs about one extension: the permissions its installed manifest asks
+ * for (which is the only set the user can grant) and which of those Android itself already allows.
+ */
+data class PermissionEditorState(
+    val extensionId: String,
+    val loading: Boolean = true,
+    val requested: List<HubPermission> = emptyList(),
+    val androidGranted: Set<HubPermission> = emptySet(),
+    val error: String? = null,
+)
+
+/**
  * One view model for the whole host UI. Install work is sequential by design: two plugins
  * downloading at once would only make the progress harder to understand.
  */
@@ -104,6 +116,10 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         private set
 
     var rootStatus by mutableStateOf(RootManager.Status.UNKNOWN)
+        private set
+
+    /** The extension whose permission page is open, or null. */
+    var permissionEditor by mutableStateOf<PermissionEditorState?>(null)
         private set
 
     var installedBytes by mutableStateOf(0L)
@@ -239,14 +255,135 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
                 message = "${extension.name} is no longer installed"
                 return@launch
             }
-            val approved = newPermissions.mapNotNull { HubPermission.fromId(it) }.toSet()
-            container.cache.active
-                ?.takeIf { it.extensionId == extension.id }
-                ?.hubContext
-                ?.updateApprovedPermissions(approved)
-            container.cache.dropCached(extension.id)
+            applyApproved(extension.id, newPermissions)
             message = "Revoked $permissionId for ${extension.name}"
         }
+    }
+
+    // ---------------------------------------------------------------- permissions
+
+    /** Loads the installed manifest so the permission page knows what can be granted. */
+    fun openPermissions(extension: InstalledExtension) {
+        permissionEditor = PermissionEditorState(extensionId = extension.id)
+        viewModelScope.launch {
+            val requested = withContext(Dispatchers.IO) {
+                container.installedManifest(extension.id)?.permissionIds
+                    ?.mapNotNull { HubPermission.fromId(it) }
+            }
+            permissionEditor = PermissionEditorState(
+                extensionId = extension.id,
+                loading = false,
+                requested = requested.orEmpty(),
+                androidGranted = requested.orEmpty().filter { container.androidPermissionGranted(it) }.toSet(),
+                error = if (requested == null) {
+                    "Hub could not read this extension's manifest. Reinstall it to repair the install."
+                } else {
+                    null
+                },
+            )
+        }
+    }
+
+    fun closePermissions() {
+        permissionEditor = null
+    }
+
+    /**
+     * Turns one permission on or off. Granting a permission that Android guards asks Android
+     * first, and only saves the grant when it says yes; everything is effective immediately.
+     */
+    fun setPermission(extension: InstalledExtension, permission: HubPermission, granted: Boolean) {
+        if (!granted) {
+            revokePermission(extension, permission.id)
+            return
+        }
+        if (container.androidPermissionGranted(permission)) {
+            viewModelScope.launch { grant(extension, permission) }
+            return
+        }
+        // The bridge answers on the main thread after the OS dialog, including after a rotation.
+        container.permissions.request(permission.androidPermissions) { allowed ->
+            viewModelScope.launch {
+                refreshAndroidGrants()
+                if (allowed) {
+                    grant(extension, permission)
+                } else {
+                    message = "Android did not allow ${permission.title.lowercase()} for Hub, " +
+                        "so ${extension.name} cannot use it."
+                }
+            }
+        }
+    }
+
+    /** Turns every permission the manifest declares on, asking Android once for the OS ones. */
+    fun allowAllPermissions(extension: InstalledExtension) {
+        val requested = permissionEditor?.takeIf { it.extensionId == extension.id }?.requested.orEmpty()
+        if (requested.isEmpty()) return
+        val missingAndroid = requested
+            .filterNot { container.androidPermissionGranted(it) }
+            .flatMap { it.androidPermissions }
+            .distinct()
+        if (missingAndroid.isEmpty()) {
+            viewModelScope.launch { savePermissions(extension, requested) }
+            return
+        }
+        container.permissions.request(missingAndroid) { _ ->
+            viewModelScope.launch {
+                refreshAndroidGrants()
+                // Some OS permissions may still be refused; grant what is actually usable now.
+                val grantable = requested.filter { container.androidPermissionGranted(it) }
+                savePermissions(extension, grantable)
+                val blocked = requested.size - grantable.size
+                if (blocked > 0) message = "Android blocked $blocked permission(s) for ${extension.name}."
+            }
+        }
+    }
+
+    /** Turns every declared permission off at once. */
+    fun denyAllPermissions(extension: InstalledExtension) {
+        viewModelScope.launch {
+            container.registry.setPermissions(extension.id, emptyList())
+            applyApproved(extension.id, emptyList())
+            message = "All permissions turned off for ${extension.name}"
+        }
+    }
+
+    private suspend fun grant(extension: InstalledExtension, permission: HubPermission) {
+        val saved = container.registry.grantPermission(extension.id, permission.id)
+        if (saved == null) {
+            message = "${extension.name} is no longer installed"
+            return
+        }
+        applyApproved(extension.id, saved)
+        message = "${permission.title} allowed for ${extension.name}"
+    }
+
+    private suspend fun savePermissions(extension: InstalledExtension, permissions: List<HubPermission>) {
+        val ids = permissions.map { it.id }.distinct()
+        container.registry.setPermissions(extension.id, ids)
+        applyApproved(extension.id, ids)
+        message = if (ids.isEmpty()) {
+            "No Android permission is left to allow for ${extension.name}."
+        } else {
+            "Allowed ${ids.size} permission(s) for ${extension.name}"
+        }
+    }
+
+    /** Pushes the saved set into a live session and retires any cached one with the old access. */
+    private fun applyApproved(extensionId: String, saved: List<String>) {
+        val approved = saved.mapNotNull { HubPermission.fromId(it) }.toSet()
+        container.cache.active
+            ?.takeIf { it.extensionId == extensionId }
+            ?.hubContext
+            ?.updateApprovedPermissions(approved)
+        container.cache.dropCached(extensionId)
+    }
+
+    private fun refreshAndroidGrants() {
+        val editor = permissionEditor ?: return
+        permissionEditor = editor.copy(
+            androidGranted = editor.requested.filter { container.androidPermissionGranted(it) }.toSet(),
+        )
     }
 
     // ---------------------------------------------------------------- cache

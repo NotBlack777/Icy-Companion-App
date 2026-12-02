@@ -34,6 +34,7 @@ class SettingsActions(
     val restoreSamples: () -> Unit,
     val refreshRoot: () -> Unit,
     val clearRootLog: () -> Unit,
+    val managePermissions: (InstalledExtension) -> Unit,
     val uninstall: (InstalledExtension) -> Unit,
     val open: (InstalledExtension) -> Unit,
     val refreshStorage: () -> Unit,

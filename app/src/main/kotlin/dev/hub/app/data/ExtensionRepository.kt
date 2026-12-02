@@ -160,6 +160,27 @@ class ExtensionRepository(
         return saved
     }
 
+    /**
+     * Re-adds one permission the user turned back on, inside a single serialized write, and
+     * returns the permissions that were saved (null when the record is gone).
+     */
+    suspend fun grantPermission(id: String, permissionId: String): List<String>? {
+        var saved: List<String>? = null
+        store.edit { prefs ->
+            val list = decode(prefs)
+            val index = list.indexOfFirst { it.id == id }
+            if (index < 0) return@edit
+            val next = list[index].copy(
+                permissions = grantInto(list[index].permissions, permissionId),
+            )
+            val mutable = list.toMutableList()
+            mutable[index] = next
+            prefs[HubKeys.EXTENSIONS] = json.encodeToString(RegistryFile.serializer(), RegistryFile(mutable))
+            saved = next.permissions
+        }
+        return saved
+    }
+
     suspend fun setLatestVersion(id: String, version: String?) =
         update(id) { it.copy(latestVersion = version) }
 
@@ -191,4 +212,14 @@ class ExtensionRepository(
 /** One permission removed, matched case-insensitively; the rest of the list is kept as it is. */
 internal fun revokeFrom(saved: List<String>, permissionId: String): List<String> =
     saved.filterNot { it.equals(permissionId, ignoreCase = true) }
+
+/**
+ * One permission added back, matched case-insensitively. An id that is already saved (in any
+ * casing) is not duplicated, and blank ids are ignored.
+ */
+internal fun grantInto(saved: List<String>, permissionId: String): List<String> {
+    val id = permissionId.trim().lowercase()
+    if (id.isEmpty() || saved.any { it.trim().equals(id, ignoreCase = true) }) return saved
+    return saved + id
+}
 

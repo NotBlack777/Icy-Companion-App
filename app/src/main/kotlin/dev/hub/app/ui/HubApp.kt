@@ -114,6 +114,7 @@ private sealed interface Route {
     data object Settings : Route
     data object Add : Route
     data class Open(val extension: InstalledExtension) : Route
+    data class Permissions(val extensionId: String) : Route
 }
 
 private val Route.isTab: Boolean
@@ -122,6 +123,8 @@ private val Route.isTab: Boolean
 @Composable
 private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSettings) {
     var route by remember { mutableStateOf<Route>(Route.Home) }
+    // Back from a permission page returns to the tab that opened it, not always to Home.
+    var permissionsReturn by remember { mutableStateOf<Route>(Route.Settings) }
     val extensions by vm.extensions.collectAsStateWithLifecycle()
     val rootLog by vm.rootLog.collectAsStateWithLifecycle()
     val cache by vm.cacheSnapshot.collectAsStateWithLifecycle()
@@ -185,6 +188,26 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
             onCrash = { counts -> if (counts) vm.onPluginFailure(current.extension) },
         )
 
+        is Route.Permissions -> {
+            val record = extensions.firstOrNull { it.id == current.extensionId }
+            if (record == null) {
+                LaunchedEffect(current.extensionId) { route = permissionsReturn }
+            } else {
+                PermissionsScreen(
+                    extension = record,
+                    state = vm.permissionEditor,
+                    onLoad = vm::openPermissions,
+                    onBack = {
+                        vm.closePermissions()
+                        route = permissionsReturn
+                    },
+                    onSetPermission = vm::setPermission,
+                    onAllowAll = vm::allowAllPermissions,
+                    onDenyAll = vm::denyAllPermissions,
+                )
+            }
+        }
+
         else -> Scaffold(
             containerColor = Color.Transparent,
             snackbarHost = { SnackbarHost(snackbar) },
@@ -217,6 +240,10 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                         onUninstall = vm::uninstall,
                         onSetEnabled = vm::setEnabled,
                         onRevokePermission = vm::revokePermission,
+                        onManagePermissions = { extension ->
+                            permissionsReturn = Route.Home
+                            route = Route.Permissions(extension.id)
+                        },
                         cachedBytes = cachedBytes,
                         cacheChoices = settings.cacheChoices,
                         onRemoveFromCache = vm::removeFromCache,
@@ -270,6 +297,10 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                                 restoreSamples = vm::restoreBundledSamples,
                                 refreshRoot = vm::refreshRootStatus,
                                 clearRootLog = vm::clearRootLog,
+                                managePermissions = { extension ->
+                                    permissionsReturn = Route.Settings
+                                    route = Route.Permissions(extension.id)
+                                },
                                 uninstall = vm::uninstall,
                                 open = { route = Route.Open(it) },
                                 refreshStorage = vm::refreshStorageSize,
@@ -293,6 +324,7 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                     )
 
                     is Route.Open -> Unit
+                    is Route.Permissions -> Unit
                 }
             }
         }
