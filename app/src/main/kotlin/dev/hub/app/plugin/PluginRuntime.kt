@@ -106,10 +106,17 @@ class PluginRuntime(
             .map { it.trim().lowercase() }
             .filter { it.isNotEmpty() }
             .toSet()
+        // A revoked permission is removed from `approved` but still requested by the manifest,
+        // so the installed files remain valid when the approved set is a subset of the requested
+        // ones rather than an exact match.
+        val requested = manifest.permissionIds
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
+            .toSet()
         val matches = manifest.id == extension.id &&
             manifest.version == extension.version &&
             manifest.entryClass == extension.entryClass &&
-            manifest.permissionIds.toSet() == approved
+            approved.all { it in requested }
         if (matches) return null
         return "${extension.name} is being updated, or its files no longer match what Hub approved. " +
             "Wait a moment and open it again, or reinstall it."
