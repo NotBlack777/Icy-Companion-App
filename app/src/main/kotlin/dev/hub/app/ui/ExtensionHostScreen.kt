@@ -60,7 +60,7 @@ fun ExtensionHostScreen(
     safeMode: Boolean,
     onClose: () -> Unit,
     onUninstall: () -> Unit,
-    onCrash: (Boolean) -> Unit,
+    onCrash: (dev.hub.app.data.CrashInfo?, Boolean) -> Unit,
 ) {
     var attempt by remember(record.id) { mutableIntStateOf(0) }
 
@@ -81,7 +81,7 @@ fun ExtensionHostScreen(
     val openError = (opened as? PluginRuntime.OpenResult.Failed)?.message
 
     LaunchedEffect(opened) {
-        if (opened is PluginRuntime.OpenResult.Failed) onCrash(opened.countsAsCrash)
+        if (opened is PluginRuntime.OpenResult.Failed) onCrash(opened.crash, opened.countsAsCrash)
     }
 
     // The marker stays on disk for as long as the plugin is on screen. If the process dies here,

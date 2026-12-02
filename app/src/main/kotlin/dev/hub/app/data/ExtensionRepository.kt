@@ -110,8 +110,11 @@ class ExtensionRepository(
     /**
      * Records a launch failure. Two failures in a row disable the plugin so a broken extension
      * cannot trap the user in a crash loop. Returns the updated record.
+     *
+     * [crash] is what the details dialog shows. Passing null keeps the previous record instead of
+     * erasing the only evidence of the last failure.
      */
-    suspend fun recordLaunchCrash(id: String): InstalledExtension? {
+    suspend fun recordLaunchCrash(id: String, crash: CrashInfo? = null): InstalledExtension? {
         var updated: InstalledExtension? = null
         store.edit { prefs ->
             val list = decode(prefs)
@@ -122,6 +125,7 @@ class ExtensionRepository(
             val next = current.copy(
                 launchCrashes = crashes,
                 enabled = !(crashes >= MAX_LAUNCH_CRASHES),
+                lastCrash = crash ?: current.lastCrash,
             )
             val mutable = list.toMutableList()
             mutable[index] = next

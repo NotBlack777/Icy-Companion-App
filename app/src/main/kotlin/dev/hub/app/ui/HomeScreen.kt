@@ -57,8 +57,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -70,6 +74,7 @@ import dev.hub.app.R
 import dev.hub.app.data.CacheBehavior
 import dev.hub.app.data.ExtensionFilter
 import dev.hub.app.data.InstalledExtension
+import dev.hub.app.plugin.CrashDetails
 import dev.hub.sdk.HubPermission
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -618,6 +623,7 @@ private fun ExtensionInfoDialog(
     onRevokePermission: (String) -> Unit = {},
     onManagePermissions: () -> Unit = {},
 ) {
+    val context = LocalContext.current
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("${extension.icon} ${extension.name}") },
@@ -654,6 +660,40 @@ private fun ExtensionInfoDialog(
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Manage permissions") }
                 InfoRow("Launch crashes", "${extension.launchCrashes}")
+                extension.lastCrash?.let { crash ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Last crash",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    InfoRow("When", formatDate(crash.timestamp))
+                    InfoRow("Version", crash.version.ifBlank { "unknown" })
+                    Text(
+                        text = "${crash.exception}${if (crash.message.isBlank()) "" else ": ${crash.message}"}",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(vertical = 3.dp),
+                    )
+                    crash.frames.forEach { frame ->
+                        Text(
+                            text = "at $frame",
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 8.dp, top = 1.dp),
+                        )
+                    }
+                    TextButton(onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            ?: return@TextButton
+                        clipboard.setPrimaryClip(
+                            ClipData.newPlainText(
+                                "Hub crash details",
+                                CrashDetails.reportText(extension.name, crash),
+                            ),
+                        )
+                    }) { Text("Copy crash details") }
+                }
                 if (extension.description.isNotBlank()) {
                     Spacer(Modifier.height(10.dp))
                     Text(extension.description, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

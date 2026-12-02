@@ -189,7 +189,7 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                 vm.uninstall(current.extension)
                 route = Route.Home
             },
-            onCrash = { counts -> if (counts) vm.onPluginFailure(current.extension) },
+            onCrash = { crash, counts -> if (counts) vm.onPluginFailure(current.extension, crash) },
         )
 
         is Route.Permissions -> {

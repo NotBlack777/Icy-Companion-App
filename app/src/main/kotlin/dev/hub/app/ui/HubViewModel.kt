@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import dev.hub.app.AppContainer
 import dev.hub.app.BuildConfig
 import dev.hub.app.data.CacheBehavior
+import dev.hub.app.data.CrashInfo
 import dev.hub.app.data.CacheLimits
 import dev.hub.app.data.HubPalette
 import dev.hub.app.data.HubSettings
@@ -518,9 +519,9 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     /** Called when a plugin throws while launching or composing. Two strikes disable it. */
-    fun onPluginFailure(extension: InstalledExtension) {
+    fun onPluginFailure(extension: InstalledExtension, crash: CrashInfo? = null) {
         viewModelScope.launch {
-            val updated = container.registry.recordLaunchCrash(extension.id)
+            val updated = container.registry.recordLaunchCrash(extension.id, crash)
             message = if (updated != null && !updated.enabled) {
                 "${extension.name} crashed twice and was disabled."
             } else {

@@ -19,6 +19,7 @@ import dev.hub.app.install.AutoUpdater
 import dev.hub.app.install.BundledExtensionInstaller
 import dev.hub.app.install.ExtensionInstaller
 import dev.hub.app.install.ExtensionRollback
+import dev.hub.app.plugin.CrashDetails
 import dev.hub.app.plugin.ExtensionCache
 import dev.hub.app.plugin.ExtensionStorage
 import dev.hub.app.plugin.PermissionBridge
@@ -129,7 +130,11 @@ class AppContainer(app: Application) {
             runCatching { settings.migrateGithubToken() }
             // A marker left behind means the previous launch died inside a plugin.
             sessionMarker.pending()?.let { crashedId ->
-                registry.recordLaunchCrash(crashedId)
+                val known = registry.get(crashedId)
+                registry.recordLaunchCrash(
+                    crashedId,
+                    CrashDetails.processDeath(known?.version.orEmpty()),
+                )
                 sessionMarker.clear()
             }
             runCatching { bundled.ensureInstalled() }

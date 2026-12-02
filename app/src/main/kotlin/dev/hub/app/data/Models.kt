@@ -55,6 +55,8 @@ data class InstalledExtension(
      * it just never applies the update by itself.
      */
     val autoUpdate: Boolean = true,
+    /** The last failure Hub caught for this extension, kept so it can be reported. */
+    val lastCrash: CrashInfo? = null,
 ) {
     val updateAvailable: Boolean
         get() = latestVersion != null && compareVersions(latestVersion, version) > 0
@@ -62,6 +64,20 @@ data class InstalledExtension(
     val source: String
         get() = repo ?: "Bundled with Hub"
 }
+
+/**
+ * One captured failure. Every string is already redacted and length-bounded by
+ * [dev.hub.app.plugin.CrashDetails], because this is stored in the registry and shown in the UI.
+ */
+@Serializable
+data class CrashInfo(
+    val exception: String,
+    val message: String,
+    val frames: List<String> = emptyList(),
+    val timestamp: Long = 0L,
+    /** The extension version that failed, so an old crash is not blamed on a new build. */
+    val version: String = "",
+)
 
 /** An entry in the curated store JSON. */
 @Serializable

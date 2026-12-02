@@ -290,8 +290,10 @@ class ExtensionInstaller(
             enabled = previous?.enabled ?: true,
             launchCrashes = 0,
             latestVersion = null,
-            // A pinned extension stays pinned across updates.
+            // A pinned extension stays pinned across updates, and the last failure is kept as
+            // evidence until a newer one replaces it.
             autoUpdate = previous?.autoUpdate ?: true,
+            lastCrash = previous?.lastCrash,
         )
         // The plugin's own data directory is deliberately left alone across updates.
         //
