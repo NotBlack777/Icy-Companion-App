@@ -26,6 +26,19 @@ never edited; anything noticed there is written under NEEDS REVIEW instead.
   `EncryptedSharedPreferences` / `MasterKey` APIs. Both live in forbidden files (SDK API and
   token storage).
 
+### 2026-12-02 08:18 UTC — item (b) missing unit tests
+
+- **Did:** added tests for pure logic that had none.
+  - `CacheLimits`: stepping (in-range + direction clamp), snapping to the nearest step, usage fraction (empty/invalid and clamping).
+  - New `UiFormatTest`: `formatBytes` unit boundaries.
+- **Files:** `app/src/test/kotlin/dev/hub/app/data/CacheLimitsTest.kt`,
+  `app/src/test/kotlin/dev/hub/app/ui/UiFormatTest.kt` (new).
+- **Test result:** `./gradlew :app:assembleDebug :app:testDebugUnitTest` → BUILD SUCCESSFUL,
+  152 tests, 0 failures, 0 errors, 0 skipped.
+- **Simplification noted (review of run a):** the StoreScreen smart-cast change is correct but reads
+  as a null dereference to a newcomer; an explicit non-null branch would be clearer. Left as-is
+  because the compiler proves it safe.
+
 ## NEEDS REVIEW
 
 - `hub-sdk/src/main/kotlin/dev/hub/sdk/HubContext.kt:85` — the default `execAsRootAsync` calls the

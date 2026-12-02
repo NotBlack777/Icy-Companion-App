@@ -97,4 +97,41 @@ class CacheLimitsTest {
         assertTrue(plan.keepIncoming)
         assertEquals(listOf("a", "b"), plan.evictIds)
     }
+
+    @Test
+    fun `stepping changes the limit by one step and stays in range`() {
+        assertEquals(CacheLimits.MIN_MB + CacheLimits.STEP_MB, CacheLimits.stepMb(CacheLimits.MIN_MB, 1))
+        assertEquals(CacheLimits.MIN_MB, CacheLimits.stepMb(CacheLimits.MIN_MB, -1))
+        assertEquals(CacheLimits.MAX_MB, CacheLimits.stepMb(CacheLimits.MAX_MB, 1))
+        assertEquals(CacheLimits.MAX_MB - CacheLimits.STEP_MB, CacheLimits.stepMb(CacheLimits.MAX_MB, -1))
+        assertEquals(128, CacheLimits.stepMb(112, 1))
+    }
+
+    @Test
+    fun `direction is clamped to plus or minus one`() {
+        assertEquals(CacheLimits.stepMb(100, 5), CacheLimits.stepMb(100, 1))
+        assertEquals(CacheLimits.stepMb(100, -5), CacheLimits.stepMb(100, -1))
+    }
+
+    @Test
+    fun `snapping lands on the nearest step`() {
+        assertEquals(CacheLimits.MIN_MB, CacheLimits.snapMb(CacheLimits.MIN_MB))
+        assertEquals(CacheLimits.MIN_MB + CacheLimits.STEP_MB, CacheLimits.snapMb(CacheLimits.MIN_MB + CacheLimits.STEP_MB / 2 + 1))
+        assertEquals(CacheLimits.MIN_MB + CacheLimits.STEP_MB, CacheLimits.snapMb(CacheLimits.MIN_MB + CacheLimits.STEP_MB / 2))
+        assertEquals(CacheLimits.MAX_MB, CacheLimits.snapMb(CacheLimits.MAX_MB + 1000))
+        assertEquals(CacheLimits.MIN_MB, CacheLimits.snapMb(0))
+    }
+
+    @Test
+    fun `usage fraction is zero for empty or invalid input`() {
+        assertEquals(0f, CacheLimits.usageFraction(0L, 100L))
+        assertEquals(0f, CacheLimits.usageFraction(50L, 0L))
+        assertEquals(0f, CacheLimits.usageFraction(50L, -1L))
+    }
+
+    @Test
+    fun `usage fraction clamps to the zero to one range`() {
+        assertEquals(0.5f, CacheLimits.usageFraction(50L, 100L), 0.0001f)
+        assertEquals(1f, CacheLimits.usageFraction(200L, 100L), 0.0001f)
+    }
 }
