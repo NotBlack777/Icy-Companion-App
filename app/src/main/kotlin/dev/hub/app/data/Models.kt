@@ -49,6 +49,12 @@ data class InstalledExtension(
     val enabled: Boolean = true,
     val launchCrashes: Int = 0,
     val latestVersion: String? = null,
+    /**
+     * Whether the startup auto-updater may replace this extension without asking. Turning it off
+     * pins the installed version: Hub still checks and shows the UPDATE badge for a manual review,
+     * it just never applies the update by itself.
+     */
+    val autoUpdate: Boolean = true,
 ) {
     val updateAvailable: Boolean
         get() = latestVersion != null && compareVersions(latestVersion, version) > 0

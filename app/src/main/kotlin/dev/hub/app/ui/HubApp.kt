@@ -155,6 +155,10 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
         vm.startAppUpdateCheck()
     }
 
+    // Which extensions have a kept-aside previous version is a disk fact, so it is re-read
+    // whenever the installed list changes (install, update, rollback).
+    LaunchedEffect(extensions) { vm.refreshPreviousVersions() }
+
     // Leaving an open extension always goes through the cache question first.
     BackHandler(enabled = route != Route.Home) {
         val open = route as? Route.Open
@@ -244,6 +248,9 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                             permissionsReturn = Route.Home
                             route = Route.Permissions(extension.id)
                         },
+                        previousVersions = vm.previousVersions,
+                        onRollback = vm::rollback,
+                        onSetAutoUpdate = vm::setExtensionAutoUpdate,
                         cachedBytes = cachedBytes,
                         cacheChoices = settings.cacheChoices,
                         onRemoveFromCache = vm::removeFromCache,

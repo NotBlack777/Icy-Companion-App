@@ -18,6 +18,7 @@ import dev.hub.app.install.AppUpdateNotifier
 import dev.hub.app.install.AutoUpdater
 import dev.hub.app.install.BundledExtensionInstaller
 import dev.hub.app.install.ExtensionInstaller
+import dev.hub.app.install.ExtensionRollback
 import dev.hub.app.plugin.ExtensionCache
 import dev.hub.app.plugin.ExtensionStorage
 import dev.hub.app.plugin.PermissionBridge
@@ -85,6 +86,7 @@ class AppContainer(app: Application) {
 
     val root = RootManager(app, { currentSettings }, rootAudit)
     val installer = ExtensionInstaller(app, registry, github, storage, settings, json)
+    val rollback = ExtensionRollback(registry, storage, json)
     val store = StoreRepository(github, settings, json)
     val runtime = PluginRuntime(app, storage, permissions, root, json)
     val cache = ExtensionCache(runtime) { cacheLimitBytes() }

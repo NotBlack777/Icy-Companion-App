@@ -184,6 +184,29 @@ class ExtensionRepository(
     suspend fun setLatestVersion(id: String, version: String?) =
         update(id) { it.copy(latestVersion = version) }
 
+    /** Turns the startup auto-updater on or off for one extension ("don't auto-update"). */
+    suspend fun setAutoUpdate(id: String, enabled: Boolean) =
+        update(id) { it.copy(autoUpdate = enabled) }
+
+    /**
+     * Replaces the record after a rollback, but only while it still matches what the rollback
+     * verified against. Returns false when the extension was uninstalled or re-pinned meanwhile.
+     */
+    suspend fun commitRollback(record: InstalledExtension, expectedPinnedKey: String?): Boolean {
+        var saved = false
+        store.edit { prefs ->
+            val list = decode(prefs)
+            val current = list.firstOrNull { it.id == record.id } ?: return@edit
+            if (!PublisherKeys.pinMatches(current, expectedPinnedKey, expectedRecordPresent = true)) return@edit
+            prefs[HubKeys.EXTENSIONS] = json.encodeToString(
+                RegistryFile.serializer(),
+                RegistryFile(list.filterNot { it.id == record.id } + record),
+            )
+            saved = true
+        }
+        return saved
+    }
+
     private suspend fun update(id: String, change: (InstalledExtension) -> InstalledExtension) {
         store.edit { prefs ->
             val list = decode(prefs)

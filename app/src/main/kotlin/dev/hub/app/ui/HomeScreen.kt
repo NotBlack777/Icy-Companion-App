@@ -47,6 +47,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -86,6 +87,9 @@ fun HomeScreen(
     onSetEnabled: (InstalledExtension, Boolean) -> Unit,
     onRevokePermission: (InstalledExtension, String) -> Unit,
     onManagePermissions: (InstalledExtension) -> Unit,
+    previousVersions: Map<String, String>,
+    onRollback: (InstalledExtension) -> Unit,
+    onSetAutoUpdate: (InstalledExtension, Boolean) -> Unit,
     onRemoveFromCache: (String, String) -> Unit,
     onCacheChoice: (String, CacheBehavior) -> Unit,
 ) {
@@ -94,6 +98,7 @@ fun HomeScreen(
     var actionsFor by remember { mutableStateOf<InstalledExtension?>(null) }
     var infoForId by remember { mutableStateOf<String?>(null) }
     var uninstallFor by remember { mutableStateOf<InstalledExtension?>(null) }
+    var rollbackFor by remember { mutableStateOf<Pair<InstalledExtension, String>?>(null) }
 
     val filter = ExtensionFilter.fromId(filterId)
     val cachedIds = cachedBytes.keys
@@ -262,6 +267,37 @@ fun HomeScreen(
                         onCheckUpdate(extension)
                     }
                 }
+                val previous = previousVersions[extension.id]
+                if (previous != null) {
+                    SheetAction("Roll back to v$previous", Icons.Default.Refresh) {
+                        actionsFor = null
+                        rollbackFor = extension to previous
+                    }
+                }
+                // Read the live record so the switch reflects the change immediately after a tap.
+                val live = extensions.firstOrNull { it.id == extension.id } ?: extension
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Don't auto-update this extension", fontSize = 15.sp)
+                        Text(
+                            text = if (live.autoUpdate) {
+                                "Pinned: keep v${live.version} until you update by hand."
+                            } else {
+                                "Off: Hub will not replace this version by itself."
+                            },
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.size(12.dp))
+                    Switch(
+                        checked = !live.autoUpdate,
+                        onCheckedChange = { pinned -> onSetAutoUpdate(live, !pinned) },
+                    )
+                }
                 SheetAction(
                     if (extension.enabled) "Disable" else "Enable",
                     Icons.Default.Warning,
@@ -344,6 +380,28 @@ fun HomeScreen(
             onManagePermissions = {
                 infoForId = null
                 onManagePermissions(extension)
+            },
+        )
+    }
+
+    rollbackFor?.let { (extension, version) ->
+        AlertDialog(
+            onDismissRequest = { rollbackFor = null },
+            title = { Text("Roll back ${extension.name} to v$version?") },
+            text = {
+                Text(
+                    "Hub restores the copy it kept from before the last update. The extension's data " +
+                        "is kept, permissions you turned off stay off, and the newer code is removed.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    rollbackFor = null
+                    onRollback(extension)
+                }) { Text("Roll back") }
+            },
+            dismissButton = {
+                TextButton(onClick = { rollbackFor = null }) { Text("Cancel") }
             },
         )
     }
@@ -569,7 +627,7 @@ private fun ExtensionInfoDialog(
                 InfoRow("Author", extension.author.ifBlank { "unknown" })
                 InfoRow("Extension id", extension.id)
                 InfoRow("Source", extension.source)
-                InfoRow("Release", extension.releaseTag ?: "bundled")
+                InfoRow("Release", extension.releaseTag ?: if (extension.repo == null) "bundled" else "not recorded")
                 InfoRow("Entry class", extension.entryClass)
                 InfoRow("Installed", formatDate(extension.installedAt))
                 if (extension.permissions.isEmpty()) {

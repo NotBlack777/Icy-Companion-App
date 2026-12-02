@@ -122,6 +122,10 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
     var permissionEditor by mutableStateOf<PermissionEditorState?>(null)
         private set
 
+    /** Ids of installed extensions with a kept-aside previous version, mapped to that version. */
+    var previousVersions by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+
     var installedBytes by mutableStateOf(0L)
         private set
 
@@ -233,6 +237,45 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
             }
             installedBytes = storageSize()
             message = "${extension.name} uninstalled"
+        }
+    }
+
+    /** Reads which extensions currently have a rollback available. Runs on the install tree. */
+    fun refreshPreviousVersions() {
+        viewModelScope.launch {
+            val known = withContext(Dispatchers.IO) {
+                extensions.value.mapNotNull { extension ->
+                    container.rollback.previousVersion(extension)?.let { extension.id to it }
+                }.toMap()
+            }
+            previousVersions = known
+        }
+    }
+
+    /** Restores the version kept aside by the last update, keeping the extension's data. */
+    fun rollback(extension: InstalledExtension) {
+        viewModelScope.launch {
+            val result = container.rollback.rollback(extension)
+            when (result) {
+                is dev.hub.app.install.ExtensionRollback.Result.Done -> {
+                    // The code on disk changed, so a cached session must not survive.
+                    container.cache.drop(extension.id)
+                    message = "${extension.name} rolled back to ${result.version}"
+                }
+                is dev.hub.app.install.ExtensionRollback.Result.Refused -> message = result.message
+            }
+            refreshPreviousVersions()
+        }
+    }
+
+    fun setExtensionAutoUpdate(extension: InstalledExtension, enabled: Boolean) {
+        viewModelScope.launch {
+            container.registry.setAutoUpdate(extension.id, enabled)
+            message = if (enabled) {
+                "${extension.name} will update automatically again."
+            } else {
+                "${extension.name} is pinned: Hub will not auto-update it."
+            }
         }
     }
 
