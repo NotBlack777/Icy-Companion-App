@@ -65,6 +65,19 @@ never edited; anything noticed there is written under NEEDS REVIEW instead.
 - **Skipped (too risky / unclear without profiling):** other potential recomposition/main-thread
   improvements (filtering in composables, startup work in HubApplication) — not touched this run.
 
+### 2026-12-02 10:49 UTC — item (f) small readability cleanup
+
+- **Did:** extracted the repeated `entries.firstOrNull { it.name == id } ?: default` lookup into
+  `enumFromId` (new `EnumLookup.kt`) and used it in CacheBehavior, ThemeMode, HubPalette,
+  RefreshRateMode and ExtensionFilter. No behaviour change.
+- **Files:** `app/src/main/kotlin/dev/hub/app/data/EnumLookup.kt` (new),
+  `CacheSettings.kt`, `SettingsRepository.kt`, `RefreshRates.kt`, `ExtensionFilter.kt`.
+- **Test result:** `./gradlew :app:assembleDebug :app:testDebugUnitTest` → BUILD SUCCESSFUL,
+  152 tests, 0 failures, 0 errors, 0 skipped.
+- **Item (e) docs:** no documentation mismatch found against the code in this pass (README, SDK.md,
+  RELEASING.md, store/README.md, template-extension/README.md all matched versions, permissions
+  and default URLs). Skipped.
+
 ## NEEDS REVIEW
 
 - `hub-sdk/src/main/kotlin/dev/hub/sdk/HubContext.kt:85` — the default `execAsRootAsync` calls the

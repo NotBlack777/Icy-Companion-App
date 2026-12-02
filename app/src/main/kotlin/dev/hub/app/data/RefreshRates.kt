@@ -13,7 +13,7 @@ enum class RefreshRateMode {
     AUTO, HZ60, HZ90, HZ120, MAX;
 
     companion object {
-        fun fromId(id: String?): RefreshRateMode = entries.firstOrNull { it.name == id } ?: MAX
+        fun fromId(id: String?): RefreshRateMode = enumFromId(id, MAX)
     }
 }
 

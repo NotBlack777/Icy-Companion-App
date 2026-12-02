@@ -19,7 +19,7 @@ enum class ExtensionFilter(val label: String, val emptyMessage: String) {
     }
 
     companion object {
-        fun fromId(id: String?): ExtensionFilter = entries.firstOrNull { it.name == id } ?: ALL
+        fun fromId(id: String?): ExtensionFilter = enumFromId(id, ALL)
 
         /** Matches the name, the id, the author and the description; a blank query matches all. */
         fun matches(extension: InstalledExtension, query: String): Boolean {

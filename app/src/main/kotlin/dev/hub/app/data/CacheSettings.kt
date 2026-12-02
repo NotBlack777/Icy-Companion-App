@@ -12,7 +12,7 @@ enum class CacheBehavior {
     ASK, ALWAYS, NEVER;
 
     companion object {
-        fun fromId(id: String?): CacheBehavior = entries.firstOrNull { it.name == id } ?: ASK
+        fun fromId(id: String?): CacheBehavior = enumFromId(id, ASK)
     }
 }
 

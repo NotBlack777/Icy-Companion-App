@@ -15,7 +15,7 @@ enum class ThemeMode {
     SYSTEM, LIGHT, DARK;
 
     companion object {
-        fun fromId(id: String?): ThemeMode = entries.firstOrNull { it.name == id } ?: SYSTEM
+        fun fromId(id: String?): ThemeMode = enumFromId(id, SYSTEM)
     }
 }
 
@@ -24,7 +24,7 @@ enum class HubPalette {
     AURORA, SUNSET, VIOLET, OCEAN;
 
     companion object {
-        fun fromId(id: String?): HubPalette = entries.firstOrNull { it.name == id } ?: AURORA
+        fun fromId(id: String?): HubPalette = enumFromId(id, AURORA)
     }
 }
 
