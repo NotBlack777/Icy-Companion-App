@@ -433,7 +433,9 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         if (appUpdateCheckStarted) return
         appUpdateCheckStarted = true
         viewModelScope.launch {
-            if (!container.currentSettings.appAutoCheck) return@launch
+            // Read the store instead of the in-memory snapshot: at startup the collector may not
+            // have emitted the user's saved choice yet, and the default is "on".
+            if (!container.settings.current().appAutoCheck) return@launch
             val now = System.currentTimeMillis()
             if (!shouldCheckForAppUpdate(now, container.settings.lastAppUpdateCheck())) return@launch
             container.settings.setLastAppUpdateCheck(now)
@@ -463,7 +465,7 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
             if (update != null && announce) {
                 // With notifications off the check is still not silent: the snackbar says so when
                 // Hub starts, so the switch only controls the system notification.
-                if (container.currentSettings.appUpdateNotifications) {
+                if (container.settings.current().appUpdateNotifications) {
                     container.updateNotifier.notify(update)
                 } else {
                     message = "Hub ${update.version} is available."
