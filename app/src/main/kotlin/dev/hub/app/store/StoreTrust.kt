@@ -81,6 +81,10 @@ internal fun keyDiffersFromPinned(trustedKey: String?, pinnedKey: String?): Bool
     return !PublisherKeys.same(pinned, trusted)
 }
 
-/** `2026-12-02T19:42:40Z` as `2026-12-02`; blank input stays blank. */
-internal fun shortReleaseDate(publishedAt: String?): String =
-    publishedAt?.trim()?.take(10)?.takeIf { it.length == 10 } ?: ""
+/** `2026-12-02T19:42:40Z` as `2026-12-02`; unreadable input becomes blank. */
+internal fun shortReleaseDate(publishedAt: String?): String {
+    val day = publishedAt?.trim()?.take(10) ?: return ""
+    return if (RELEASE_DAY.matches(day)) day else ""
+}
+
+private val RELEASE_DAY = Regex("\\d{4}-\\d{2}-\\d{2}")

@@ -40,10 +40,10 @@ class ExtensionRollback(
         readManifest(extension.id)?.version
 
     suspend fun rollback(extension: InstalledExtension): Result = withContext(Dispatchers.IO) {
-        storage.installLock(extension.id).withLock { rollbackLocked(extension) }
+        rollbackLocked(extension)
     }
 
-    private fun rollbackLocked(extension: InstalledExtension): Result {
+    private suspend fun rollbackLocked(extension: InstalledExtension): Result {
         val previousDir = storage.previousDir(extension.id)
         val manifest = readManifest(extension.id)
             ?: return Result.Refused(
@@ -112,12 +112,15 @@ class ExtensionRollback(
             latestVersion = null,
         )
 
-        if (!storage.beginRollback(extension.id)) {
+        // The swap runs under the per-extension install lock so an open cannot read half-swapped
+        // files; the registry write is suspend, so it happens between two short locked steps.
+        val swapped = storage.installLock(extension.id).withLock { storage.beginRollback(extension.id) }
+        if (!swapped) {
             return Result.Refused("Hub could not move the kept copy into place, so nothing changed.")
         }
         val saved = repository.commitRollback(rolledBack, expectedPinnedKey = extension.publisherKey)
         if (!saved) {
-            val restored = storage.abortRollback(extension.id)
+            val restored = storage.installLock(extension.id).withLock { storage.abortRollback(extension.id) }
             return Result.Refused(
                 if (restored) {
                     "${extension.name} changed while Hub was rolling it back, so nothing changed."
@@ -127,8 +130,8 @@ class ExtensionRollback(
                 },
             )
         }
-        storage.finishRollback(extension.id)
-        Result.Done(manifest.version)
+        storage.installLock(extension.id).withLock { storage.finishRollback(extension.id) }
+        return Result.Done(manifest.version)
     }
 
     private fun readManifest(id: String): ExtensionManifest? {
