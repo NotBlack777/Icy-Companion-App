@@ -1,6 +1,7 @@
 package dev.hub.app.ui
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
@@ -97,7 +98,7 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
     var rootStatus by mutableStateOf(RootManager.Status.UNKNOWN)
         private set
 
-    var installedBytes by mutableStateOf(0L)
+    var installedBytes by mutableLongStateOf(0L)
         private set
 
     // ---------------------------------------------------------------- install flow

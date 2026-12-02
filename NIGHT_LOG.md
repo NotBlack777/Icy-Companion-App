@@ -114,3 +114,14 @@ never edited; anything noticed there is written under NEEDS REVIEW instead.
   (f) dead code cleanup.
   (g) offline store cache — basic disk cache added this run; further polish (TTL,
   size limits, forced refresh semantics) left for review.
+
+### 2026-12-02 11:36 UTC — item (a) lint warning (autoboxing state)
+
+- **Did:** fixed the remaining Compose lint warning `AutoboxingStateCreation` in `HubViewModel`:
+  `var installedBytes by mutableStateOf(0L)` → `mutableLongStateOf(0L)`, plus the import.
+  Behaviour-neutral; the property stays `Long`.
+- **Files:** `app/src/main/kotlin/dev/hub/app/ui/HubViewModel.kt`.
+- **Test result:** `./gradlew :app:compileDebugKotlin :app:testDebugUnitTest` → BUILD SUCCESSFUL;
+  `:app:lint` no longer reports `AutoboxingStateCreation` (0 occurrences).
+- **Other lint warnings left:** gradle wrapper/dependency version and data-extraction-rules/SDK_INT checks
+  are version/manifest concerns, not safe one-line code fixes; logged, not touched.
