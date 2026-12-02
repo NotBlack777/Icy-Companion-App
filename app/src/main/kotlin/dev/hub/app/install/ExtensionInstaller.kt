@@ -101,6 +101,12 @@ class ExtensionInstaller(
             val temp = storage.downloadTemp("${manifest.id}-${System.currentTimeMillis()}.apk")
             github.download(apkAsset.downloadUrl, temp)
 
+            // Preflight compatibility: refuse to install something this device cannot run.
+            CompatibilityChecker.check(manifest, apkMinSdk(temp), apkNativeAbis(temp))?.let { problem ->
+                temp.delete()
+                throw HubException(problem)
+            }
+
             // Signature first: the APK must prove its publisher before DexClassLoader ever opens
             // it, and before a single byte reaches the install directory. The hash is taken from
             // the file on disk, not from the network stream.
@@ -142,7 +148,7 @@ class ExtensionInstaller(
         }
 
     /** Writes a pending install to private storage and registers it. */
-    suspend fun install(pending: PendingInstall): InstalledExtension = withContext(Dispatchers.IO) {
+    suspend fun install(pending: PendingInstall, unattended: Boolean = false): InstalledExtension = withContext(Dispatchers.IO) {
         commit(
             manifest = pending.manifest,
             apk = pending.apkFile,
@@ -152,6 +158,7 @@ class ExtensionInstaller(
             publisherKey = pending.publisher?.publicKey,
             expectedPinnedKey = pending.pinnedKeyAtPrepare,
             expectedRecordPresent = pending.updating != null,
+            unattended = unattended,
         )
     }
 
@@ -166,6 +173,8 @@ class ExtensionInstaller(
                 context.assets.open("bundled/$apkAssetName").use { input ->
                     temp.outputStream().use { output -> input.copyTo(output) }
                 }
+
+                CompatibilityChecker.check(manifest, apkMinSdk(temp), apkNativeAbis(temp))?.let { problem -> throw HubException(problem) }
 
                 verifyEntryClass(manifest, temp)?.let { problem -> throw HubException(problem) }
 
@@ -226,6 +235,7 @@ class ExtensionInstaller(
         publisherKey: String?,
         expectedPinnedKey: String? = null,
         expectedRecordPresent: Boolean = false,
+        unattended: Boolean = false,
     ): InstalledExtension {
         val previous = repository.get(manifest.id)
 
@@ -242,13 +252,24 @@ class ExtensionInstaller(
             throw t
         }
 
+        // Never re-add a permission the user revoked. An unattended update keeps only the
+        // permissions still approved in the current saved record; a manual install grants the
+        // manifest's requested permissions because the user approved them in the preview.
+        val permissionsToSave = if (previous == null) {
+            manifest.permissionIds
+        } else if (unattended) {
+            previous.permissions.filter { it in manifest.permissionIds }
+        } else {
+            manifest.permissionIds
+        }
+
         val record = InstalledExtension(
             id = manifest.id,
             name = manifest.name,
             version = manifest.version,
             entryClass = manifest.entryClass,
             icon = manifest.icon.ifBlank { "🧩" },
-            permissions = manifest.permissionIds,
+            permissions = permissionsToSave,
             author = manifest.author,
             description = manifest.description,
             repo = repo ?: previous?.repo,
@@ -335,6 +356,25 @@ class ExtensionInstaller(
         } catch (t: Throwable) {
             "Hub could not load the plugin code: ${t.message ?: t::class.java.simpleName}"
         }
+    }
+
+    private fun apkMinSdk(apk: File): Int? = try {
+        context.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)?.applicationInfo?.minSdkVersion
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun apkNativeAbis(apk: File): List<String> = try {
+        java.util.zip.ZipFile(apk).use { zip ->
+            zip.entries().asSequence()
+                .map { it.name }
+                .filter { it.startsWith("lib/") && it.endsWith(".so") }
+                .map { it.removePrefix("lib/").substringBefore('/') }
+                .distinct()
+                .toList()
+        }
+    } catch (_: Exception) {
+        emptyList()
     }
 
     /** True when the archive has at least one dex, including the extra ones of a multi-dex build. */

@@ -20,6 +20,9 @@ object HubKeys {
     val SAFE_MODE = booleanPreferencesKey("safe_mode")
     val STORE_URL = stringPreferencesKey("store_url")
     val GITHUB_TOKEN = stringPreferencesKey("github_token")
+
+    /** Bumped whenever the encrypted token changes, so the settings flow emits again. */
+    val GITHUB_TOKEN_STAMP = stringPreferencesKey("github_token_stamp")
     val BUNDLED_SEEDED = booleanPreferencesKey("bundled_seeded")
     val ALLOW_ROOT = booleanPreferencesKey("allow_root")
     val DEVELOPER_MODE = booleanPreferencesKey("developer_mode")

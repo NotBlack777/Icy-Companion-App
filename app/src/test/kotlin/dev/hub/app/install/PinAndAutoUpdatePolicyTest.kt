@@ -33,6 +33,31 @@ class PinAndAutoUpdatePolicyTest {
         assertFalse(canInstallUnattended(null))
     }
 
+    // ---------------------------------------------------------------- permission preservation
+
+    @Test
+    fun `revoke then auto-update stays revoked`() {
+        val approved = listOf("A", "B").filter { it != "B" } // B revoked
+        val requested = listOf("A", "B")
+        assertFalse(canApplyUnattendedPermissions(approved, requested))
+        assertTrue(unattendedGrantedPermissions(approved, requested) == listOf("A"))
+    }
+
+    @Test
+    fun `revoke then update that asks for it needs review`() {
+        val approved = listOf("A")
+        val requested = listOf("A", "B")
+        assertFalse(canApplyUnattendedPermissions(approved, requested))
+    }
+
+    @Test
+    fun `two revokes then update keeps only survivors`() {
+        val approved = listOf("A", "B", "C").filter { it != "B" && it != "C" }
+        val requested = listOf("A", "B", "C")
+        assertFalse(canApplyUnattendedPermissions(approved, requested))
+        assertTrue(unattendedGrantedPermissions(approved, requested) == listOf("A"))
+    }
+
     // ---------------------------------------------------------------- commit-time pin check
 
     @Test

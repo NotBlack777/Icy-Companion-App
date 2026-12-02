@@ -17,6 +17,10 @@ import dev.hub.sdk.HubPermission
 import dev.hub.sdk.HubSensors
 import dev.hub.sdk.RootResult
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * The host services handed to one plugin. Everything is filtered through the permissions the user
@@ -34,14 +38,25 @@ class HubContextImpl(
 
     override val context: Context get() = appContext
 
-    override val approvedPermissions: Set<HubPermission> =
-        extension.permissions.mapNotNull { HubPermission.fromId(it) }.toSet()
+    @Volatile
+    private var _approvedPermissions: Set<HubPermission> =
+        (extension.permissions.mapNotNull { HubPermission.fromId(it) }).toSet()
 
-    private val sensorBridge = HubSensorsImpl(appContext, approvedPermissions)
+    override val approvedPermissions: Set<HubPermission> get() = _approvedPermissions
+
+    /** Replaces the approved set in one step so revocation takes effect for live SDK calls. */
+    fun updateApprovedPermissions(permissions: Set<HubPermission>) {
+        _approvedPermissions = permissions.toSet()
+        // Revocation must reach listeners that are already registered, not just new calls.
+        sensorBridge.onPermissionsChanged()
+    }
+
+    private val sensorBridge = HubSensorsImpl(appContext) { approvedPermissions }
 
     override val sensors: HubSensors get() = sensorBridge
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** False while the session is paused or cached, so stale work cannot drive Hub's UI or root. */
     @Volatile
@@ -114,14 +129,68 @@ class HubContextImpl(
     override val hasRoot: Boolean
         get() = active && HubPermission.ROOT in approvedPermissions && root.isAllowed()
 
+    /**
+     * The live reason root is not usable right now, or null when it is. Asked again by
+     * [RootManager] when the command actually starts, so a queued command cannot run after a
+     * revocation, a pause or a dispose.
+     */
+    private fun rootBlockedReason(): String? = when {
+        !active -> "This extension is paused, so it cannot run commands as root."
+        HubPermission.ROOT !in approvedPermissions ->
+            "Superuser access was not approved for this extension."
+        else -> null
+    }
+
+    private fun hasRootPermissionNow(): Boolean = HubPermission.ROOT in approvedPermissions
+
+    /**
+     * One protected reply path for every root result, refusals included. Plugin code runs in the
+     * callback, so a throw is caught and closes the extension instead of crashing Hub's main
+     * thread; successful results still arrive on the main thread.
+     */
+    private fun replyRoot(onResult: (RootResult) -> Unit, result: RootResult) {
+        mainHandler.post {
+            runCatching { onResult(result) }.onFailure { onClose() }
+        }
+    }
+
+    @Deprecated("Blocking call. Use execAsRootAsync.")
     override fun execAsRoot(argv: List<String>, timeoutMs: Long): RootResult {
-        if (!active) {
-            return RootResult(-1, "", "This extension is paused, so it cannot run commands as root.")
+        rootBlockedReason()?.let { return RootResult(-1, "", it) }
+        return runBlockingRoot {
+            root.exec(
+                extension.id,
+                extension.name,
+                argv,
+                timeoutMs,
+                hasRootPermission = ::hasRootPermissionNow,
+                blockedReason = ::rootBlockedReason,
+            )
         }
-        if (HubPermission.ROOT !in approvedPermissions) {
-            return RootResult(-1, "", "Superuser access was not approved for this extension.")
+    }
+
+    override fun execAsRootAsync(
+        argv: List<String>,
+        timeoutMs: Long,
+        onResult: (RootResult) -> Unit,
+    ) {
+        rootBlockedReason()?.let {
+            replyRoot(onResult, RootResult(-1, "", it))
+            return
         }
-        return runBlockingRoot { root.exec(extension.id, extension.name, argv, timeoutMs) }
+        scope.launch {
+            val result = runCatching {
+                root.exec(
+                    extension.id,
+                    extension.name,
+                    argv,
+                    timeoutMs,
+                    hasRootPermission = ::hasRootPermissionNow,
+                    blockedReason = ::rootBlockedReason,
+                )
+            }.getOrElse { RootResult(-1, "", "Could not run as root: ${it.message ?: it::class.java.simpleName}") }
+            replyRoot(onResult, result)
+        }
     }
 
     private fun runBlockingRoot(block: suspend () -> RootResult): RootResult =

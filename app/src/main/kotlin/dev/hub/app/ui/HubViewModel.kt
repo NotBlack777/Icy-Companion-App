@@ -21,6 +21,7 @@ import dev.hub.app.github.RepoRef
 import dev.hub.app.install.PendingInstall
 import dev.hub.app.plugin.CacheSnapshot
 import dev.hub.app.plugin.PluginSession
+import dev.hub.sdk.HubPermission
 import dev.hub.app.root.RootAuditEntry
 import dev.hub.app.root.RootManager
 import kotlinx.coroutines.CancellationException
@@ -216,6 +217,26 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
             if (!enabled) container.cache.drop(extension.id)
             container.registry.setEnabled(extension.id, enabled)
             message = if (enabled) "${extension.name} enabled" else "${extension.name} disabled"
+        }
+    }
+
+    /** Revokes one previously granted permission for an extension, effective immediately. */
+    fun revokePermission(extension: InstalledExtension, permissionId: String) {
+        viewModelScope.launch {
+            // Remove it from the record as saved now, not from the snapshot the dialog opened
+            // with, so a second revoke cannot restore the first one.
+            val newPermissions = container.registry.revokePermission(extension.id, permissionId)
+            if (newPermissions == null) {
+                message = "${extension.name} is no longer installed"
+                return@launch
+            }
+            val approved = newPermissions.mapNotNull { HubPermission.fromId(it) }.toSet()
+            container.cache.active
+                ?.takeIf { it.extensionId == extension.id }
+                ?.hubContext
+                ?.updateApprovedPermissions(approved)
+            container.cache.dropCached(extension.id)
+            message = "Revoked $permissionId for ${extension.name}"
         }
     }
 

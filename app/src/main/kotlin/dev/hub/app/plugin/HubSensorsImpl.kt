@@ -23,13 +23,13 @@ import kotlinx.coroutines.flow.emptyFlow
  */
 class HubSensorsImpl(
     context: Context,
-    private val approved: Set<HubPermission>,
+    private val approvedProvider: () -> Set<HubPermission>,
 ) : HubSensors {
 
     private val manager: SensorManager? =
         context.applicationContext.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
 
-    private val permitted: Boolean = HubPermission.SENSORS in approved
+    private val permitted: Boolean get() = HubPermission.SENSORS in approvedProvider()
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val lock = Any()
@@ -57,14 +57,17 @@ class HubSensorsImpl(
         if (!permitted) return emptyFlow()
         val sensor = runCatching { sensorManager.getDefaultSensor(type) }.getOrNull() ?: return emptyFlow()
         return callbackFlow {
-            // A collection started while the plugin is paused gets nothing. Existing collections
-            // are re-armed by resume(), so this only affects new ones.
-            if (paused) {
+            // A collection started while the plugin is paused or after the permission was
+            // revoked gets nothing. Existing collections are re-armed by resume(), so this only
+            // affects new ones.
+            if (!SensorDeliveryPolicy.mayStart(permitted, paused)) {
                 close()
                 return@callbackFlow
             }
             val listener = object : SensorEventListener {
                 override fun onSensorChanged(event: SensorEvent) {
+                    // A listener that was registered before the revoke stops delivering at once.
+                    if (!SensorDeliveryPolicy.mayDeliver(permitted)) return
                     trySend(event.values.copyOf())
                 }
 
@@ -83,6 +86,16 @@ class HubSensorsImpl(
         }
     }
 
+    /**
+     * Stops every open stream when the `sensors` permission is no longer approved, so a revoked
+     * permission reaches listeners that were registered while it was still granted.
+     */
+    fun onPermissionsChanged() {
+        if (permitted) return
+        val open = synchronized(lock) { openStreams.toList() }
+        open.forEach { unregister(it) }
+    }
+
     /** Unregisters every open sensor stream. Called whenever the plugin is paused. */
     fun pause() {
         paused = true
@@ -99,6 +112,8 @@ class HubSensorsImpl(
     }
 
     private fun register(registration: Registration): Boolean {
+        // resume() must not re-arm a stream whose permission was revoked while it was paused.
+        if (!SensorDeliveryPolicy.mayStart(permitted, paused = false)) return false
         val sensorManager = manager ?: return false
         val registered = runCatching {
             sensorManager.registerListener(

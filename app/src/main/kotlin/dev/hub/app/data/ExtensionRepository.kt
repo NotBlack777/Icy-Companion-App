@@ -133,6 +133,33 @@ class ExtensionRepository(
 
     suspend fun clearLaunchCrashes(id: String) = update(id) { it.copy(launchCrashes = 0) }
 
+    /** Replaces the approved permission list for one extension (used by revoke). */
+    suspend fun setPermissions(id: String, permissions: List<String>) =
+        update(id) { it.copy(permissions = permissions) }
+
+    /**
+     * Removes one permission from the record as it is saved right now, inside a single serialized
+     * write, and returns the permissions that were saved (null when the record is gone). Reading
+     * the current record here, instead of trusting a snapshot taken when the dialog opened, means
+     * two revokes in a row both stick.
+     */
+    suspend fun revokePermission(id: String, permissionId: String): List<String>? {
+        var saved: List<String>? = null
+        store.edit { prefs ->
+            val list = decode(prefs)
+            val index = list.indexOfFirst { it.id == id }
+            if (index < 0) return@edit
+            val next = list[index].copy(
+                permissions = revokeFrom(list[index].permissions, permissionId),
+            )
+            val mutable = list.toMutableList()
+            mutable[index] = next
+            prefs[HubKeys.EXTENSIONS] = json.encodeToString(RegistryFile.serializer(), RegistryFile(mutable))
+            saved = next.permissions
+        }
+        return saved
+    }
+
     suspend fun setLatestVersion(id: String, version: String?) =
         update(id) { it.copy(latestVersion = version) }
 
@@ -160,3 +187,8 @@ class ExtensionRepository(
         const val MAX_LAUNCH_CRASHES = 2
     }
 }
+
+/** One permission removed, matched case-insensitively; the rest of the list is kept as it is. */
+internal fun revokeFrom(saved: List<String>, permissionId: String): List<String> =
+    saved.filterNot { it.equals(permissionId, ignoreCase = true) }
+

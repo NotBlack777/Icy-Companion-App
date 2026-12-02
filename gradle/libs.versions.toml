@@ -13,6 +13,7 @@ coroutines = "1.11.0"
 # Chosen over Tink/BouncyCastle because it is ~63 KB (no R8 shrinking in Hub) and is a pure-Java
 # RFC 8032 implementation, so the same code verifies signatures in JVM unit tests.
 eddsa = "0.3.0"
+securityCrypto = "1.1.0"
 junit = "4.13.2"
 
 # Shared Android config. hub-sdk and plugin modules must stay on the same API level.
@@ -43,6 +44,7 @@ kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serializa
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 eddsa = { module = "net.i2p.crypto:eddsa", version.ref = "eddsa" }
+androidx-security-crypto = { module = "androidx.security:security-crypto", version.ref = "securityCrypto" }
 junit = { module = "junit:junit", version.ref = "junit" }
 
 [plugins]

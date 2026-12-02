@@ -310,6 +310,30 @@ private fun PreviewCard(
                 }
             }
 
+            if (pending.updating != null) {
+                val newPermissions = manifest.permissionIds.filter { it !in pending.updating.permissions }
+                if (newPermissions.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Surface(
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text(
+                                "New permissions in this update",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            newPermissions.forEach { id ->
+                                Text("• $id", fontSize = 12.sp, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                            }
+                        }
+                    }
+                }
+            }
+
             Spacer(Modifier.height(14.dp))
             Surface(
                 color = if (needsRoot) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant,

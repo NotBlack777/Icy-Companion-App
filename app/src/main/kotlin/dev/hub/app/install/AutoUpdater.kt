@@ -93,7 +93,7 @@ class AutoUpdater(
                     needsReview += extension.name
                     continue
                 }
-                val record = installer.install(pending)
+                val record = installer.install(pending, unattended = true)
                 updated += "${record.name} ${record.version}"
                 updatedIds += record.id
             } catch (e: CancellationException) {
@@ -117,3 +117,11 @@ class AutoUpdater(
         const val CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000L
     }
 }
+
+/** True when every permission the update asks for is still approved, so it can be applied silently. */
+internal fun canApplyUnattendedPermissions(approved: List<String>, requested: List<String>): Boolean =
+    approved.containsAll(requested)
+
+/** Permissions an unattended update may keep: only those still approved and still requested. */
+internal fun unattendedGrantedPermissions(approved: List<String>, requested: List<String>): List<String> =
+    approved.filter { it in requested }

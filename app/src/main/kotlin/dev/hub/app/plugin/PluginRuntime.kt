@@ -24,7 +24,7 @@ class PluginRuntime(
 
     sealed interface OpenResult {
         data class Ready(val session: PluginSession) : OpenResult
-        data class Failed(val message: String) : OpenResult
+        data class Failed(val message: String, val countsAsCrash: Boolean = false) : OpenResult
     }
 
     fun open(extension: InstalledExtension, onClose: () -> Unit): OpenResult =
@@ -35,11 +35,11 @@ class PluginRuntime(
             return OpenResult.Failed("${extension.name} is disabled because it crashed while launching. Re-enable it from its info sheet if you want to try again.")
         }
 
-        installedManifestProblem(extension)?.let { return OpenResult.Failed(it) }
+        installedManifestProblem(extension)?.let { return OpenResult.Failed(it, false) }
 
         val apk = storage.apkFile(extension.id)
         if (!apk.isFile || apk.length() == 0L) {
-            return OpenResult.Failed("The plugin files for ${extension.name} are missing. Uninstall it and install it again.")
+            return OpenResult.Failed("The plugin files for ${extension.name} are missing. Uninstall it and install it again.", false)
         }
         storage.markReadOnly(apk)
 
@@ -53,7 +53,7 @@ class PluginRuntime(
                 HubExtension::class.java.classLoader,
             )
         } catch (t: Throwable) {
-            return OpenResult.Failed("Hub could not open ${extension.name}'s code: ${describe(t)}")
+            return OpenResult.Failed("Hub could not open ${extension.name}'s code: ${describe(t)}", true)
         }
 
         val instance = try {
@@ -65,7 +65,7 @@ class PluginRuntime(
             constructor.isAccessible = true
             constructor.newInstance() as HubExtension
         } catch (t: Throwable) {
-            return OpenResult.Failed("${extension.name} failed to start: ${describe(t)}")
+            return OpenResult.Failed("${extension.name} failed to start: ${describe(t)}", true)
         }
 
         val hubContext = HubContextImpl(
@@ -82,7 +82,7 @@ class PluginRuntime(
         val started = session.start()
         if (started.isFailure) {
             session.dispose()
-            return OpenResult.Failed("${extension.name} crashed while starting: ${describe(started.exceptionOrNull())}")
+            return OpenResult.Failed("${extension.name} crashed while starting: ${describe(started.exceptionOrNull())}", true)
         }
         return OpenResult.Ready(session)
     }
@@ -106,10 +106,17 @@ class PluginRuntime(
             .map { it.trim().lowercase() }
             .filter { it.isNotEmpty() }
             .toSet()
+        // A revoked permission is removed from `approved` but still requested by the manifest,
+        // so the installed files remain valid when the approved set is a subset of the requested
+        // ones rather than an exact match.
+        val requested = manifest.permissionIds
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
+            .toSet()
         val matches = manifest.id == extension.id &&
             manifest.version == extension.version &&
             manifest.entryClass == extension.entryClass &&
-            manifest.permissionIds.toSet() == approved
+            approved.all { it in requested }
         if (matches) return null
         return "${extension.name} is being updated, or its files no longer match what Hub approved. " +
             "Wait a moment and open it again, or reinstall it."

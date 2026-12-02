@@ -2,6 +2,7 @@ package dev.hub.app.plugin
 
 import dev.hub.app.data.InstalledExtension
 import dev.hub.app.data.SessionFootprint
+import dev.hub.sdk.HubPermission
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -31,9 +32,12 @@ class ExtensionCache(
     fun open(record: InstalledExtension, onClose: () -> Unit): PluginRuntime.OpenResult {
         store.take(record.id)?.let { cached ->
             // The code on disk is replaced by an update, so a session from an older version (or a
-            // different entry class) is closed instead of being drawn under the new name.
+            // different entry class) is closed instead of being drawn under the new name. The
+            // approved permissions are compared too: a session parked before a revoke (or held
+            // aside by the leave dialog) must not come back with the revoked access still live.
             if (cached.extension.version == record.version &&
-                cached.extension.entryClass == record.entryClass
+                cached.extension.entryClass == record.entryClass &&
+                cached.hubContext.approvedPermissions == approvedFor(record)
             ) {
                 active = cached
                 return PluginRuntime.OpenResult.Ready(cached)
@@ -89,7 +93,17 @@ class ExtensionCache(
         return store.remove(id)
     }
 
+    /** Drops a cached (not on-screen) session so it reopens with fresh permissions. */
+    fun dropCached(id: String): Boolean {
+        if (active?.extensionId == id) return false
+        return store.remove(id)
+    }
+
     fun clear(): Int = store.clear()
+
+    /** The permissions a freshly opened session of [record] would get, from the saved record. */
+    private fun approvedFor(record: InstalledExtension): Set<HubPermission> =
+        record.permissions.mapNotNull { HubPermission.fromId(it) }.toSet()
 
     fun isCached(id: String): Boolean = store.snapshot.value.ids.contains(id)
 

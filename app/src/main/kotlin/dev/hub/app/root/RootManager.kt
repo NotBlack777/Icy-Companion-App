@@ -2,6 +2,7 @@ package dev.hub.app.root
 
 import android.content.Context
 import dev.hub.app.data.HubSettings
+import dev.hub.app.data.SecretRedactor
 import dev.hub.sdk.RootResult
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -53,24 +54,73 @@ class RootManager(
         return settings.allowRoot && !settings.safeMode && cachedStatus == Status.GRANTED
     }
 
+    /**
+     * Runs one command through `su`.
+     *
+     * [hasRootPermission] and [blockedReason] are asked for the live state every time they are
+     * needed, never captured once: approval can be revoked, or the extension paused, while the
+     * request waits for [mutex]. The gate is therefore evaluated again once the lock is held, so a
+     * queued command whose approval disappeared never reaches `su`.
+     */
     suspend fun exec(
         extensionId: String,
         extensionName: String,
         argv: List<String>,
         timeoutMs: Long,
+        hasRootPermission: () -> Boolean,
+        blockedReason: () -> String? = { null },
     ): RootResult {
-        val settings = settingsProvider()
-        if (!settings.allowRoot || settings.safeMode) {
-            return RootResult(-1, "", "Superuser access is turned off in Hub settings.")
-        }
-        if (argv.isEmpty()) return RootResult(-1, "", "No command was given.")
-        if (detect() != Status.GRANTED) {
-            return RootResult(-1, "", "Superuser access is not available. Approve the request in your root manager and try again.")
+        // Policy checks that never touch `su`: the global switch, safe mode, the extension's own
+        // approval, an empty command and the timeout bounds. A refusal is returned as a normal
+        // result with a plain-language reason, so the plugin can react instead of crashing.
+        val staticDecision = RootCommandPolicy.evaluateStart(
+            settings = settingsProvider(),
+            hasRootPermission = hasRootPermission(),
+            rootAvailable = true,
+            argv = argv,
+            timeoutMs = timeoutMs,
+            blockedReason = blockedReason(),
+        )
+        if (!staticDecision.allowed) {
+            runCatching { audit.record(extensionId, extensionName, argv, -1) }
+            return RootResult(-1, "", staticDecision.reason ?: "Superuser access is not available.")
         }
 
-        val result = mutex.withLock { run(argv.map(::quote).joinToString(" "), timeoutMs) }
+        val status = detect()
+        val decision = RootCommandPolicy.evaluateStart(
+            settings = settingsProvider(),
+            hasRootPermission = hasRootPermission(),
+            rootAvailable = status == Status.GRANTED,
+            argv = argv,
+            timeoutMs = timeoutMs,
+            blockedReason = blockedReason(),
+        )
+        if (!decision.allowed) {
+            runCatching { audit.record(extensionId, extensionName, argv, -1) }
+            return RootResult(-1, "", decision.reason ?: "Superuser access is not available.")
+        }
+
+        var started = false
+        val result = mutex.withLock {
+            // The request may have queued behind another command while the user revoked the
+            // permission or left the extension. Re-check the live state before touching `su`.
+            val liveDecision = RootCommandPolicy.evaluateStart(
+                settings = settingsProvider(),
+                hasRootPermission = hasRootPermission(),
+                rootAvailable = status == Status.GRANTED,
+                argv = argv,
+                timeoutMs = timeoutMs,
+                blockedReason = blockedReason(),
+            )
+            if (!liveDecision.allowed) {
+                RootResult(-1, "", liveDecision.reason ?: "Superuser access is not available.")
+            } else {
+                started = true
+                run(argv.map(::quote).joinToString(" "), liveDecision.timeoutMs)
+            }
+        }
         // A failed audit write must never turn a completed command into a failure.
-        runCatching { audit.record(extensionId, extensionName, argv, result.exitCode) }
+        runCatching { audit.record(extensionId, extensionName, argv, if (started) result.exitCode else -1) }
         return result
     }
 

@@ -50,6 +50,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -82,13 +83,14 @@ fun HomeScreen(
     onCheckUpdate: (InstalledExtension) -> Unit,
     onUninstall: (InstalledExtension) -> Unit,
     onSetEnabled: (InstalledExtension, Boolean) -> Unit,
+    onRevokePermission: (InstalledExtension, String) -> Unit,
     onRemoveFromCache: (String, String) -> Unit,
     onCacheChoice: (String, CacheBehavior) -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var filterId by rememberSaveable { mutableStateOf(ExtensionFilter.ALL.name) }
     var actionsFor by remember { mutableStateOf<InstalledExtension?>(null) }
-    var infoFor by remember { mutableStateOf<InstalledExtension?>(null) }
+    var infoForId by remember { mutableStateOf<String?>(null) }
     var uninstallFor by remember { mutableStateOf<InstalledExtension?>(null) }
 
     val filter = ExtensionFilter.fromId(filterId)
@@ -250,7 +252,7 @@ fun HomeScreen(
                 }
                 SheetAction("Info", Icons.Default.Info) {
                     actionsFor = null
-                    infoFor = extension
+                    infoForId = extension.id
                 }
                 if (extension.repo != null) {
                     SheetAction("Check for update", Icons.Default.Refresh) {
@@ -326,8 +328,18 @@ fun HomeScreen(
         }
     }
 
+    // The dialog follows the current list, not the record captured when it opened: a revoked
+    // permission disappears at once, and a record that is gone closes the dialog.
+    val infoFor = infoForId?.let { id -> extensions.firstOrNull { it.id == id } }
+    LaunchedEffect(infoForId, extensions) {
+        if (infoForId != null && infoFor == null) infoForId = null
+    }
     infoFor?.let { extension ->
-        ExtensionInfoDialog(extension = extension, onDismiss = { infoFor = null })
+        ExtensionInfoDialog(
+            extension = extension,
+            onDismiss = { infoForId = null },
+            onRevokePermission = { permission -> onRevokePermission(extension, permission) },
+        )
     }
 
     uninstallFor?.let { extension ->
@@ -536,7 +548,11 @@ private val CacheBehavior.label: String
     }
 
 @Composable
-private fun ExtensionInfoDialog(extension: InstalledExtension, onDismiss: () -> Unit) {
+private fun ExtensionInfoDialog(
+    extension: InstalledExtension,
+    onDismiss: () -> Unit,
+    onRevokePermission: (String) -> Unit = {},
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("${extension.icon} ${extension.name}") },
@@ -549,7 +565,20 @@ private fun ExtensionInfoDialog(extension: InstalledExtension, onDismiss: () -> 
                 InfoRow("Release", extension.releaseTag ?: "bundled")
                 InfoRow("Entry class", extension.entryClass)
                 InfoRow("Installed", formatDate(extension.installedAt))
-                InfoRow("Permissions", extension.permissions.ifEmpty { listOf("none") }.joinToString(", "))
+                if (extension.permissions.isEmpty()) {
+                    InfoRow("Permissions", "none")
+                } else {
+                    Text("Permissions", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 3.dp))
+                    extension.permissions.forEach { permissionId ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(permissionId, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { onRevokePermission(permissionId) }) { Text("Revoke") }
+                        }
+                    }
+                }
                 InfoRow("Launch crashes", "${extension.launchCrashes}")
                 if (extension.description.isNotBlank()) {
                     Spacer(Modifier.height(10.dp))
