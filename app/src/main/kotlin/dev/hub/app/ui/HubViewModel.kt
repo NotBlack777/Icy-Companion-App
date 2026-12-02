@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.hub.app.AppContainer
+import dev.hub.app.BuildConfig
 import dev.hub.app.data.CacheBehavior
 import dev.hub.app.data.CacheLimits
 import dev.hub.app.data.HubPalette
@@ -18,7 +19,9 @@ import dev.hub.app.data.ThemeMode
 import dev.hub.app.data.compareVersions
 import dev.hub.app.github.HubException
 import dev.hub.app.github.RepoRef
+import dev.hub.app.install.AppUpdateState
 import dev.hub.app.install.PendingInstall
+import dev.hub.app.install.shouldCheckForAppUpdate
 import dev.hub.app.plugin.CacheSnapshot
 import dev.hub.app.plugin.PluginSession
 import dev.hub.sdk.HubPermission
@@ -87,6 +90,12 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
     private var storeRequest = 0
 
     private var autoUpdateStarted = false
+
+    private var appUpdateCheckStarted = false
+
+    /** Result of the last check for a newer Hub release, shown on the Updater page. */
+    var appUpdate by mutableStateOf(AppUpdateState())
+        private set
 
     var message by mutableStateOf<String?>(null)
         private set
@@ -412,6 +421,82 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
     fun setAutoUpdate(enabled: Boolean) = launchSetting {
         container.settings.setAutoUpdate(enabled)
         message = if (enabled) "Hub will install safe extension updates on start." else "Auto-update is off."
+    }
+
+    // ---------------------------------------------------------------- app updates
+
+    /**
+     * Runs Hub's own update check once per process when the daily interval has passed. It only
+     * looks at the latest GitHub release: Android still asks the user to approve the install.
+     */
+    fun startAppUpdateCheck() {
+        if (appUpdateCheckStarted) return
+        appUpdateCheckStarted = true
+        viewModelScope.launch {
+            if (!container.currentSettings.appAutoCheck) return@launch
+            val now = System.currentTimeMillis()
+            if (!shouldCheckForAppUpdate(now, container.settings.lastAppUpdateCheck())) return@launch
+            container.settings.setLastAppUpdateCheck(now)
+            runAppUpdateCheck(announce = true)
+        }
+    }
+
+    /** The Updater page's own button: always checks, ignoring the daily interval. */
+    fun checkAppUpdate() {
+        if (appUpdate.checking) return
+        viewModelScope.launch {
+            container.settings.setLastAppUpdateCheck(System.currentTimeMillis())
+            runAppUpdateCheck(announce = false)
+        }
+    }
+
+    private suspend fun runAppUpdateCheck(announce: Boolean) {
+        if (appUpdate.checking) return
+        appUpdate = appUpdate.copy(checking = true, error = null)
+        try {
+            val update = container.appUpdates.check(BuildConfig.VERSION_NAME)
+            appUpdate = if (update != null) {
+                AppUpdateState(available = update, lastChecked = System.currentTimeMillis())
+            } else {
+                AppUpdateState(upToDate = true, lastChecked = System.currentTimeMillis())
+            }
+            if (update != null && announce) {
+                // With notifications off the check is still not silent: the snackbar says so when
+                // Hub starts, so the switch only controls the system notification.
+                if (container.currentSettings.appUpdateNotifications) {
+                    container.updateNotifier.notify(update)
+                } else {
+                    message = "Hub ${update.version} is available."
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: HubException) {
+            appUpdate = AppUpdateState(error = e.message, lastChecked = System.currentTimeMillis())
+        } catch (e: Exception) {
+            appUpdate = AppUpdateState(
+                error = "Could not check for updates: ${e.message ?: e::class.java.simpleName}",
+                lastChecked = System.currentTimeMillis(),
+            )
+        }
+    }
+
+    fun setAppAutoCheck(enabled: Boolean) = launchSetting {
+        container.settings.setAppAutoCheck(enabled)
+        message = if (enabled) {
+            "Hub will check for app updates at most once a day."
+        } else {
+            "Automatic app update checks are off."
+        }
+    }
+
+    fun setAppUpdateNotifications(enabled: Boolean) = launchSetting {
+        container.settings.setAppUpdateNotifications(enabled)
+        message = if (enabled) {
+            "Hub will notify you when an update is available."
+        } else {
+            "Update notifications are off."
+        }
     }
 
     fun setDeveloperMode(enabled: Boolean) = launchSetting {

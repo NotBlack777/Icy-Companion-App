@@ -60,6 +60,10 @@ data class HubSettings(
     val refreshRate: RefreshRateMode = RefreshRateMode.MAX,
     /** The small frames-per-second pill. Off by default. */
     val showFps: Boolean = false,
+    /** Checks GitHub for a newer Hub release at most once a day when Hub starts. */
+    val appAutoCheck: Boolean = true,
+    /** Posts a system notification when a newer Hub release is found. */
+    val appUpdateNotifications: Boolean = true,
 )
 
 class SettingsRepository(
@@ -92,6 +96,8 @@ class SettingsRepository(
                 cacheChoices = decodeChoices(prefs[HubKeys.CACHE_CHOICES]),
                 refreshRate = RefreshRateMode.fromId(prefs[HubKeys.REFRESH_RATE]),
                 showFps = prefs[HubKeys.SHOW_FPS] ?: false,
+                appAutoCheck = prefs[HubKeys.APP_AUTO_CHECK] ?: true,
+                appUpdateNotifications = prefs[HubKeys.APP_UPDATE_NOTIFICATIONS] ?: true,
             )
         }
         .distinctUntilChanged()
@@ -187,6 +193,17 @@ class SettingsRepository(
     suspend fun lastAutoUpdate(): Long = store.data.first()[HubKeys.AUTO_UPDATE_AT] ?: 0L
 
     suspend fun setLastAutoUpdate(timestamp: Long) = store.edit { it[HubKeys.AUTO_UPDATE_AT] = timestamp }
+
+    suspend fun setAppAutoCheck(enabled: Boolean) = store.edit { it[HubKeys.APP_AUTO_CHECK] = enabled }
+
+    suspend fun setAppUpdateNotifications(enabled: Boolean) =
+        store.edit { it[HubKeys.APP_UPDATE_NOTIFICATIONS] = enabled }
+
+    /** When Hub last checked its own releases, `0` when it never ran. */
+    suspend fun lastAppUpdateCheck(): Long = store.data.first()[HubKeys.APP_UPDATE_CHECK_AT] ?: 0L
+
+    suspend fun setLastAppUpdateCheck(timestamp: Long) =
+        store.edit { it[HubKeys.APP_UPDATE_CHECK_AT] = timestamp }
 
     suspend fun isBundledSeeded(): Boolean = store.data.first()[HubKeys.BUNDLED_SEEDED] ?: false
 

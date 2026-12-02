@@ -145,8 +145,12 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
     }
 
     // Extension updates that need no new permission are applied on start; anything else keeps its
-    // UPDATE badge and goes through the Add screen.
-    LaunchedEffect(Unit) { vm.startAutoUpdate() }
+    // UPDATE badge and goes through the Add screen. Hub also checks its own releases at most once
+    // a day when the Updater settings allow it.
+    LaunchedEffect(Unit) {
+        vm.startAutoUpdate()
+        vm.startAppUpdateCheck()
+    }
 
     // Leaving an open extension always goes through the cache question first.
     BackHandler(enabled = route != Route.Home) {
@@ -238,6 +242,7 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                         rootStatus = vm.rootStatus,
                         rootLog = rootLog,
                         installedBytes = vm.installedBytes,
+                        appUpdate = vm.appUpdate,
                         // Built once per view model: the category pages read it on every settings
                         // change, and rebuilding the lambdas would recompose them needlessly.
                         actions = remember(vm) {
@@ -246,6 +251,9 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                                 palette = vm::setPalette,
                                 backgroundEffects = vm::setBackgroundEffects,
                                 autoUpdate = vm::setAutoUpdate,
+                                appAutoCheck = vm::setAppAutoCheck,
+                                appUpdateNotifications = vm::setAppUpdateNotifications,
+                                checkAppUpdate = vm::checkAppUpdate,
                                 safeMode = vm::setSafeMode,
                                 allowRoot = vm::setAllowRoot,
                                 developerMode = vm::setDeveloperMode,

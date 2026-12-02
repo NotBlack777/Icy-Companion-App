@@ -10,6 +10,7 @@ enum class SettingsCategory(val title: String, val subtitle: String) {
     CACHE("Cache", "Memory limit, cached extensions, behavior"),
     NETWORK("Network and storage", "Store URL, GitHub token, storage"),
     EXTENSIONS("Extensions and security", "Installed, updates, safe mode, root"),
+    UPDATER("Updater", "Current version, automatic checks, notifications"),
     ABOUT("About", "Version, plugin SDK, how plugins run"),
     ;
 
@@ -61,6 +62,11 @@ object SettingsCatalog {
         SettingEntry("security.root-status", SettingsCategory.EXTENSIONS, "Root status", "su check recheck"),
         SettingEntry("security.root-log", SettingsCategory.EXTENSIONS, "Root audit log", "commands history"),
         SettingEntry("security.developer", SettingsCategory.EXTENSIONS, "Developer mode", "unsigned local installs testing"),
+
+        SettingEntry("updater.version", SettingsCategory.UPDATER, "Current version", "installed build release version code"),
+        SettingEntry("updater.auto", SettingsCategory.UPDATER, "Automatically check for updates", "daily startup release github"),
+        SettingEntry("updater.notifications", SettingsCategory.UPDATER, "Enable update notifications", "notify alert permission"),
+        SettingEntry("updater.check", SettingsCategory.UPDATER, "Check for updates", "download latest release github"),
 
         SettingEntry("about.version", SettingsCategory.ABOUT, "Hub version", "version sdk api level about"),
         SettingEntry("about.plugins", SettingsCategory.ABOUT, "How plugins run", "dexclassloader sandbox security"),

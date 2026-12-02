@@ -1,10 +1,15 @@
 package dev.hub.app.ui
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.widget.Toast
 import android.os.Build
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -52,6 +57,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -79,6 +85,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import dev.hub.app.BuildConfig
 import dev.hub.app.R
@@ -93,6 +100,7 @@ import dev.hub.app.data.RefreshRates
 import dev.hub.app.data.ThemeMode
 import dev.hub.app.display.DisplayTuning
 import dev.hub.app.display.findActivity
+import dev.hub.app.install.AppUpdateState
 import dev.hub.app.plugin.CachedExtensionInfo
 import dev.hub.app.root.RootAuditEntry
 import dev.hub.app.root.RootManager
@@ -118,6 +126,7 @@ fun SettingsScreen(
     rootStatus: RootManager.Status,
     rootLog: List<RootAuditEntry>,
     installedBytes: Long,
+    appUpdate: AppUpdateState,
     actions: SettingsActions,
 ) {
     var openCategoryId by rememberSaveable { mutableStateOf("") }
@@ -182,6 +191,7 @@ fun SettingsScreen(
                 rootStatus = rootStatus,
                 rootLog = rootLog,
                 installedBytes = installedBytes,
+                appUpdate = appUpdate,
                 displayModes = displayModes,
                 actions = actions,
                 onEditStoreUrl = { storeUrlDialog = true },
@@ -453,6 +463,7 @@ private class SettingsPage(
     val rootStatus: RootManager.Status,
     val rootLog: List<RootAuditEntry>,
     val installedBytes: Long,
+    val appUpdate: AppUpdateState,
     val displayModes: List<DisplayMode>,
     val actions: SettingsActions,
     val onEditStoreUrl: () -> Unit,
@@ -656,6 +667,22 @@ private fun EntryContent(entry: SettingEntry, page: SettingsPage) {
         ) {
             TextButton(onClick = page.onShowRootLog) { Text("View") }
         }
+
+        "updater.version" -> SettingRow(
+            title = "Version: ${BuildConfig.VERSION_NAME}",
+            subtitle = "Version code ${BuildConfig.VERSION_CODE} · ${if (BuildConfig.DEBUG) "debug build" else "release build"}",
+        ) {}
+
+        "updater.auto" -> SwitchRow(
+            title = "Automatically check for updates",
+            subtitle = "Checks GitHub for a newer Hub release at most once a day when Hub starts.",
+            checked = page.settings.appAutoCheck,
+            onCheckedChange = page.actions.appAutoCheck,
+        )
+
+        "updater.notifications" -> AppUpdateNotificationEntry(page)
+
+        "updater.check" -> AppUpdateCheckEntry(page)
 
         "security.developer" -> SwitchRow(
             title = "Developer mode: allow unsigned local installs",
@@ -915,6 +942,127 @@ private fun InstalledListEntry(page: SettingsPage) {
 // -------------------------------------------------------------------------------------------
 
 @Composable
+private fun AppUpdateNotificationEntry(page: SettingsPage) {
+    val context = LocalContext.current
+    // Asked once when the switch is turned on. Android 13+ silently drops notifications until
+    // this permission is granted, so a switch that did not ask would look broken.
+    var granted by remember {
+        mutableStateOf(
+            Build.VERSION.SDK_INT < 33 ||
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                ) == PackageManager.PERMISSION_GRANTED,
+        )
+    }
+    val launcher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { allowed ->
+        granted = allowed
+        page.actions.appUpdateNotifications(allowed)
+        if (!allowed) {
+            Toast.makeText(
+                context,
+                "Notifications are blocked for Hub in system settings.",
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+    SwitchRow(
+        title = "Enable update notifications",
+        subtitle = if (Build.VERSION.SDK_INT >= 33 && !granted) {
+            "Android has not allowed Hub to post notifications yet."
+        } else {
+            "Shows a notification when a newer Hub release is found."
+        },
+        checked = page.settings.appUpdateNotifications,
+        onCheckedChange = { enabled ->
+            if (enabled && Build.VERSION.SDK_INT >= 33 && !granted) {
+                launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                page.actions.appUpdateNotifications(enabled)
+            }
+        },
+    )
+}
+
+@Composable
+private fun AppUpdateCheckEntry(page: SettingsPage) {
+    val context = LocalContext.current
+    val state = page.appUpdate
+    val update = state.available
+    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Text("Check for updates", fontSize = 14.sp)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            "Hub compares this build with the latest GitHub release. Nothing is downloaded or installed automatically.",
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        when {
+            state.checking -> Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.size(8.dp))
+                Text("Checking GitHub…", fontSize = 13.sp)
+            }
+
+            update != null -> {
+                Text(
+                    "Version ${update.version} is available.",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                if (update.notes.isNotBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        update.notes,
+                        fontSize = 11.sp,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { openRelease(context, update.releaseUrl) }) {
+                        Text("Open release")
+                    }
+                    TextButton(onClick = page.actions.checkAppUpdate) { Text("Check again") }
+                }
+            }
+
+            state.error != null -> {
+                Text(
+                    state.error,
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                Spacer(Modifier.height(6.dp))
+                TextButton(onClick = page.actions.checkAppUpdate) { Text("Try again") }
+            }
+
+            state.upToDate -> {
+                Text("You are on the latest version.", fontSize = 13.sp)
+                Spacer(Modifier.height(6.dp))
+                TextButton(onClick = page.actions.checkAppUpdate) { Text("Check again") }
+            }
+
+            else -> Button(onClick = page.actions.checkAppUpdate) { Text("Check for updates") }
+        }
+    }
+}
+
+/** Opens the release page; a device with no browser gets a message instead of a crash. */
+private fun openRelease(context: android.content.Context, url: String) {
+    runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    }.onFailure {
+        Toast.makeText(context, "No app can open that link", Toast.LENGTH_SHORT).show()
+    }
+}
+
+@Composable
 private fun DiagnosticsEntry(page: SettingsPage) {
     val context = LocalContext.current
     val report = remember(page.extensions, page.rootLog) {
@@ -1047,6 +1195,7 @@ private fun SettingsCategory.icon(): ImageVector = when (this) {
     SettingsCategory.CACHE -> Icons.Default.List
     SettingsCategory.NETWORK -> Icons.Default.Lock
     SettingsCategory.EXTENSIONS -> Icons.Default.Warning
+    SettingsCategory.UPDATER -> Icons.Default.Refresh
     SettingsCategory.ABOUT -> Icons.Default.Info
 }
 
