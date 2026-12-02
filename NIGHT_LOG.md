@@ -54,6 +54,17 @@ never edited; anything noticed there is written under NEEDS REVIEW instead.
 - **Not changed:** icon `contentDescription = null` entries that sit next to visible text (decorative);
   TalkBack labels for those are already provided by their parent buttons.
 
+### 2026-12-02 10:39 UTC — item (d) performance pass
+
+- **Did:** added stable keys to the one lazy list that had none: the root-command log dialog
+  (`items(rootLog)` → `itemsIndexed(..., key = { index, entry -> "$index:${entry.timestamp}" })`).
+  Avoids needless recomposition of audit rows when the list changes.
+- **Files:** `app/src/main/kotlin/dev/hub/app/ui/SettingsScreen.kt`.
+- **Test result:** `./gradlew :app:assembleDebug :app:testDebugUnitTest` → BUILD SUCCESSFUL,
+  152 tests, 0 failures, 0 errors, 0 skipped.
+- **Skipped (too risky / unclear without profiling):** other potential recomposition/main-thread
+  improvements (filtering in composables, startup work in HubApplication) — not touched this run.
+
 ## NEEDS REVIEW
 
 - `hub-sdk/src/main/kotlin/dev/hub/sdk/HubContext.kt:85` — the default `execAsRootAsync` calls the
