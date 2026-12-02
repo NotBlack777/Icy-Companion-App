@@ -31,6 +31,10 @@
 -dontwarn sun.security.**
 -keep class net.i2p.crypto.eddsa.** { *; }
 
+# androidx.security-crypto bundles Tink, whose errorprone annotations are compile-time only and
+# are not on the Android classpath. R8 otherwise fails the release build on them.
+-dontwarn com.google.errorprone.annotations.**
+
 -dontwarn org.jetbrains.annotations.**
 -dontwarn okhttp3.**
 -dontwarn okio.**
