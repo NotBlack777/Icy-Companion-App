@@ -51,6 +51,9 @@ data class StoreState(
     val loading: Boolean = false,
     val index: StoreIndex? = null,
     val error: String? = null,
+    /** Release facts per repository (`owner/repo`), filled in after the index loads. */
+    val trust: Map<String, dev.hub.app.store.StoreTrust> = emptyMap(),
+    val trustLoading: Set<String> = emptySet(),
 )
 
 /**
@@ -540,7 +543,10 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             try {
                 val index = container.store.load()
-                if (request == storeRequest) store = StoreState(loading = false, index = index)
+                if (request == storeRequest) {
+                    store = StoreState(loading = false, index = index)
+                    loadStoreTrust(request, index)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: HubException) {
@@ -553,6 +559,33 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
                         error = "Could not load the store: ${e.message ?: e::class.java.simpleName}",
                     )
                 }
+            }
+        }
+    }
+
+    /**
+     * Loads the signature/permission/date facts one repository at a time so the cards fill in as
+     * each answer arrives, and a slow repository never holds the list back.
+     */
+    private fun loadStoreTrust(request: Int, index: StoreIndex) {
+        val repos = index.extensions
+            .map { it.repo.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+        store = store.copy(trustLoading = repos.toSet())
+        repos.forEach { repo ->
+            viewModelScope.launch {
+                val trust = runCatching { container.storeTrust.load(repo) }.getOrElse {
+                    dev.hub.app.store.StoreTrust(
+                        error = "Could not read the release: ${it.message ?: it::class.java.simpleName}",
+                    )
+                }
+                // A refresh or a new store URL bumps the request, so a late answer cannot land.
+                if (request != storeRequest) return@launch
+                store = store.copy(
+                    trust = store.trust + (repo to trust),
+                    trustLoading = store.trustLoading - repo,
+                )
             }
         }
     }

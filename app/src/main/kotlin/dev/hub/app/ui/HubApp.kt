@@ -133,9 +133,6 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
     val cachedBytes by remember(cache.entries) {
         derivedStateOf { cache.entries.associate { it.id to it.approxBytes } }
     }
-    val installedIds by remember(extensions) {
-        derivedStateOf { extensions.map { it.id }.toSet() }
-    }
     val snackbar = remember { SnackbarHostState() }
     val message = vm.message
 
@@ -259,7 +256,7 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
 
                     Route.Store -> StoreScreen(
                         state = vm.store,
-                        installedIds = installedIds,
+                        extensions = extensions,
                         onLoad = { vm.loadStore() },
                         onRefresh = { vm.loadStore(force = true) },
                         onInstall = { entry ->

@@ -11,6 +11,8 @@ data class GitHubRelease(
     val body: String = "",
     val draft: Boolean = false,
     val prerelease: Boolean = false,
+    /** ISO-8601 publish time, used by the Store cards; blank when GitHub omits it. */
+    @SerialName("published_at") val publishedAt: String = "",
     val assets: List<GitHubAsset> = emptyList(),
 ) {
     fun assetNamed(fileName: String): GitHubAsset? =

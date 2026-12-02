@@ -28,6 +28,7 @@ import dev.hub.app.plugin.PluginSessionMarker
 import dev.hub.app.root.RootAuditLog
 import dev.hub.app.root.RootManager
 import dev.hub.app.store.StoreRepository
+import dev.hub.app.store.StoreTrustLoader
 import dev.hub.sdk.HubPermission
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -89,6 +90,7 @@ class AppContainer(app: Application) {
     val installer = ExtensionInstaller(app, registry, github, storage, settings, json)
     val rollback = ExtensionRollback(registry, storage, json)
     val store = StoreRepository(github, settings, json)
+    val storeTrust = StoreTrustLoader(github, json)
     val runtime = PluginRuntime(app, storage, permissions, root, json)
     val cache = ExtensionCache(runtime) { cacheLimitBytes() }
     val sessionMarker = PluginSessionMarker(File(storage.root, ".session"))
