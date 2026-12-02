@@ -106,7 +106,7 @@ object SecretRedactor {
      * as one unit instead of only its first word.
      */
     private val KEY_VALUE = Regex(
-        """(?i)\b(password|passwd|pwd|token|secret|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret)\b(\s*[:=]\s*)('[^']*'|"[^"]*"|[^\s,;]+)""",
+        """(?i)\b(password|passwd|pwd|token|secret|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret)\b(\s*['"]?\s*[:=]\s*['"]?\s*)('[^']*'|"[^"]*"|[^\s,;]+)""",
     )
 
     private val EMAIL = Regex("""[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}""")
