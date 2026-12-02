@@ -4,6 +4,7 @@ import android.content.Context
 import dev.hub.app.data.CrashInfo
 import dev.hub.app.data.ExtensionManifest
 import dev.hub.app.data.InstalledExtension
+import dev.hub.app.data.PermissionUsageLog
 import dev.hub.app.root.RootManager
 import dev.hub.sdk.HubExtension
 import dev.hub.sdk.HubPermission
@@ -21,6 +22,7 @@ class PluginRuntime(
     private val permissions: PermissionRequestHost,
     private val root: RootManager,
     private val json: Json,
+    private val usageLog: PermissionUsageLog,
 ) {
 
     sealed interface OpenResult {
@@ -89,6 +91,7 @@ class PluginRuntime(
             root = root,
             filesDir = storage.pluginDataDir(extension.id),
             cacheDir = storage.pluginCacheDir(extension.id),
+            usageLog = usageLog,
             onClose = onClose,
         )
 

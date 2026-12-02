@@ -27,6 +27,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -62,6 +63,7 @@ fun PermissionsScreen(
     onSetPermission: (InstalledExtension, HubPermission, Boolean) -> Unit,
     onAllowAll: (InstalledExtension) -> Unit,
     onDenyAll: (InstalledExtension) -> Unit,
+    onClearUsage: () -> Unit,
 ) {
     LaunchedEffect(extension.id) { onLoad(extension) }
     // Registered after Hub's root back handler, so Back leaves this page before it leaves the tab.
@@ -77,6 +79,8 @@ fun PermissionsScreen(
     val allowed = requested.filter { it in approved }
     val denied = requested.filter { it !in approved }
     val hasRoot = requested.any { it == HubPermission.ROOT }
+    val usage = loaded?.usage.orEmpty()
+    val usedInBackground = usage.any { !it.foreground }
 
     fun toggle(permission: HubPermission, granted: Boolean) {
         // Root stays behind one confirmation: it is the one grant that hands over the device.
@@ -132,6 +136,21 @@ fun PermissionsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
+                if (usedInBackground) {
+                    Spacer(Modifier.height(8.dp))
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = RoundedCornerShape(50),
+                    ) {
+                        Text(
+                            text = "USED IN THE BACKGROUND",
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                }
                 Spacer(Modifier.height(10.dp))
                 Text(
                     text = if (requested.isEmpty()) "No permissions declared" else "${allowed.size} of ${requested.size} allowed",
@@ -199,6 +218,8 @@ fun PermissionsScreen(
                         )
                     }
 
+                    Spacer(Modifier.height(18.dp))
+                    UsageSection(usage = usage, onClear = onClearUsage)
                     Spacer(Modifier.height(18.dp))
                     Text(
                         text = "Changes take effect immediately: an open extension gets the new access " +
@@ -335,6 +356,73 @@ private fun PermissionRow(
         }
         Spacer(Modifier.size(12.dp))
         Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+/**
+ * The last capability uses, newest first. This is a bounded history from the registry: it never
+ * contains arguments, values or anything a plugin handled, only the capability and the time.
+ */
+@Composable
+private fun UsageSection(usage: List<dev.hub.app.data.PermissionUsageEvent>, onClear: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = "Recent activity (${usage.size})",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        if (usage.isNotEmpty()) {
+            TextButton(onClick = onClear) { Text("Clear log") }
+        }
+    }
+    if (usage.isEmpty()) {
+        Text(
+            text = "No capability has been used since this page was added.",
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+    ) {
+        Column {
+            usage.takeLast(10).reversed().forEach { event ->
+                val permission = HubPermission.fromId(event.capability)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(permission?.glyph ?: "•", fontSize = 14.sp)
+                    Spacer(Modifier.size(10.dp))
+                    Text(
+                        text = permission?.title ?: event.capability,
+                        fontSize = 12.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (!event.foreground) {
+                        Text(
+                            text = "background",
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        Spacer(Modifier.size(8.dp))
+                    }
+                    Text(
+                        text = formatTime(event.timestamp),
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
     }
 }
 

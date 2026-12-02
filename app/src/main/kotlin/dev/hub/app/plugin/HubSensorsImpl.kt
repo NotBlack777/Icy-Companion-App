@@ -24,6 +24,8 @@ import kotlinx.coroutines.flow.emptyFlow
 class HubSensorsImpl(
     context: Context,
     private val approvedProvider: () -> Set<HubPermission>,
+    /** Called once when a new stream actually starts, for the permission usage log. */
+    private val onStreamStarted: () -> Unit = {},
 ) : HubSensors {
 
     private val manager: SensorManager? =
@@ -64,6 +66,7 @@ class HubSensorsImpl(
                 close()
                 return@callbackFlow
             }
+            onStreamStarted()
             val listener = object : SensorEventListener {
                 override fun onSensorChanged(event: SensorEvent) {
                     // A listener that was registered before the revoke stops delivering at once.

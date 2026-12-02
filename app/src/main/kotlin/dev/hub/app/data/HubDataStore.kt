@@ -37,6 +37,7 @@ object HubKeys {
     val REFRESH_RATE = stringPreferencesKey("refresh_rate")
     val SHOW_FPS = booleanPreferencesKey("show_fps")
     val ROOT_LOG = stringPreferencesKey("root_log")
+    val PERMISSION_USAGE = stringPreferencesKey("permission_usage")
 }
 
 /** Where the Store tab reads its curated list from. Editable in Settings. */

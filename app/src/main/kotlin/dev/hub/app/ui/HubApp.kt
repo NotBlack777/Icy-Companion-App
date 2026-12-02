@@ -205,6 +205,7 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                     onSetPermission = vm::setPermission,
                     onAllowAll = vm::allowAllPermissions,
                     onDenyAll = vm::denyAllPermissions,
+                    onClearUsage = { vm.clearPermissionUsage(current.extensionId) },
                 )
             }
         }

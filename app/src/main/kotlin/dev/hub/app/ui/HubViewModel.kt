@@ -13,6 +13,7 @@ import dev.hub.app.data.CacheLimits
 import dev.hub.app.data.HubPalette
 import dev.hub.app.data.HubSettings
 import dev.hub.app.data.InstalledExtension
+import dev.hub.app.data.PermissionUsageEvent
 import dev.hub.app.data.StoreEntry
 import dev.hub.app.data.StoreIndex
 import dev.hub.app.data.StoreInstallMatch
@@ -75,6 +76,8 @@ data class PermissionEditorState(
     val requested: List<HubPermission> = emptyList(),
     val androidGranted: Set<HubPermission> = emptySet(),
     val error: String? = null,
+    /** Bounded capability-use history, newest last. */
+    val usage: List<PermissionUsageEvent> = emptyList(),
 )
 
 /**
@@ -254,6 +257,7 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
             withContext(Dispatchers.IO) {
                 container.registry.remove(extension.id)
                 container.storage.delete(extension.id)
+                container.usageLog.clear(extension.id)
             }
             installedBytes = storageSize()
             message = "${extension.name} uninstalled"
@@ -333,11 +337,13 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
                 container.installedManifest(extension.id)?.permissionIds
                     ?.mapNotNull { HubPermission.fromId(it) }
             }
+            val usage = withContext(Dispatchers.IO) { container.usageLog.eventsFor(extension.id) }
             permissionEditor = PermissionEditorState(
                 extensionId = extension.id,
                 loading = false,
                 requested = requested.orEmpty(),
                 androidGranted = requested.orEmpty().filter { container.androidPermissionGranted(it) }.toSet(),
+                usage = usage,
                 error = if (requested == null) {
                     "Hub could not read this extension's manifest. Reinstall it to repair the install."
                 } else {
@@ -349,6 +355,18 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
 
     fun closePermissions() {
         permissionEditor = null
+    }
+
+    /** Forgets the capability history for one extension; permissions are unaffected. */
+    fun clearPermissionUsage(extensionId: String) {
+        viewModelScope.launch {
+            container.usageLog.clear(extensionId)
+            val editor = permissionEditor
+            if (editor != null && editor.extensionId == extensionId) {
+                permissionEditor = editor.copy(usage = emptyList())
+            }
+            message = "Permission history cleared"
+        }
     }
 
     /**

@@ -9,6 +9,7 @@ import dev.hub.app.data.CacheLimits
 import dev.hub.app.data.ExtensionManifest
 import dev.hub.app.data.ExtensionRepository
 import dev.hub.app.data.HubSettings
+import dev.hub.app.data.PermissionUsageLog
 import dev.hub.app.data.SecureTokenStore
 import dev.hub.app.data.SettingsRepository
 import dev.hub.app.data.hubDataStore
@@ -76,6 +77,7 @@ class AppContainer(app: Application) {
     private val github = GitHubClient { settings.githubToken() }
     val permissions = PermissionBridge()
     val rootAudit = RootAuditLog(dataStore, json)
+    val usageLog = PermissionUsageLog(dataStore, json)
 
     @Volatile
     var currentSettings: HubSettings = HubSettings()
@@ -92,7 +94,7 @@ class AppContainer(app: Application) {
     val rollback = ExtensionRollback(registry, storage, json)
     val store = StoreRepository(github, settings, json)
     val storeTrust = StoreTrustLoader(github, json)
-    val runtime = PluginRuntime(app, storage, permissions, root, json)
+    val runtime = PluginRuntime(app, storage, permissions, root, json, usageLog)
     val cache = ExtensionCache(runtime) { cacheLimitBytes() }
     val sessionMarker = PluginSessionMarker(File(storage.root, ".session"))
     val bundled = BundledExtensionInstaller(app, settings, installer, registry, json)
