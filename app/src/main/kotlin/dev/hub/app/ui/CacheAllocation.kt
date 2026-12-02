@@ -277,6 +277,7 @@ private fun UsageBar(usedBytes: Long, limitMb: Int) {
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         Spacer(Modifier.height(6.dp))

@@ -39,6 +39,21 @@ never edited; anything noticed there is written under NEEDS REVIEW instead.
   as a null dereference to a newcomer; an explicit non-null branch would be clearer. Left as-is
   because the compiler proves it safe.
 
+### 2026-12-02 10:33 UTC — item (c) accessibility pass
+
+- **Did:** small, behaviour-neutral accessibility fixes.
+  - `HomeScreen`: the options menu button was 36dp (below the 48dp touch target) → 48dp.
+  - Added `overflow = TextOverflow.Ellipsis` to four `maxLines = 1` texts that could clip at
+    large font sizes (HomeScreen version line, SettingsScreen section + "Remove from cache",
+    CacheAllocation detail line).
+- **Files:** `app/src/main/kotlin/dev/hub/app/ui/HomeScreen.kt`,
+  `app/src/main/kotlin/dev/hub/app/ui/SettingsScreen.kt`,
+  `app/src/main/kotlin/dev/hub/app/ui/CacheAllocation.kt`.
+- **Test result:** `./gradlew :app:assembleDebug :app:testDebugUnitTest` → BUILD SUCCESSFUL,
+  152 tests, 0 failures, 0 errors, 0 skipped.
+- **Not changed:** icon `contentDescription = null` entries that sit next to visible text (decorative);
+  TalkBack labels for those are already provided by their parent buttons.
+
 ## NEEDS REVIEW
 
 - `hub-sdk/src/main/kotlin/dev/hub/sdk/HubContext.kt:85` — the default `execAsRootAsync` calls the

@@ -444,9 +444,10 @@ private fun ExtensionTile(
                             MaterialTheme.colorScheme.error
                         },
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                IconButton(onClick = onMenu, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = onMenu, modifier = Modifier.size(48.dp)) {
                     Icon(
                         Icons.Default.MoreVert,
                         contentDescription = "Options for ${extension.name}",

@@ -427,6 +427,7 @@ private fun SearchResultRow(entry: SettingEntry, onClick: () -> Unit) {
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             Icon(
@@ -822,7 +823,7 @@ private fun CachedListEntry(page: SettingsPage) {
                         onClick = { page.actions.removeCached(entry.id, entry.name) },
                         contentPadding = PaddingValues(horizontal = 8.dp),
                     ) {
-                        Text("Remove from cache", fontSize = 12.sp, maxLines = 1)
+                        Text("Remove from cache", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
