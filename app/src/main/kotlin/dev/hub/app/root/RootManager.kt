@@ -86,6 +86,8 @@ class RootManager(
         exitCode = result.exitCode,
         stdout = result.stdout,
         stderr = result.stderr,
+        timedOut = result.stderr.ifBlank { "" }.contains("timed out", ignoreCase = true) ||
+            result.message?.contains("timed out", ignoreCase = true) == true,
     )
 
     private fun remember(check: RootCheck) {

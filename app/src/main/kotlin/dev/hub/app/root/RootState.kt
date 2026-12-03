@@ -62,18 +62,21 @@ internal fun rootStateFromProbe(
     exitCode: Int,
     stdout: String,
     stderr: String,
+    timedOut: Boolean = false,
 ): RootCheck {
     if (!started) {
         return RootCheck(RootState.NOT_AVAILABLE, "Hub could not run su on this device.")
     }
     if (exitCode == 0 && stdout.contains("uid=0")) return RootCheck(RootState.ALLOWED)
-    val text = (stderr + "\n" + stdout).lowercase()
-    if (text.contains("timed out")) {
+    // A timeout is passed explicitly by run(), not inferred from stderr text. This ensures the
+    // UI shows timeout (CHECK_FAILED), never DENIED, for a timeout.
+    if (timedOut) {
         return RootCheck(
             RootState.CHECK_FAILED,
             "Your superuser app did not answer in time. Tap Check root to ask again.",
         )
     }
+    val text = (stderr + "\n" + stdout).lowercase()
     if (text.contains("no such file") || text.contains("not found")) {
         return RootCheck(RootState.NOT_AVAILABLE, "The su binary could not be run.")
     }
