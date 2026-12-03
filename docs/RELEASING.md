@@ -106,3 +106,47 @@ For a local build, or to re-cut a build without a new tag:
 `-PversionCode` wins over the value derived from the version name. Untagged local builds report
 `0.0.0` and version code `1` instead of pretending to be a release. A release build without the
 four environment variables is unsigned (and in CI, `assembleRelease` fails on purpose).
+
+## 6. Pin the release certificate (optional, recommended)
+
+Android will only install an update whose signing certificate matches the installed app. The
+workflow always prints the certificate SHA-256 in the "Verify the release APK" step and in the
+release notes. To make the workflow **fail** if a release was ever signed with another key, add a
+repository variable (Settings → Secrets and variables → Actions → **Variables** → New variable):
+
+| Name | Value |
+| --- | --- |
+| `HUB_CERT_SHA256` | `6267de69eb3ddc6fe59503388681cffcb842c40c065532b83ce2d79b35be2475` |
+
+That value is the certificate of `v1.0.1`, `v1.1.0` and `v1.2.0`. Without the variable every
+release still checks that the APK is signed, zip-aligned and carries the tag's version.
+
+## 7. What the workflow refuses to publish
+
+The `Verify the release APK` step fails the run, before anything is attached, when:
+
+- `app-release-unsigned.apk` exists (signing was not applied),
+- `apksigner verify` does not report a valid signature,
+- `zipalign -c` says the archive is not aligned,
+- `versionName` does not match the tag (`v1.2.3` → `1.2.3`),
+- `versionCode` does not match the tag (1.2.3 → 10203),
+- the signing certificate differs from `HUB_CERT_SHA256` (when it is set),
+- the APK is smaller than 1 MB (a truncated file).
+
+It also writes `app-release.apk.sha256`, which is published next to the APK, and puts the size,
+SHA-256 and certificate fingerprint in the release notes.
+
+## 8. "App not installed as package appears to be invalid"
+
+That message comes from Android, not from Hub, and it has two usual causes:
+
+1. **The file on the phone is not the file that was published.** Compare the size and SHA-256 in
+   the release notes with the downloaded file (a file manager that shows a checksum, or
+   `sha256sum` in Termux). A truncated download fails exactly this way. Download again on Wi-Fi.
+2. **The installed Hub was signed with another key.** Releases up to `v1.0.0` used the debug key,
+   and any chat-built or debug APK has a different key too. Uninstall Hub once, then install the
+   new `app-release.apk`. Hub's own updater now checks the downloaded file's SHA-256 and signing
+   certificate against the installed app *before* offering Install, so it reports this instead of
+   handing Android a file it will reject.
+
+Hub never installs silently: the last step is always Android's own installer screen.
