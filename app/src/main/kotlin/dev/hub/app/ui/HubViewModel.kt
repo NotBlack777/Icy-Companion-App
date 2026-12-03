@@ -798,7 +798,10 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
                 }
                 appDownload = appDownload.copy(downloading = false, downloaded = file.length())
                 // Nothing is offered for install until it is proven to be the published Hub APK.
-                container.appUpdateInstaller.verify(update, file)
+                // Verification does I/O (SHA-256, APK parsing), so it runs on IO.
+                withContext(Dispatchers.IO) {
+                    container.appUpdateInstaller.verify(update, file)
+                }
                 appDownload = AppDownloadState(
                     downloaded = file.length(),
                     total = file.length(),
@@ -841,7 +844,10 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
             return
         }
         try {
-            container.appUpdateInstaller.verify(update, file)
+            // Verification does I/O (SHA-256, APK parsing), so it runs on IO.
+            withContext(Dispatchers.IO) {
+                container.appUpdateInstaller.verify(update, file)
+            }
         } catch (e: HubException) {
             appDownload = AppDownloadState(error = e.message)
             return
