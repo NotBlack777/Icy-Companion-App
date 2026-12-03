@@ -19,6 +19,9 @@ import kotlinx.serialization.json.Json
  */
 data class StoreTrust(
     val signed: Boolean = false,
+    /** True when a signature asset exists and was fetched and parsed successfully. False when
+     *  no signature asset exists (un-signed) or when it exists but could not be used (unavailable). */
+    val signatureAvailable: Boolean = false,
     val publicKey: String? = null,
     val fingerprint: String? = null,
     val permissions: List<String> = emptyList(),
@@ -46,8 +49,13 @@ class StoreTrustLoader(
             } catch (_: Exception) {
                 return StoreTrust(publishedAt = release.publishedAt, error = "Unreadable manifest.json")
             }
-            val signatureText = release.assetNamed(HubSdk.SIGNATURE_ASSET)
-                ?.let { runCatching { github.fetchText(it.downloadUrl) }.getOrNull() }
+            val signatureAsset = release.assetNamed(HubSdk.SIGNATURE_ASSET)
+            // No signature asset at all means the release is unsigned.
+            val signatureText = if (signatureAsset == null) {
+                null
+            } else {
+                runCatching { github.fetchText(signatureAsset.downloadUrl) }.getOrNull()
+            }
             val envelope = signatureText?.let {
                 runCatching { json.decodeFromString(ExtensionSignature.Envelope.serializer(), it) }.getOrNull()
             }
@@ -56,7 +64,12 @@ class StoreTrustLoader(
                 ?.publicKey
             val key = declaredKey?.let { PublisherKeys.decode(it) }
             StoreTrust(
+                // signed is true only when a signature asset exists AND was fetched AND parsed AND
+                // declares a recognized key. A missing, unreadable or unparseable signature is not
+                // "unsigned" — it is "unavailable" (the signature asset exists but could not be
+                // used).
                 signed = key != null,
+                signatureAvailable = signatureAsset != null && signatureText != null && envelope != null,
                 publicKey = declaredKey?.let { PublisherKeys.canonicalize(it) },
                 fingerprint = key?.let { ExtensionSignature.fingerprint(it) },
                 permissions = manifest.permissionIds,
