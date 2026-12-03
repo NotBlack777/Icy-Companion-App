@@ -27,4 +27,9 @@ data class GitHubAsset(
     val name: String = "",
     val size: Long = 0,
     @SerialName("browser_download_url") val downloadUrl: String = "",
+    /**
+     * `sha256:<hex>` GitHub computes for the uploaded bytes. Blank on older releases and for
+     * repositories that predate it, which is why callers treat it as optional.
+     */
+    val digest: String = "",
 )

@@ -3,6 +3,8 @@ package dev.hub.app.install
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -10,14 +12,21 @@ import androidx.core.content.FileProvider
 import dev.hub.app.github.GitHubClient
 import dev.hub.app.github.HubException
 import java.io.File
+import java.util.Locale
+import kotlinx.coroutines.CancellationException
 
 /**
- * Downloads a newer Hub APK and hands it to the system package installer.
+ * Downloads a newer Hub APK, proves it is the file GitHub published, and only then hands it to
+ * the system package installer.
  *
  * Downloading is explicit: it only happens when the user taps the button, the file is capped in
  * size, and only one copy is kept in the cache. Installing is never silent either: Android's own
  * installer screen shows the version and asks for confirmation, and the per-app "install unknown
  * apps" switch is routed to the right system page instead of being bypassed.
+ *
+ * Nothing reaches that installer unverified: the size and SHA-256 are compared with the release
+ * asset, the file must parse as an APK for this package, must be a newer version, and must be
+ * signed by the same certificate as the running Hub. Any failure deletes the file.
  */
 class AppUpdateInstaller(
     context: Context,
@@ -36,13 +45,67 @@ class AppUpdateInstaller(
         if (target.isFile && target.length() > 0) return target
         // Bounded: only the update being downloaded is kept.
         dir.listFiles()?.filter { it.isFile && it.name.endsWith(".apk") }?.forEach { it.delete() }
-        return github.download(url, target, maxBytes = MAX_APK_BYTES, onProgress = onProgress)
+        return try {
+            github.download(url, target, maxBytes = MAX_APK_BYTES, onProgress = onProgress)
+        } catch (e: CancellationException) {
+            // A cancelled download must not look like a finished one next time.
+            target.delete()
+            throw e
+        }
+    }
+
+    /**
+     * Checks a finished download and throws a plain-language [HubException] (deleting the file)
+     * when it must not be offered for install.
+     */
+    fun verify(update: AppUpdate, file: File) {
+        fun reject(message: String): Nothing {
+            file.delete()
+            throw HubException(message)
+        }
+
+        if (!file.isFile || file.length() == 0L) {
+            reject("The downloaded update is missing. Download it again.")
+        }
+        // A release asset has a known size, so a short file is a broken download, not a new build.
+        if (update.apkBytes > 0 && file.length() != update.apkBytes) {
+            reject(
+                "The download stopped early (${megabytes(file.length())} of " +
+                    "${megabytes(update.apkBytes)}). Check your connection and download it again.",
+            )
+        }
+        val actual = sha256Hex(file)
+            ?: reject("Hub could not read the downloaded update. Download it again.")
+        if (!digestAcceptable(update.apkDigest, actual)) {
+            reject(
+                "The downloaded update does not match the SHA-256 GitHub published for it, " +
+                    "so it was deleted. Download it again.",
+            )
+        }
+        val facts = apkFacts(file)
+        apkRejectionReason(facts, appContext.packageName, installedVersionCode())?.let { reject(it) }
+        // apkRejectionReason already refused an unsigned file, so facts and its signers exist.
+        if (facts == null || !signerMatches(installedSigners(), facts.signers)) {
+            reject(
+                "That update is signed with a different key than the Hub installed on this phone, " +
+                    "so Android would refuse it. Download Hub from the same release channel you " +
+                    "installed it from.",
+            )
+        }
     }
 
     /** The already-downloaded file for [update], when one exists. */
     fun downloadedFile(update: AppUpdate): File? =
         File(File(appContext.cacheDir, "updates"), updateFileName(update.version))
             .takeIf { it.isFile && it.length() > 0 }
+
+    /** Forgets a partial or rejected download, so the next attempt starts clean. */
+    fun discardDownload(update: AppUpdate) {
+        runCatching { downloadedFile(update)?.delete() }
+        runCatching {
+            File(File(appContext.cacheDir, "updates"), updateFileName(update.version)).delete()
+        }
+    }
 
     fun canRequestInstall(): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.O || appContext.packageManager.canRequestPackageInstalls()
@@ -87,6 +150,58 @@ class AppUpdateInstaller(
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         return if (start(intent)) null else "This device has no package installer Hub can open."
     }
+
+    /** The package and signing facts of a file on disk, or null when it is not a readable APK. */
+    fun apkFacts(file: File): ApkFacts? = runCatching {
+        val info = appContext.packageManager.getPackageArchiveInfo(file.absolutePath, signatureFlags())
+            ?: return null
+        ApkFacts(
+            packageName = info.packageName,
+            versionCode = versionCodeOf(info),
+            versionName = info.versionName.orEmpty(),
+            signers = signersOf(info),
+        )
+    }.getOrNull()
+
+    /** SHA-256 of each certificate that signed the installed Hub, lowercase hex. */
+    fun installedSigners(): List<String> = runCatching {
+        val info = appContext.packageManager.getPackageInfo(appContext.packageName, signatureFlags())
+        signersOf(info)
+    }.getOrDefault(emptyList())
+
+    private fun installedVersionCode(): Long = runCatching {
+        versionCodeOf(appContext.packageManager.getPackageInfo(appContext.packageName, 0))
+    }.getOrDefault(0L)
+
+    @Suppress("DEPRECATION")
+    private fun signatureFlags(): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            PackageManager.GET_SIGNATURES
+        }
+
+    @Suppress("DEPRECATION")
+    private fun signersOf(info: PackageInfo): List<String> {
+        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.signingInfo?.apkContentsSigners?.toList().orEmpty()
+        } else {
+            info.signatures?.toList().orEmpty()
+        }
+        return signatures.mapNotNull { signature ->
+            runCatching {
+                java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(signature.toByteArray())
+                    .joinToString("") { "%02x".format(it) }
+            }.getOrNull()
+        }.map { it.lowercase(Locale.ROOT) }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun versionCodeOf(info: PackageInfo): Long =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else info.versionCode.toLong()
+
+    private fun megabytes(bytes: Long): String = String.format(Locale.ROOT, "%.1f MB", bytes / 1_048_576.0)
 
     private fun start(intent: Intent): Boolean = try {
         appContext.startActivity(intent)

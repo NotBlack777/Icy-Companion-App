@@ -13,6 +13,8 @@ data class AppUpdate(
     /** Direct download URL of the release's .apk asset, null when the release has none. */
     val apkUrl: String? = null,
     val apkBytes: Long = 0L,
+    /** GitHub's `sha256:` digest of the asset, null when the release does not publish one. */
+    val apkDigest: String? = null,
 )
 
 /**
@@ -56,9 +58,10 @@ class AppUpdateChecker(private val github: GitHubClient) {
             releaseUrl = release.htmlUrl.ifBlank {
                 "https://github.com/${APP_REPO.slug}/releases/tag/${release.tagName}"
             },
-            notes = release.body.trim(),
+            notes = cleanReleaseNotes(release.body),
             apkUrl = apk?.downloadUrl?.takeIf { it.isNotBlank() },
             apkBytes = apk?.size ?: 0L,
+            apkDigest = apk?.digest?.takeIf { parseSha256Digest(it) != null },
         )
     }
 
