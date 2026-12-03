@@ -472,13 +472,19 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
 
     private suspend fun savePermissions(extension: InstalledExtension, permissions: List<HubPermission>) {
         val ids = permissions.map { it.id }.distinct()
-        container.registry.setPermissions(extension.id, ids)
-        applyApproved(extension.id, ids)
-        message = if (ids.isEmpty()) {
-            "No Android permission is left to allow for ${extension.name}."
-        } else {
-            "Allowed ${ids.size} permission(s) for ${extension.name}"
+        if (ids.isEmpty()) {
+            message = "No Android permission is left to allow for ${extension.name}."
+            return
         }
+        // Add to the existing saved grants instead of replacing them, so previously granted
+        // permissions are kept even if Android denies a re-request for some of them.
+        val saved = container.registry.addPermissions(extension.id, ids)
+        if (saved == null) {
+            message = "${extension.name} is no longer installed"
+            return
+        }
+        applyApproved(extension.id, saved)
+        message = "Allowed ${ids.size} permission(s) for ${extension.name}"
     }
 
     /** Pushes the saved set into a live session and retires any cached one with the old access. */
