@@ -1073,9 +1073,10 @@ private fun AppUpdateNotificationEntry(page: SettingsPage) {
     val settingsLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) {
-        // Coming back from the system page: trust what Android says now.
+        // Coming back from the system page: only refresh what Android says now, don't save
+        // the switch on. The switch reflects the user's choice, but Android's answer is the
+        // ground truth for whether notifications can be posted.
         allowed = notificationsAllowed(context)
-        if (allowed) page.actions.appUpdateNotifications(true)
     }
 
     val wantsNotifications = page.settings.appUpdateNotifications && allowed
@@ -1286,7 +1287,6 @@ private fun notificationsAllowed(context: Context): Boolean =
 private fun notificationSettingsIntent(context: Context): Intent =
     Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
         .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
 /** Opens the release page; a device with no browser gets a message instead of a crash. */
 private fun openRelease(context: android.content.Context, url: String) {
