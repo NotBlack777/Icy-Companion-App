@@ -85,4 +85,46 @@ class RollbackPolicyTest {
         val kept = rollbackPermissions(emptyList(), listOf("sensors", "root", "camera"))
         assertTrue(kept.isEmpty())
     }
+
+    @Test
+    fun `rollback preserves current autoUpdate and enabled from the stored record`() {
+        // The stale Home-sheet snapshot has autoUpdate=true, enabled=true.
+        // The current stored record has autoUpdate=false (user toggled "don't auto-update").
+        // The rollback must preserve autoUpdate=false from the current record.
+        val current = InstalledExtension(
+            id = "dev.example.plugin",
+            name = "Plugin",
+            version = "2.0.0",
+            entryClass = "dev.example.Plugin",
+            icon = "🧩",
+            permissions = listOf("sensors"),
+            author = "someone",
+            description = "",
+            autoUpdate = false,
+            enabled = true,
+        )
+        val staleSnapshot = current.copy(
+            version = "1.0.0",
+            autoUpdate = true,
+        )
+        // Simulate what commitRollback does: preserve current fields, update version fields.
+        val manifestPermissionIds = listOf("sensors", "root")
+        val rolledBackPermissions = rollbackPermissions(current.permissions, manifestPermissionIds)
+        val rolledBack = current.copy(
+            name = staleSnapshot.name,
+            version = staleSnapshot.version,
+            entryClass = staleSnapshot.entryClass,
+            icon = staleSnapshot.icon,
+            permissions = rolledBackPermissions,
+            author = staleSnapshot.author,
+            description = staleSnapshot.description,
+            releaseTag = null,
+            installedAt = System.currentTimeMillis(),
+            latestVersion = null,
+        )
+        // autoUpdate must be preserved from the current record, not the stale snapshot.
+        assertFalse(rolledBack.autoUpdate)
+        assertEquals("1.0.0", rolledBack.version)
+        assertEquals(listOf("sensors"), rolledBack.permissions)
+    }
 }

@@ -196,9 +196,13 @@ class ExtensionRepository(
      * Replaces the record after a rollback, but only while it still matches what the rollback
      * verified against. Returns false when the extension was uninstalled or re-pinned meanwhile.
      *
-     * Permissions are derived from the CURRENT stored record (which may reflect revocations since
-     * the rollback was prepared) intersected with the manifest's requested permission IDs. This
-     * prevents re-adding a permission the user revoked after opening the rollback dialog.
+     * Version-related fields (name, version, entryClass, icon, author, description, releaseTag,
+     * installedAt, latestVersion) come from the rollback manifest. All other fields (autoUpdate,
+     * enabled, permissions) are preserved from the CURRENT stored record, so a stale snapshot
+     * (e.g. from the Home sheet) cannot overwrite the user's latest settings.
+     *
+     * Permissions are the intersection of the current stored record's approved permissions and the
+     * manifest's requested permission IDs, so a revoked permission stays revoked.
      */
     suspend fun commitRollback(
         extension: InstalledExtension,
@@ -210,10 +214,22 @@ class ExtensionRepository(
             val list = decode(prefs)
             val current = list.firstOrNull { it.id == extension.id } ?: return@edit
             if (!PublisherKeys.pinMatches(current, expectedPinnedKey, expectedRecordPresent = true)) return@edit
-            // Derive rolled-back permissions from the CURRENT stored record, not from the stale
-            // snapshot. A revoked permission is absent from current.permissions and stays revoked.
+            // Derive rolled-back permissions from the CURRENT stored record.
             val rolledBackPermissions = rollbackPermissions(current.permissions, manifestPermissionIds)
-            val rolledBack = extension.copy(permissions = rolledBackPermissions)
+            // Preserve autoUpdate, enabled and other current fields; only update version-related
+            // fields from the rollback manifest.
+            val rolledBack = current.copy(
+                name = extension.name,
+                version = extension.version,
+                entryClass = extension.entryClass,
+                icon = extension.icon,
+                permissions = rolledBackPermissions,
+                author = extension.author,
+                description = extension.description,
+                releaseTag = null,
+                installedAt = System.currentTimeMillis(),
+                latestVersion = null,
+            )
             prefs[HubKeys.EXTENSIONS] = json.encodeToString(
                 RegistryFile.serializer(),
                 RegistryFile(list.filterNot { it.id == extension.id } + rolledBack),

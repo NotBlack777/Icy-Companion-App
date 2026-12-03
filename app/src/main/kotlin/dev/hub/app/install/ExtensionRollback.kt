@@ -103,12 +103,19 @@ class ExtensionRollback(
         if (!swapped) {
             return Result.Refused("Hub could not move the kept copy into place, so nothing changed.")
         }
-        // Pass the manifest's requested permission IDs rather than the pre-computed intersection.
-        // commitRollback derives the rolled-back permissions from the CURRENT stored record
-        // (which reflects any revocations since the extension was opened), intersected with the
-        // manifest's requested IDs. This prevents re-adding a permission the user revoked.
+        // Pass the manifest-loaded fields and the manifest's requested permission IDs. commitRollback
+        // derives the rolled-back permissions from the CURRENT stored record and preserves the
+        // current autoUpdate, enabled and other fields, so a stale Home-sheet snapshot cannot
+        // overwrite the user's latest settings.
         val saved = repository.commitRollback(
-            extension = extension,
+            extension = extension.copy(
+                name = manifest.name,
+                version = manifest.version,
+                entryClass = manifest.entryClass,
+                icon = manifest.icon.ifBlank { extension.icon },
+                author = manifest.author.ifBlank { extension.author },
+                description = manifest.description.ifBlank { extension.description },
+            ),
             manifestPermissionIds = manifest.permissionIds,
             expectedPinnedKey = extension.publisherKey,
         )
