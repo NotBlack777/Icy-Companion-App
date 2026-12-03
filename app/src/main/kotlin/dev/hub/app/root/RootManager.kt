@@ -221,8 +221,9 @@ class RootManager(
 
     private suspend fun run(command: String, timeoutMs: Long): RootResult = withContext(Dispatchers.IO) {
         coroutineScope {
+            var process: Process? = null
             try {
-                val process = ProcessBuilder("su", "-c", command).start()
+                process = ProcessBuilder("su", "-c", command).start()
                 process.outputStream.close()
                 val stdout = async { process.inputStream.bufferedReader().use { readLimited(it) } }
                 val stderr = async { process.errorStream.bufferedReader().use { readLimited(it) } }
@@ -241,6 +242,13 @@ class RootManager(
                 } else {
                     RootResult(process.exitValue(), out, err)
                 }
+            } catch (e: CancellationException) {
+                // Cancellation-aware: destroy the process, close its pipes, and rethrow so the
+                // caller (e.g. the root-check UI) can stop waiting.
+                process?.destroyForcibly()
+                runCatching { process?.inputStream?.close() }
+                runCatching { process?.errorStream?.close() }
+                throw e
             } catch (e: Exception) {
                 RootResult(-1, "", "Could not start su: ${e.message ?: e::class.java.simpleName}")
             }
