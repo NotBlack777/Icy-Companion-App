@@ -356,14 +356,22 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
     // ---------------------------------------------------------------- permissions
 
     /** Loads the installed manifest so the permission page knows what can be granted. */
+    private var permissionLoadRequest = 0
+
     fun openPermissions(extension: InstalledExtension) {
+        // Invalidate any in-flight load for a different extension so a stale result cannot
+        // overwrite the current editor.
+        permissionLoadRequest++
         permissionEditor = PermissionEditorState(extensionId = extension.id)
+        val requestId = permissionLoadRequest
         viewModelScope.launch {
             val requested = withContext(Dispatchers.IO) {
                 container.installedManifest(extension.id)?.permissionIds
                     ?.mapNotNull { HubPermission.fromId(it) }
             }
             val usage = withContext(Dispatchers.IO) { container.usageLog.eventsFor(extension.id) }
+            // Only publish if this request is still the current one.
+            if (requestId != permissionLoadRequest) return@launch
             permissionEditor = PermissionEditorState(
                 extensionId = extension.id,
                 loading = false,
@@ -381,6 +389,8 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
 
     fun closePermissions() {
         permissionEditor = null
+        // Invalidate the current load request so a late result cannot republish.
+        permissionLoadRequest++
     }
 
     /** Forgets the capability history for one extension; permissions are unaffected. */
