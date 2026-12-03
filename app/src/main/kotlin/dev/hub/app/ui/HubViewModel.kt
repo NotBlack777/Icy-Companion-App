@@ -793,30 +793,46 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
             try {
                 val file = container.appUpdateInstaller.download(update) { done, total ->
                     mainHandler.post {
-                        appDownload = appDownload.copy(downloaded = done, total = total)
+                        // Ignore progress from an attempt whose release no longer matches the
+                        // current appUpdate.available, since a new check invalidated the previous
+                        // answer.
+                        if (appUpdate.available?.version == update.version) {
+                            appDownload = appDownload.copy(downloaded = done, total = total)
+                        }
                     }
                 }
-                appDownload = appDownload.copy(downloading = false, downloaded = file.length())
+                // Only update state if this attempt's release still matches the current one.
+                if (appUpdate.available?.version == update.version) {
+                    appDownload = appDownload.copy(downloading = false, downloaded = file.length())
+                }
                 // Nothing is offered for install until it is proven to be the published Hub APK.
                 // Verification does I/O (SHA-256, APK parsing), so it runs on IO.
                 withContext(Dispatchers.IO) {
                     container.appUpdateInstaller.verify(update, file)
                 }
-                appDownload = AppDownloadState(
-                    downloaded = file.length(),
-                    total = file.length(),
-                    ready = true,
-                )
-                message = "Hub ${update.version} downloaded and checked. Tap Install to finish."
+                if (appUpdate.available?.version == update.version) {
+                    appDownload = AppDownloadState(
+                        downloaded = file.length(),
+                        total = file.length(),
+                        ready = true,
+                    )
+                    message = "Hub ${update.version} downloaded and checked. Tap Install to finish."
+                }
             } catch (e: CancellationException) {
                 container.appUpdateInstaller.discardDownload(update)
-                appDownload = AppDownloadState(error = "Download cancelled.")
+                if (appUpdate.available?.version == update.version) {
+                    appDownload = AppDownloadState(error = "Download cancelled.")
+                }
                 // Cancellation must keep propagating; the state above is only for the UI.
                 throw e
             } catch (e: HubException) {
-                appDownload = AppDownloadState(error = e.message)
+                if (appUpdate.available?.version == update.version) {
+                    appDownload = AppDownloadState(error = e.message)
+                }
             } catch (e: Exception) {
-                appDownload = AppDownloadState(error = downloadFailureMessage(e))
+                if (appUpdate.available?.version == update.version) {
+                    appDownload = AppDownloadState(error = downloadFailureMessage(e))
+                }
             } finally {
                 downloadJob = null
             }
