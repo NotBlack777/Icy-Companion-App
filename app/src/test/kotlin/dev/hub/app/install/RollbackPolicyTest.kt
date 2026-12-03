@@ -59,4 +59,30 @@ class RollbackPolicyTest {
         assertFalse(autoUpdateEligible(extension(enabled = false)))
         assertFalse(autoUpdateEligible(extension(autoUpdate = false, enabled = false)))
     }
+
+    @Test
+    fun `commitRollback keeps only permissions from the current stored record`() {
+        // Simulate: the extension was opened with permissions ["sensors", "root", "camera"].
+        // The user revoked "root" AFTER opening the rollback dialog, so the current stored
+        // record has only ["sensors", "camera"]. The older manifest asks for ["sensors", "root",
+        // "camera", "microphone"].
+        //
+        // The rollback must keep only ["sensors", "camera"]: it must NOT re-add "root" that
+        // was revoked, and it must NOT add "microphone" that was never approved.
+        val currentStoredPermissions = listOf("sensors", "camera")
+        val manifestRequestedPermissions = listOf("sensors", "root", "camera", "microphone")
+        val kept = rollbackPermissions(currentStoredPermissions, manifestRequestedPermissions)
+        assertEquals(listOf("sensors", "camera"), kept)
+        // "root" was revoked, so it must NOT be in the result.
+        assertFalse(kept.contains("root"))
+        // "microphone" was never approved, so it must NOT be in the result.
+        assertFalse(kept.contains("microphone"))
+    }
+
+    @Test
+    fun `commitRollback with empty current permissions returns empty list`() {
+        // All permissions were revoked. The rollback must not re-add any.
+        val kept = rollbackPermissions(emptyList(), listOf("sensors", "root", "camera"))
+        assertTrue(kept.isEmpty())
+    }
 }

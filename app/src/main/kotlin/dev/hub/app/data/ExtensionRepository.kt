@@ -195,16 +195,28 @@ class ExtensionRepository(
     /**
      * Replaces the record after a rollback, but only while it still matches what the rollback
      * verified against. Returns false when the extension was uninstalled or re-pinned meanwhile.
+     *
+     * Permissions are derived from the CURRENT stored record (which may reflect revocations since
+     * the rollback was prepared) intersected with the manifest's requested permission IDs. This
+     * prevents re-adding a permission the user revoked after opening the rollback dialog.
      */
-    suspend fun commitRollback(record: InstalledExtension, expectedPinnedKey: String?): Boolean {
+    suspend fun commitRollback(
+        extension: InstalledExtension,
+        manifestPermissionIds: List<String>,
+        expectedPinnedKey: String?,
+    ): Boolean {
         var saved = false
         store.edit { prefs ->
             val list = decode(prefs)
-            val current = list.firstOrNull { it.id == record.id } ?: return@edit
+            val current = list.firstOrNull { it.id == extension.id } ?: return@edit
             if (!PublisherKeys.pinMatches(current, expectedPinnedKey, expectedRecordPresent = true)) return@edit
+            // Derive rolled-back permissions from the CURRENT stored record, not from the stale
+            // snapshot. A revoked permission is absent from current.permissions and stays revoked.
+            val rolledBackPermissions = rollbackPermissions(current.permissions, manifestPermissionIds)
+            val rolledBack = extension.copy(permissions = rolledBackPermissions)
             prefs[HubKeys.EXTENSIONS] = json.encodeToString(
                 RegistryFile.serializer(),
-                RegistryFile(list.filterNot { it.id == record.id } + record),
+                RegistryFile(list.filterNot { it.id == extension.id } + rolledBack),
             )
             saved = true
         }
@@ -249,4 +261,11 @@ internal fun grantInto(saved: List<String>, permissionId: String): List<String> 
     if (id.isEmpty() || saved.any { it.trim().equals(id, ignoreCase = true) }) return saved
     return saved + id
 }
+
+/**
+ * What a rollback may keep: the permissions approved now that the older manifest also asks for.
+ * A revoked permission is absent from [approved] and therefore stays revoked.
+ */
+internal fun rollbackPermissions(approved: List<String>, requested: List<String>): List<String> =
+    approved.filter { id -> requested.any { it.equals(id, ignoreCase = true) } }
 

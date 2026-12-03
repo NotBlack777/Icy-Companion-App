@@ -97,28 +97,21 @@ class ExtensionRollback(
             )
         }
 
-        val rolledBack = extension.copy(
-            name = manifest.name,
-            version = manifest.version,
-            entryClass = manifest.entryClass,
-            icon = manifest.icon.ifBlank { extension.icon },
-            // Never re-add a permission that was revoked since this version was installed.
-            permissions = rollbackPermissions(extension.permissions, manifest.permissionIds),
-            author = manifest.author.ifBlank { extension.author },
-            description = manifest.description.ifBlank { extension.description },
-            // The tag of the newer release no longer describes these files.
-            releaseTag = null,
-            installedAt = System.currentTimeMillis(),
-            latestVersion = null,
-        )
-
         // The swap runs under the per-extension install lock so an open cannot read half-swapped
         // files; the registry write is suspend, so it happens between two short locked steps.
         val swapped = storage.installLock(extension.id).withLock { storage.beginRollback(extension.id) }
         if (!swapped) {
             return Result.Refused("Hub could not move the kept copy into place, so nothing changed.")
         }
-        val saved = repository.commitRollback(rolledBack, expectedPinnedKey = extension.publisherKey)
+        // Pass the manifest's requested permission IDs rather than the pre-computed intersection.
+        // commitRollback derives the rolled-back permissions from the CURRENT stored record
+        // (which reflects any revocations since the extension was opened), intersected with the
+        // manifest's requested IDs. This prevents re-adding a permission the user revoked.
+        val saved = repository.commitRollback(
+            extension = extension,
+            manifestPermissionIds = manifest.permissionIds,
+            expectedPinnedKey = extension.publisherKey,
+        )
         if (!saved) {
             val restored = storage.installLock(extension.id).withLock { storage.abortRollback(extension.id) }
             return Result.Refused(
@@ -144,10 +137,3 @@ class ExtensionRollback(
         }
     }
 }
-
-/**
- * What a rollback may keep: the permissions approved now that the older manifest also asks for.
- * A revoked permission is absent from [approved] and therefore stays revoked.
- */
-internal fun rollbackPermissions(approved: List<String>, requested: List<String>): List<String> =
-    approved.filter { id -> requested.any { it.equals(id, ignoreCase = true) } }
