@@ -54,6 +54,35 @@ class CrashDetailsTest {
     }
 
     @Test
+    fun `an InvocationTargetException is unwrapped to the cause before reading fields`() {
+        val cause = IllegalStateException("boom-123")
+        val wrapper = java.lang.reflect.InvocationTargetException(cause, "dummy")
+        val crash = CrashDetails.capture(wrapper, version = "1.0.0")
+        assertEquals("IllegalStateException", crash.exception)
+        assertEquals("boom-123", crash.message)
+        assertEquals(1, crash.frames.size)
+        assertTrue(crash.frames[0].contains("boom-123"))
+    }
+
+    @Test
+    fun `an ExecutionException is unwrapped to the cause before reading fields`() {
+        val cause = NullPointerException("inner-null")
+        val wrapper = java.util.concurrent.ExecutionException(cause)
+        val crash = CrashDetails.capture(wrapper, version = "1.0.0")
+        assertEquals("NullPointerException", crash.exception)
+        assertEquals("inner-null", crash.message)
+    }
+
+    @Test
+    fun `a FullStackLookupException is unwrapped to the cause before reading fields`() {
+        val cause = RuntimeException("compose-stack")
+        val wrapper = kotlin.reflect.FullStackLookupException(cause, 0, emptyList(), emptyList())
+        val crash = CrashDetails.capture(wrapper, version = "1.0.0")
+        assertEquals("RuntimeException", crash.exception)
+        assertEquals("compose-stack", crash.message)
+    }
+
+    @Test
     fun `process death is described without a stack trace`() {
         val crash = CrashDetails.processDeath("3.1.0", timestamp = 1L)
         assertEquals("Process died", crash.exception)

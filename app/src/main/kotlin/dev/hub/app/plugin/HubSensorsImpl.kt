@@ -66,7 +66,6 @@ class HubSensorsImpl(
                 close()
                 return@callbackFlow
             }
-            onStreamStarted()
             val listener = object : SensorEventListener {
                 override fun onSensorChanged(event: SensorEvent) {
                     // A listener that was registered before the revoke stops delivering at once.
@@ -81,6 +80,8 @@ class HubSensorsImpl(
             if (!register(registration)) {
                 synchronized(lock) { openStreams -= registration }
                 close()
+            } else {
+                onStreamStarted()
             }
             awaitClose {
                 unregister(registration)

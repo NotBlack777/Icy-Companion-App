@@ -24,19 +24,34 @@ object CrashDetails {
         version: String,
         timestamp: Long = System.currentTimeMillis(),
     ): CrashInfo {
-        val type = error?.let {
+        val cause = unwrap(error)
+        val type = cause?.let {
             it::class.java.simpleName.ifBlank { it::class.java.name }
         } ?: "Unknown error"
         return CrashInfo(
             exception = bounded(type, MAX_EXCEPTION_CHARS, redact = false),
-            message = bounded(error?.message ?: "", MAX_MESSAGE_CHARS, redact = true),
-            frames = error?.stackTrace
+            message = bounded(cause?.message ?: "", MAX_MESSAGE_CHARS, redact = true),
+            frames = cause?.stackTrace
                 ?.take(MAX_FRAMES)
                 ?.map { bounded("$it", MAX_FRAME_CHARS, redact = true) }
                 .orEmpty(),
             timestamp = timestamp,
             version = version,
         )
+    }
+
+    /**
+     * Unwraps common reflection/callable wrappers so the stored record names the real failing
+     * code, not the reflection bridge. The redaction and size limits still apply to the unwrapped
+     * cause.
+     */
+    private fun unwrap(error: Throwable?): Throwable? = error?.let {
+        when (it) {
+            is java.lang.reflect.InvocationTargetException -> it.targetException
+            is java.util.concurrent.ExecutionException -> it.cause
+            is kotlin.reflect.FullStackLookupException -> it.cause
+            else -> it
+        }
     }
 
     /**

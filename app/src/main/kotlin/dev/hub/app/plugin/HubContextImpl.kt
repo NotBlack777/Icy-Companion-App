@@ -181,8 +181,7 @@ class HubContextImpl(
     @Deprecated("Blocking call. Use execAsRootAsync.")
     override fun execAsRoot(argv: List<String>, timeoutMs: Long): RootResult {
         rootBlockedReason()?.let { return RootResult(-1, "", it) }
-        recordUsage(HubPermission.ROOT)
-        return runBlockingRoot {
+        val result = runBlockingRoot {
             root.exec(
                 extension.id,
                 extension.name,
@@ -192,6 +191,8 @@ class HubContextImpl(
                 blockedReason = ::rootBlockedReason,
             )
         }
+        if (result.exitCode == 0) recordUsage(HubPermission.ROOT)
+        return result
     }
 
     override fun execAsRootAsync(
@@ -203,7 +204,6 @@ class HubContextImpl(
             replyRoot(onResult, RootResult(-1, "", it))
             return
         }
-        recordUsage(HubPermission.ROOT)
         scope.launch {
             val result = runCatching {
                 root.exec(
@@ -215,6 +215,7 @@ class HubContextImpl(
                     blockedReason = ::rootBlockedReason,
                 )
             }.getOrElse { RootResult(-1, "", "Could not run as root: ${it.message ?: it::class.java.simpleName}") }
+            if (result.exitCode == 0) recordUsage(HubPermission.ROOT)
             replyRoot(onResult, result)
         }
     }
