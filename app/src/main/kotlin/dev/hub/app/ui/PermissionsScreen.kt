@@ -65,7 +65,9 @@ fun PermissionsScreen(
     onDenyAll: (InstalledExtension) -> Unit,
     onClearUsage: () -> Unit,
 ) {
-    LaunchedEffect(extension.id) { onLoad(extension) }
+    // Key the load on both the extension id and its release tag, so a reinstall (different
+    // release) triggers a fresh load instead of reusing a stale result.
+    LaunchedEffect(extension.id, extension.releaseTag) { onLoad(extension) }
     // Registered after Hub's root back handler, so Back leaves this page before it leaves the tab.
     BackHandler(onBack = onBack)
 
@@ -217,19 +219,22 @@ fun PermissionsScreen(
                             onToggle = ::toggle,
                         )
                     }
-
-                    Spacer(Modifier.height(18.dp))
-                    UsageSection(usage = usage, onClear = onClearUsage)
-                    Spacer(Modifier.height(18.dp))
-                    Text(
-                        text = "Changes take effect immediately: an open extension gets the new access " +
-                            "without reinstalling. Hub can only offer what the extension declares in " +
-                            "its manifest." +
-                            if (hasRoot) " Root access is off unless you turn it on here." else "",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
+
+                // Always render the activity section and Clear log, even when no permissions
+                // are declared, so the page is not empty for an extension with no manifest
+                // permission requests.
+                Spacer(Modifier.height(18.dp))
+                UsageSection(usage = usage, onClear = onClearUsage)
+                Spacer(Modifier.height(18.dp))
+                Text(
+                    text = "Changes take effect immediately: an open extension gets the new access " +
+                        "without reinstalling. Hub can only offer what the extension declares in " +
+                        "its manifest." +
+                        if (hasRoot) " Root access is off unless you turn it on here." else "",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
 
             Spacer(Modifier.height(32.dp))
@@ -352,10 +357,28 @@ private fun PermissionRow(
                     fontSize = 10.sp,
                     color = MaterialTheme.colorScheme.tertiary,
                 )
+            } else if (!checked && permission.androidPermissions.isNotEmpty()) {
+                // The permission needs Android approval but is currently off. Show a brief
+                // explanation so the user knows why it is denied and how to enable it.
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "Denied: Android has not allowed this permission for Hub.",
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.error,
+                )
             }
         }
         Spacer(Modifier.size(12.dp))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        if (needsAndroidApproval && !checked) {
+            // This permission needs Android approval and is currently off. Use a button that
+            // requests the Android permission directly, rather than toggling the grant switch.
+            // This never revokes a saved grant (there is none to revoke).
+            TextButton(onClick = { onCheckedChange(true) }) {
+                Text("Enable", color = MaterialTheme.colorScheme.primary)
+            }
+        } else {
+            Switch(checked = checked, onCheckedChange = onCheckedChange)
+        }
     }
 }
 
