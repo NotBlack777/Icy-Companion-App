@@ -1167,8 +1167,13 @@ private fun UpdateDownloadControls(page: SettingsPage, update: AppUpdate) {
         download.ready -> {
             Button(onClick = page.actions.installAppUpdate) { Text("Install update") }
             Spacer(Modifier.height(4.dp))
+            val digestLine = if (update.apkDigest != null) {
+                "and the SHA-256 GitHub published for it"
+            } else {
+                "and the size GitHub published for it"
+            }
             Text(
-                "Checked against the size and SHA-256 GitHub published and against Hub's own " +
+                "Checked against the size and $digestLine and against Hub's own " +
                     "signing key. Android shows its own confirmation screen before anything is " +
                     "installed, and Hub never installs silently. If Android asks, allow Hub to " +
                     "install unknown apps and tap Install again.",
