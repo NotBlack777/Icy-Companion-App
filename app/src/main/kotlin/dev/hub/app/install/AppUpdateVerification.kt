@@ -150,16 +150,24 @@ internal fun sha256Hex(file: File): String? = try {
  * so the common causes are named and everything else keeps a short, safe description.
  */
 internal fun downloadFailureMessage(error: Throwable): String {
+    // Inspect the wrapped I/O cause too, since networking libraries often wrap the real
+    // exception (e.g. HttpURLConnection wraps IOException in a ProtocolException).
+    val cause = error.cause
     val raw = error.message.orEmpty()
     val lower = raw.lowercase(Locale.ROOT)
+    val causeLower = cause?.message?.lowercase(Locale.ROOT) ?: ""
     return when {
-        error is UnknownHostException || lower.contains("unable to resolve host") ->
+        error is UnknownHostException || lower.contains("unable to resolve host") ||
+                cause is UnknownHostException || causeLower.contains("unable to resolve host") ->
             "No internet connection. Connect to a network and try again."
-        error is SocketTimeoutException || lower.contains("timeout") ->
+        error is SocketTimeoutException || lower.contains("timeout") ||
+                cause is SocketTimeoutException || causeLower.contains("timeout") ->
             "The download timed out. Try again, ideally on Wi-Fi."
-        lower.contains("enospc") || lower.contains("no space left") ->
+        lower.contains("enospc") || lower.contains("no space left") || causeLower.contains("enospc") ||
+                causeLower.contains("no space left") ->
             "Not enough free storage for the update. Free some space and try again."
-        lower.contains("eacces") || lower.contains("permission denied") ->
+        lower.contains("eacces") || lower.contains("permission denied") || causeLower.contains("eacces") ||
+                causeLower.contains("permission denied") ->
             "Hub could not write the update to its cache. Try again."
         else -> "Download failed. Check your connection and try again."
     }

@@ -148,6 +148,19 @@ class AppUpdateVerificationTest {
         assertTrue(downloadFailureMessage(java.io.IOException("unexpected end of stream")).contains("Download failed"))
     }
 
+    @Test
+    fun `downloadFailureMessage inspects the wrapped cause for ENOSPC`() {
+        // A wrapped IOException with ENOSPC in the cause message should still be recognized.
+        val wrapped = RuntimeException("download failed", java.io.IOException("No space left on device"))
+        assertTrue(downloadFailureMessage(wrapped).contains("storage"))
+    }
+
+    @Test
+    fun `downloadFailureMessage inspects the wrapped cause for network errors`() {
+        val wrapped = RuntimeException("http error", UnknownHostException("example.com"))
+        assertTrue(downloadFailureMessage(wrapped).contains("internet"))
+    }
+
     private fun facts(
         packageName: String = "dev.hub.app",
         versionCode: Long = 10200,
