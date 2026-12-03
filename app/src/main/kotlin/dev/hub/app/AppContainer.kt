@@ -144,10 +144,10 @@ class AppContainer(app: Application) {
                 sessionMarker.clear()
             }
             runCatching { bundled.ensureInstalled() }
-            // Never touch su unless the user has turned superuser access on: probing can make a
-            // root manager show a prompt, and Hub has no reason to ask while the switch is off.
-            val current = settings.current()
-            if (RootManager.mayProbe(current)) runCatching { root.detect() }
+            // A quiet root check: passive unless Hub was already allowed, in which case one `id`
+            // confirms the grant still works. Opening Hub never pops a superuser prompt, and the
+            // status is no longer "not granted" just because the extension switch is off.
+            runCatching { root.quietCheck(settings.current().rootLastGranted) }
             markStartupComplete()
         }
     }

@@ -23,14 +23,17 @@ import dev.hub.app.github.HubException
 import dev.hub.app.github.RepoRef
 import dev.hub.app.install.AppUpdateState
 import dev.hub.app.install.PendingInstall
+import dev.hub.app.install.downloadFailureMessage
 import dev.hub.app.install.shouldCheckForAppUpdate
 import dev.hub.app.plugin.CacheSnapshot
 import dev.hub.app.plugin.PluginSession
 import dev.hub.sdk.HubPermission
 import dev.hub.app.root.RootAuditEntry
-import dev.hub.app.root.RootManager
+import dev.hub.app.root.RootCheck
+import dev.hub.app.root.RootState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -132,14 +135,28 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
     // Download progress arrives on an IO thread; state is only ever written from the main thread.
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
+    private var downloadJob: Job? = null
+
     var message by mutableStateOf<String?>(null)
         private set
 
     var busyIds by mutableStateOf<Set<String>>(emptySet())
         private set
 
-    var rootStatus by mutableStateOf(RootManager.Status.UNKNOWN)
+    /**
+     * Hub's own root state. Passive at startup (it never pops a prompt), and refreshed only when
+     * the user taps Check root — the old code skipped the check while the switch was off, so the
+     * page said "not granted" without anything ever asking.
+     */
+    var rootCheck by mutableStateOf<RootCheck?>(null)
         private set
+
+    /** True while a Check root request is waiting for the superuser app's answer. */
+    var rootChecking by mutableStateOf(false)
+        private set
+
+    private var rootCheckJob: Job? = null
+    private var rootCheckStarted = false
 
     /** The extension whose permission page is open, or null. */
     var permissionEditor by mutableStateOf<PermissionEditorState?>(null)
@@ -714,9 +731,15 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
             }
             if (update != null && announce) {
                 // With notifications off the check is still not silent: the snackbar says so when
-                // Hub starts, so the switch only controls the system notification.
-                if (container.settings.current().appUpdateNotifications) {
-                    container.updateNotifier.notify(update)
+                // Hub starts, so the switch only controls the system notification. One release is
+                // announced at most once, however often the check runs.
+                val current = container.settings.current()
+                val alreadyAnnounced = current.appNotifiedVersion == update.version
+                if (current.appUpdateNotifications && container.updateNotifier.canPostNotifications()) {
+                    if (!alreadyAnnounced) {
+                        container.updateNotifier.notify(update)
+                        container.settings.setAppNotifiedVersion(update.version)
+                    }
                 } else {
                     message = "Hub ${update.version} is available."
                 }
@@ -744,38 +767,61 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
             message = "That release has no .apk attached. Open the release page to download it."
             return
         }
+        container.appUpdateInstaller.discardDownload(update)
         appDownload = AppDownloadState(downloading = true, total = update.apkBytes)
-        viewModelScope.launch {
+        downloadJob = viewModelScope.launch {
             try {
                 val file = container.appUpdateInstaller.download(update) { done, total ->
                     mainHandler.post {
                         appDownload = appDownload.copy(downloaded = done, total = total)
                     }
                 }
+                appDownload = appDownload.copy(downloading = false, downloaded = file.length())
+                // Nothing is offered for install until it is proven to be the published Hub APK.
+                container.appUpdateInstaller.verify(update, file)
                 appDownload = AppDownloadState(
                     downloaded = file.length(),
                     total = file.length(),
                     ready = true,
                 )
-                message = "Hub ${update.version} downloaded. Tap Install to finish."
+                message = "Hub ${update.version} downloaded and checked. Tap Install to finish."
             } catch (e: CancellationException) {
-                throw e
+                container.appUpdateInstaller.discardDownload(update)
+                appDownload = AppDownloadState(error = "Download cancelled.")
             } catch (e: HubException) {
                 appDownload = AppDownloadState(error = e.message)
             } catch (e: Exception) {
-                appDownload = AppDownloadState(
-                    error = "Download failed: ${e.message ?: e::class.java.simpleName}",
-                )
+                appDownload = AppDownloadState(error = downloadFailureMessage(e))
+            } finally {
+                downloadJob = null
             }
         }
     }
 
-    /** Opens Android's installer for the downloaded APK, or the "unknown apps" page first. */
+    /** Stops a running download; the half-written file is deleted. */
+    fun cancelAppDownload() {
+        val update = appUpdate.available ?: return
+        downloadJob?.cancel()
+        downloadJob = null
+        container.appUpdateInstaller.discardDownload(update)
+        appDownload = AppDownloadState(error = "Download cancelled.")
+    }
+
+    /**
+     * Verifies the downloaded file again and opens Android's installer, or the "unknown apps"
+     * page first. Hub never installs anything itself.
+     */
     fun installAppUpdate() {
         val update = appUpdate.available ?: return
         val file = container.appUpdateInstaller.downloadedFile(update)
         if (file == null) {
             appDownload = AppDownloadState(error = "The update is no longer downloaded. Download it again.")
+            return
+        }
+        try {
+            container.appUpdateInstaller.verify(update, file)
+        } catch (e: HubException) {
+            appDownload = AppDownloadState(error = e.message)
             return
         }
         container.appUpdateInstaller.install(file)?.let { message = it }
@@ -861,14 +907,60 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
     private suspend fun storageSize(): Long =
         withContext(Dispatchers.IO) { container.storage.installedBytes() }
 
-    fun refreshRootStatus() {
-        // Probing su can pop a root-manager prompt, so it only happens while the user has the
-        // superuser switch on. With it off the status stays "not checked yet" and su is untouched.
-        if (!RootManager.mayProbe(container.currentSettings)) {
-            rootStatus = RootManager.Status.UNKNOWN
-            return
+    /**
+     * Startup: one passive look at the device. It never runs `su`, so it cannot pop a prompt;
+     * only a previously granted Hub is re-verified with a quiet `id`, so the recorded state is
+     * true instead of a stale guess.
+     */
+    fun startRootCheck() {
+        if (rootCheckStarted) return
+        rootCheckStarted = true
+        viewModelScope.launch {
+            val grantedBefore = container.settings.current().rootLastGranted
+            val check = container.root.quietCheck(grantedBefore)
+            rootCheck = check
+            if (check.state == RootState.ALLOWED) container.settings.setRootLastGranted(true)
+            if (check.state == RootState.DENIED) container.settings.setRootLastGranted(false)
         }
-        viewModelScope.launch { rootStatus = container.root.detect(force = true) }
+    }
+
+    /**
+     * The Check root button. This is the only path that deliberately runs `su`, so the superuser
+     * app finally shows its request. It never turns on the extension switch by itself.
+     */
+    fun checkRoot() {
+        if (rootChecking) return
+        rootCheckJob?.cancel()
+        rootChecking = true
+        rootCheck = RootCheck(RootState.WAITING)
+        rootCheckJob = viewModelScope.launch {
+            val check = try {
+                container.root.requestAccess()
+            } catch (e: CancellationException) {
+                rootChecking = false
+                rootCheck = RootCheck(RootState.CHECK_FAILED, "The root check was cancelled.")
+                throw e
+            } catch (e: Exception) {
+                RootCheck(RootState.CHECK_FAILED, "The root check could not run.")
+            }
+            rootChecking = false
+            rootCheck = check
+            container.settings.setRootLastGranted(check.state == RootState.ALLOWED)
+            message = when (check.state) {
+                RootState.ALLOWED -> "Root is allowed. Turn on 'Allow root' to let extensions use it."
+                RootState.DENIED -> "Root was not allowed."
+                RootState.NOT_AVAILABLE -> "No root is available on this device."
+                else -> "The root check did not finish."
+            }
+        }
+    }
+
+    /** Stops waiting for the superuser app; the request cannot be un-asked, but Hub stops here. */
+    fun cancelRootCheck() {
+        rootCheckJob?.cancel()
+        rootCheckJob = null
+        rootChecking = false
+        rootCheck = RootCheck(RootState.CHECK_FAILED, "The root check was cancelled.")
     }
 
     fun clearRootLog() {

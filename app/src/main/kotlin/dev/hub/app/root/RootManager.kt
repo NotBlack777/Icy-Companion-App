@@ -4,6 +4,7 @@ import android.content.Context
 import dev.hub.app.data.HubSettings
 import dev.hub.app.data.SecretRedactor
 import dev.hub.sdk.RootResult
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Deferred
@@ -23,12 +24,106 @@ import kotlinx.coroutines.withContext
  * and written to the audit log.
  */
 class RootManager(
-    @Suppress("unused") private val context: Context,
+    private val context: Context,
     private val settingsProvider: () -> HubSettings,
     private val audit: RootAuditLog,
 ) {
 
     enum class Status { UNKNOWN, GRANTED, DENIED, UNAVAILABLE }
+
+    // ---------------------------------------------------------------- Hub's own root access
+
+    /**
+     * What Hub can say about its own root access without running `su`.
+     *
+     * Nothing here pops a superuser prompt: it only looks for an `su` binary and for a known root
+     * manager app. The old status said "not granted" for every one of these cases.
+     */
+    fun passiveCheck(): RootCheck {
+        val su = hasSuBinary()
+        val manager = rootManagerInstalled()
+        return RootCheck(passiveRootState(su, manager), passiveRootReason(su, manager))
+    }
+
+    /**
+     * The quiet check Hub runs at startup.
+     *
+     * It never asks for root the first time: unless Hub was allowed before, it only reads passive
+     * facts. When it *was* allowed, one harmless `id` proves the grant still works, so the status
+     * is true instead of stale.
+     */
+    suspend fun quietCheck(rootWasGranted: Boolean): RootCheck = withContext(Dispatchers.IO) {
+        if (!shouldVerifyQuietly(rootWasGranted)) return@withContext passiveCheck()
+        val result = run("id", QUIET_TIMEOUT_MS)
+        val check = checkFrom(result)
+        remember(check)
+        recordCheck(check)
+        check
+    }
+
+    /**
+     * The Check root button: the only path that deliberately runs `su`, so the superuser app can
+     * show its request. It is cancellable (the caller owns the coroutine) and uses a longer
+     * timeout than the quiet check, because a person has to answer on screen.
+     *
+     * A refusal is never undone here, and a success never turns on the extension switch.
+     */
+    suspend fun requestAccess(): RootCheck = withContext(Dispatchers.IO) {
+        val preflight = passiveCheck()
+        if (preflight.state == RootState.NOT_AVAILABLE) {
+            remember(preflight)
+            return@withContext preflight
+        }
+        val result = run("id", ACTIVE_TIMEOUT_MS)
+        val check = checkFrom(result)
+        remember(check)
+        recordCheck(check)
+        check
+    }
+
+    private fun checkFrom(result: RootResult): RootCheck = rootStateFromProbe(
+        started = !result.stderr.startsWith(START_FAILURE),
+        exitCode = result.exitCode,
+        stdout = result.stdout,
+        stderr = result.stderr,
+    )
+
+    private fun remember(check: RootCheck) {
+        cachedStatus = rootStateStatus(check.state)
+        detectedAt = System.currentTimeMillis()
+    }
+
+    /** One entry per check, with no command output: only the fact that `id` ran. */
+    private suspend fun recordCheck(check: RootCheck) {
+        runCatching {
+            audit.record(
+                extensionId = ROOT_CHECK_ID,
+                extensionName = ROOT_CHECK_NAME,
+                argv = listOf("id"),
+                exitCode = if (check.state == RootState.ALLOWED) 0 else -1,
+            )
+        }
+    }
+
+    /** True when an `su` binary exists in PATH or a usual root location. Never executes it. */
+    fun hasSuBinary(): Boolean {
+        val fromPath = System.getenv("PATH").orEmpty().split(File.pathSeparator)
+        val dirs = (fromPath + SU_DIRECTORIES).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        return dirs.any { dir ->
+            runCatching {
+                val candidate = File(dir, "su")
+                candidate.exists() && candidate.canExecute()
+            }.getOrDefault(false)
+        }
+    }
+
+    /** True when one of the common superuser apps is installed. Never runs anything. */
+    fun rootManagerInstalled(): Boolean = ROOT_MANAGER_PACKAGES.any { pkg ->
+        runCatching {
+            context.packageManager.getPackageInfo(pkg, 0)
+            true
+        }.getOrDefault(false)
+    }
 
     private val mutex = Mutex()
 
@@ -192,6 +287,38 @@ class RootManager(
          * off; anything else reports "unknown" without touching `su`.
          */
         fun mayProbe(settings: HubSettings): Boolean = settings.allowRoot && !settings.safeMode
+
+        /** Marker [run] writes when the process could not be started at all. */
+        private const val START_FAILURE = "Could not start su"
+
+        /** Long enough for someone to read and answer the prompt in their superuser app. */
+        const val ACTIVE_TIMEOUT_MS = 30_000L
+
+        /** The startup check nobody asked for must not hang: it only confirms a known grant. */
+        const val QUIET_TIMEOUT_MS = 8_000L
+
+        const val ROOT_CHECK_ID = "hub"
+        const val ROOT_CHECK_NAME = "Hub root check"
+
+        private val SU_DIRECTORIES = listOf(
+            "/system/bin",
+            "/system/xbin",
+            "/sbin",
+            "/su/bin",
+            "/debug_ramdisk",
+            "/data/adb/ksu/bin",
+            "/data/adb/ap/bin",
+        )
+
+        private val ROOT_MANAGER_PACKAGES = listOf(
+            "com.topjohnwu.magisk",
+            "io.github.vvb2060.magisk",
+            "me.weishu.kernelsu",
+            "com.rifsxd.ksunext",
+            "me.bmax.apatch",
+            "eu.chainfire.supersu",
+            "com.koushikdutta.superuser",
+        )
 
         private const val PROBE_TTL_MS = 60_000L
         private const val MAX_OUTPUT_CHARS = 64 * 1024

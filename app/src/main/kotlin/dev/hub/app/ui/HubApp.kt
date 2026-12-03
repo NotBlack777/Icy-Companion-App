@@ -18,6 +18,8 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -150,6 +152,8 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
     LaunchedEffect(Unit) {
         vm.startAutoUpdate()
         vm.startAppUpdateCheck()
+        // Passive only: this cannot pop a superuser prompt unless Hub was already allowed.
+        vm.startRootCheck()
     }
 
     // Which extensions have a kept-aside previous version is a disk fact, so it is re-read
@@ -215,7 +219,7 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
                 if (current.isTab) {
-                    HubBottomBar(current) { route = it }
+                    HubBottomBar(current, updateAvailable = vm.appUpdate.available != null) { route = it }
                 }
             },
             floatingActionButton = {
@@ -271,7 +275,8 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                         extensions = extensions,
                         cachedExtensions = cache.entries,
                         autoCacheLimitMb = vm.autoCacheLimitMb,
-                        rootStatus = vm.rootStatus,
+                        rootCheck = vm.rootCheck,
+                        rootChecking = vm.rootChecking,
                         rootLog = rootLog,
                         installedBytes = vm.installedBytes,
                         appUpdate = vm.appUpdate,
@@ -288,6 +293,7 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                                 appUpdateNotifications = vm::setAppUpdateNotifications,
                                 checkAppUpdate = vm::checkAppUpdate,
                                 downloadAppUpdate = vm::downloadAppUpdate,
+                                cancelAppDownload = vm::cancelAppDownload,
                                 installAppUpdate = vm::installAppUpdate,
                                 safeMode = vm::setSafeMode,
                                 allowRoot = vm::setAllowRoot,
@@ -303,7 +309,8 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                                 githubToken = vm::setGithubToken,
                                 clearCache = vm::clearCache,
                                 restoreSamples = vm::restoreBundledSamples,
-                                refreshRoot = vm::refreshRootStatus,
+                                checkRoot = vm::checkRoot,
+                                cancelRootCheck = vm::cancelRootCheck,
                                 clearRootLog = vm::clearRootLog,
                                 managePermissions = { extension ->
                                     permissionsReturn = Route.Settings
@@ -383,7 +390,11 @@ private fun KeepInCacheDialog(
 }
 
 @Composable
-private fun HubBottomBar(current: Route, onSelect: (Route) -> Unit) {
+private fun HubBottomBar(
+    current: Route,
+    updateAvailable: Boolean,
+    onSelect: (Route) -> Unit,
+) {
     NavigationBar(
         // Slightly translucent so the ambient backdrop continues behind the bar.
         containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
@@ -391,7 +402,13 @@ private fun HubBottomBar(current: Route, onSelect: (Route) -> Unit) {
     ) {
         BottomTab("Home", Icons.Default.Home, current is Route.Home) { onSelect(Route.Home) }
         BottomTab("Store", Icons.Default.ShoppingCart, current is Route.Store) { onSelect(Route.Store) }
-        BottomTab("Settings", Icons.Default.Settings, current is Route.Settings) { onSelect(Route.Settings) }
+        // The badge is the quiet signal that a newer Hub release is waiting in Settings → Updater.
+        BottomTab(
+            label = "Settings",
+            icon = Icons.Default.Settings,
+            selected = current is Route.Settings,
+            showBadge = updateAvailable,
+        ) { onSelect(Route.Settings) }
     }
 }
 
@@ -400,12 +417,17 @@ private fun androidx.compose.foundation.layout.RowScope.BottomTab(
     label: String,
     icon: ImageVector,
     selected: Boolean,
+    showBadge: Boolean = false,
     onClick: () -> Unit,
 ) {
     NavigationBarItem(
         selected = selected,
         onClick = onClick,
-        icon = { Icon(icon, contentDescription = label) },
+        icon = {
+            BadgedBox(
+                badge = { if (showBadge) Badge() },
+            ) { Icon(icon, contentDescription = label) }
+        },
         label = { Text(label) },
     )
 }

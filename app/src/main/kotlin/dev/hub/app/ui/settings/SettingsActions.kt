@@ -19,6 +19,7 @@ class SettingsActions(
     val appUpdateNotifications: (Boolean) -> Unit,
     val checkAppUpdate: () -> Unit,
     val downloadAppUpdate: () -> Unit,
+    val cancelAppDownload: () -> Unit,
     val installAppUpdate: () -> Unit,
     val safeMode: (Boolean) -> Unit,
     val allowRoot: (Boolean) -> Unit,
@@ -34,7 +35,9 @@ class SettingsActions(
     val githubToken: (String) -> Unit,
     val clearCache: () -> Unit,
     val restoreSamples: () -> Unit,
-    val refreshRoot: () -> Unit,
+    /** Runs one `su -c id` so the superuser app can show its request. */
+    val checkRoot: () -> Unit,
+    val cancelRootCheck: () -> Unit,
     val clearRootLog: () -> Unit,
     val managePermissions: (InstalledExtension) -> Unit,
     val uninstall: (InstalledExtension) -> Unit,

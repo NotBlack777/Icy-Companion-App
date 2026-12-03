@@ -1,9 +1,11 @@
 package dev.hub.app.ui
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.provider.Settings
 import android.widget.Toast
 import android.os.Build
 
@@ -87,6 +89,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import dev.hub.app.BuildConfig
@@ -106,7 +109,11 @@ import dev.hub.app.install.AppUpdate
 import dev.hub.app.install.AppUpdateState
 import dev.hub.app.plugin.CachedExtensionInfo
 import dev.hub.app.root.RootAuditEntry
-import dev.hub.app.root.RootManager
+import dev.hub.app.root.RootCheck
+import dev.hub.app.root.RootState
+import dev.hub.app.root.canAskAgain
+import dev.hub.app.root.followUp
+import dev.hub.app.root.headline
 import dev.hub.app.ui.settings.SettingEntry
 import dev.hub.app.ui.settings.SettingsActions
 import dev.hub.app.ui.settings.SettingsCatalog
@@ -127,7 +134,8 @@ fun SettingsScreen(
     extensions: List<InstalledExtension>,
     cachedExtensions: List<CachedExtensionInfo>,
     autoCacheLimitMb: Int,
-    rootStatus: RootManager.Status,
+    rootCheck: RootCheck?,
+    rootChecking: Boolean,
     rootLog: List<RootAuditEntry>,
     installedBytes: Long,
     appUpdate: AppUpdateState,
@@ -148,8 +156,9 @@ fun SettingsScreen(
     val displayModes = remember(context) { DisplayTuning.modes(context.findActivity()) }
 
     LaunchedEffect(Unit) {
+        // Storage is a disk fact worth re-reading; root is deliberately not re-checked here,
+        // because opening Settings must never run su. The Check root button does that.
         actions.refreshStorage()
-        actions.refreshRoot()
     }
 
     val openCategory = SettingsCategory.fromId(openCategoryId)
@@ -193,7 +202,8 @@ fun SettingsScreen(
                 extensions = extensions,
                 cached = cachedExtensions,
                 autoCacheLimitMb = autoCacheLimitMb,
-                rootStatus = rootStatus,
+                rootCheck = rootCheck,
+                rootChecking = rootChecking,
                 rootLog = rootLog,
                 installedBytes = installedBytes,
                 appUpdate = appUpdate,
@@ -466,7 +476,8 @@ private class SettingsPage(
     val extensions: List<InstalledExtension>,
     val cached: List<CachedExtensionInfo>,
     val autoCacheLimitMb: Int,
-    val rootStatus: RootManager.Status,
+    val rootCheck: RootCheck?,
+    val rootChecking: Boolean,
     val rootLog: List<RootAuditEntry>,
     val installedBytes: Long,
     val appUpdate: AppUpdateState,
@@ -646,23 +657,9 @@ private fun EntryContent(entry: SettingEntry, page: SettingsPage) {
             onCheckedChange = page.actions.allowRoot,
         )
 
-        "security.root-status" -> SettingRow(
-            title = "Root status",
-            // Checking calls su, which can show a root-manager prompt, so it is skipped while the
-            // switch above is off. The row says so instead of leaving a dead button looking broken.
-            subtitle = if (!RootManager.mayProbe(page.settings)) {
-                "not checked: turn on the switch above"
-            } else {
-                when (page.rootStatus) {
-                    RootManager.Status.GRANTED -> "superuser is available"
-                    RootManager.Status.DENIED -> "su exists but access was denied"
-                    RootManager.Status.UNAVAILABLE -> "no su binary found"
-                    RootManager.Status.UNKNOWN -> "not checked yet"
-                }
-            },
-        ) {
-            TextButton(onClick = page.actions.refreshRoot) { Text("Recheck") }
-        }
+        // Hub's own root access, not the per-extension permission: the switch above stays the
+        // user's decision, and a successful check only points at it.
+        "security.root-status" -> RootStatusEntry(page)
 
         "security.root-log" -> SettingRow(
             title = "Root audit log",
@@ -1008,25 +1005,64 @@ private fun InstalledListEntry(page: SettingsPage) {
 // -------------------------------------------------------------------------------------------
 
 @Composable
+private fun RootStatusEntry(page: SettingsPage) {
+    val check = page.rootCheck
+    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Text("Root status", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = check?.state?.headline() ?: "Not checked yet",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = if (check?.state == RootState.ALLOWED) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
+        )
+        check?.reason?.takeIf { it.isNotBlank() }?.let { reason ->
+            Spacer(Modifier.height(2.dp))
+            Text(reason, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        check?.state?.followUp()?.let { hint ->
+            Spacer(Modifier.height(4.dp))
+            Text(hint, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(8.dp))
+        if (page.rootChecking) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.size(8.dp))
+                Text("Waiting for your answer…", fontSize = 12.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = page.actions.cancelRootCheck) { Text("Cancel") }
+            }
+        } else {
+            Button(onClick = page.actions.checkRoot) {
+                Text(if (check == null || check.state.canAskAgain()) "Check root" else "Check again")
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "This runs one harmless command (id) through su so your superuser app can show its " +
+                    "request. It never turns on the switch above for you.",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
 private fun AppUpdateNotificationEntry(page: SettingsPage) {
     val context = LocalContext.current
-    // Asked once when the switch is turned on. Android 13+ silently drops notifications until
-    // this permission is granted, so a switch that did not ask would look broken.
-    var granted by remember {
-        mutableStateOf(
-            Build.VERSION.SDK_INT < 33 ||
-                ContextCompat.checkSelfPermission(
-                    context,
-                    Manifest.permission.POST_NOTIFICATIONS,
-                ) == PackageManager.PERMISSION_GRANTED,
-        )
-    }
-    val launcher = rememberLauncherForActivityResult(
+    // The switch has to show Android's answer, not just the saved preference: with notifications
+    // blocked, a switch that reads ON promises something Hub cannot do.
+    var allowed by remember { mutableStateOf(notificationsAllowed(context)) }
+    val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) { allowed ->
-        granted = allowed
-        page.actions.appUpdateNotifications(allowed)
-        if (!allowed) {
+    ) { granted ->
+        allowed = notificationsAllowed(context)
+        page.actions.appUpdateNotifications(granted && allowed)
+        if (!granted) {
             Toast.makeText(
                 context,
                 "Notifications are blocked for Hub in system settings.",
@@ -1034,22 +1070,62 @@ private fun AppUpdateNotificationEntry(page: SettingsPage) {
             ).show()
         }
     }
-    SwitchRow(
-        title = "Enable update notifications",
-        subtitle = if (Build.VERSION.SDK_INT >= 33 && !granted) {
-            "Android has not allowed Hub to post notifications yet."
-        } else {
-            "Shows a notification when a newer Hub release is found."
-        },
-        checked = page.settings.appUpdateNotifications,
-        onCheckedChange = { enabled ->
-            if (enabled && Build.VERSION.SDK_INT >= 33 && !granted) {
-                launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            } else {
-                page.actions.appUpdateNotifications(enabled)
+    val settingsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) {
+        // Coming back from the system page: trust what Android says now.
+        allowed = notificationsAllowed(context)
+        if (allowed) page.actions.appUpdateNotifications(true)
+    }
+
+    val wantsNotifications = page.settings.appUpdateNotifications && allowed
+    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Enable update notifications", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = if (allowed) {
+                        "Shows one notification for each new Hub version, never repeated."
+                    } else {
+                        "Android has not allowed Hub to post notifications yet."
+                    },
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-        },
-    )
+            Switch(
+                checked = wantsNotifications,
+                onCheckedChange = { enabled ->
+                    if (!enabled) {
+                        allowed = notificationsAllowed(context)
+                        page.actions.appUpdateNotifications(false)
+                    } else if (notificationsAllowed(context)) {
+                        allowed = true
+                        page.actions.appUpdateNotifications(true)
+                    } else if (
+                        Build.VERSION.SDK_INT >= 33 &&
+                        ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.POST_NOTIFICATIONS,
+                        ) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        // Android 13+ asks once; a denial leaves the switch off (bug fix).
+                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        // Permission granted but the channel or app is blocked: only Android can fix it.
+                        settingsLauncher.launch(notificationSettingsIntent(context))
+                    }
+                },
+            )
+        }
+        if (!wantsNotifications) {
+            Spacer(Modifier.height(4.dp))
+            TextButton(onClick = { settingsLauncher.launch(notificationSettingsIntent(context)) }) {
+                Text("Open system settings")
+            }
+        }
+    }
 }
 
 @Composable
@@ -1057,8 +1133,10 @@ private fun UpdateDownloadControls(page: SettingsPage, update: AppUpdate) {
     val download = page.appDownload
     when {
         download.downloading -> {
-            val fraction = if (download.total > 0) {
-                (download.downloaded.toFloat() / download.total).coerceIn(0f, 1f)
+            // The server's size wins when it sent one; the release asset size is the fallback.
+            val total = if (download.total > 0) download.total else update.apkBytes
+            val fraction = if (total > 0) {
+                (download.downloaded.toFloat() / total).coerceIn(0f, 1f)
             } else {
                 0f
             }
@@ -1067,24 +1145,33 @@ private fun UpdateDownloadControls(page: SettingsPage, update: AppUpdate) {
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(4.dp))
-            Text(
-                text = if (download.total > 0) {
-                    "Downloading ${formatBytes(download.downloaded)} of ${formatBytes(download.total)}"
-                } else {
-                    "Downloading ${formatBytes(download.downloaded)}"
-                },
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = buildString {
+                        append((fraction * 100).toInt())
+                        append("% · ")
+                        append(formatBytes(download.downloaded))
+                        if (total > 0) {
+                            append(" of ")
+                            append(formatBytes(total))
+                        }
+                    },
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = page.actions.cancelAppDownload) { Text("Cancel") }
+            }
         }
 
         download.ready -> {
             Button(onClick = page.actions.installAppUpdate) { Text("Install update") }
             Spacer(Modifier.height(4.dp))
             Text(
-                "Android shows its own confirmation screen before anything is installed. " +
-                    "Hub never installs silently. If Android asks, allow Hub to install unknown apps " +
-                    "and tap Install again.",
+                "Checked against the size and SHA-256 GitHub published and against Hub's own " +
+                    "signing key. Android shows its own confirmation screen before anything is " +
+                    "installed, and Hub never installs silently. If Android asks, allow Hub to " +
+                    "install unknown apps and tap Install again.",
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1186,6 +1273,15 @@ private fun AppUpdateCheckEntry(page: SettingsPage) {
         }
     }
 }
+
+/** Android's own answer about whether Hub may post notifications, not the saved preference. */
+private fun notificationsAllowed(context: Context): Boolean =
+    NotificationManagerCompat.from(context).areNotificationsEnabled()
+
+private fun notificationSettingsIntent(context: Context): Intent =
+    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
 /** Opens the release page; a device with no browser gets a message instead of a crash. */
 private fun openRelease(context: android.content.Context, url: String) {

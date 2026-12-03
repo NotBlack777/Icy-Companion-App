@@ -31,6 +31,10 @@ object HubKeys {
     val APP_AUTO_CHECK = booleanPreferencesKey("app_auto_check")
     val APP_UPDATE_NOTIFICATIONS = booleanPreferencesKey("app_update_notifications")
     val APP_UPDATE_CHECK_AT = longPreferencesKey("app_update_check_at")
+    /** The last Hub version a system notification was posted for. */
+    val APP_NOTIFIED_VERSION = stringPreferencesKey("app_notified_version")
+    /** Whether a root check ever succeeded, so startup may verify it with one quiet `id`. */
+    val ROOT_LAST_GRANTED = booleanPreferencesKey("root_last_granted")
     val CACHE_AUTO = booleanPreferencesKey("cache_auto")
     val CACHE_LIMIT_MB = intPreferencesKey("cache_limit_mb")
     val CACHE_CHOICES = stringPreferencesKey("cache_choices")

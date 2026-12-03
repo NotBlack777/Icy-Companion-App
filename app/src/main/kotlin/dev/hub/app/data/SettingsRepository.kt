@@ -64,6 +64,13 @@ data class HubSettings(
     val appAutoCheck: Boolean = true,
     /** Posts a system notification when a newer Hub release is found. */
     val appUpdateNotifications: Boolean = true,
+    /**
+     * True once a root check succeeded. The startup check uses it to decide whether one quiet
+     * `id` may run: Hub only ever asks for root at startup when it was already allowed before.
+     */
+    val rootLastGranted: Boolean = false,
+    /** The release Hub already notified about, so one version is never announced twice. */
+    val appNotifiedVersion: String = "",
 )
 
 class SettingsRepository(
@@ -98,6 +105,8 @@ class SettingsRepository(
                 showFps = prefs[HubKeys.SHOW_FPS] ?: false,
                 appAutoCheck = prefs[HubKeys.APP_AUTO_CHECK] ?: true,
                 appUpdateNotifications = prefs[HubKeys.APP_UPDATE_NOTIFICATIONS] ?: true,
+                rootLastGranted = prefs[HubKeys.ROOT_LAST_GRANTED] ?: false,
+                appNotifiedVersion = prefs[HubKeys.APP_NOTIFIED_VERSION].orEmpty(),
             )
         }
         .distinctUntilChanged()
@@ -200,6 +209,11 @@ class SettingsRepository(
         store.edit { it[HubKeys.APP_UPDATE_NOTIFICATIONS] = enabled }
 
     /** When Hub last checked its own releases, `0` when it never ran. */
+    suspend fun setRootLastGranted(granted: Boolean) =
+        store.edit { it[HubKeys.ROOT_LAST_GRANTED] = granted }
+
+    suspend fun setAppNotifiedVersion(version: String) = store.edit { it[HubKeys.APP_NOTIFIED_VERSION] = version }
+
     suspend fun lastAppUpdateCheck(): Long = store.data.first()[HubKeys.APP_UPDATE_CHECK_AT] ?: 0L
 
     suspend fun setLastAppUpdateCheck(timestamp: Long) =
