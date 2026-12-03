@@ -35,22 +35,55 @@ class AppUpdateInstaller(
 
     private val appContext = context.applicationContext
 
-    /** Downloads into `cache/updates/`, reusing a previous download of the same version. */
+    /**
+     * Downloads into `cache/updates/`, using a unique file per attempt so a cancelled download
+     * does not affect a replacement attempt for a different release. A previous finished download
+     * of the same version is reused if it still exists.
+     */
     suspend fun download(update: AppUpdate, onProgress: (Long, Long) -> Unit = { _, _ -> }): File {
         val url = update.apkUrl
             ?: throw HubException("That release has no .apk file attached, so Hub cannot download it.")
         val dir = File(appContext.cacheDir, "updates")
         if (!dir.exists() && !dir.mkdirs()) throw HubException("Hub could not create a folder for the update.")
-        val target = File(dir, updateFileName(update.version))
-        if (target.isFile && target.length() > 0) return target
-        // Bounded: only the update being downloaded is kept.
-        dir.listFiles()?.filter { it.isFile && it.name.endsWith(".apk") }?.forEach { it.delete() }
+        // Reuse a previous finished download of the same version if it still exists.
+        val reused = File(dir, updateFileName(update.version))
+        if (reused.isFile && reused.length() > 0) return reused
+        // Unique file per attempt: a cancelled or failed download cannot clobber a different
+        // release's file, and a retry for the same release gets a fresh file.
+        val target = File(dir, "${updateFileName(update.version)}.${System.currentTimeMillis()}.apk")
+        // Bounded: only old partial downloads are cleaned, never a file belonging to another
+        // attempt that may still be in flight.
+        cleanupOldDownloads(dir, update.version)
         return try {
             github.download(url, target, maxBytes = MAX_APK_BYTES, onProgress = onProgress)
+            // On success, move the unique file to the canonical name so a later attempt can reuse it.
+            if (!target.renameTo(reused)) {
+                // Fallback: copy and delete the unique file.
+                target.copyTo(reused, overwrite = true)
+                target.delete()
+            }
+            reused
         } catch (e: CancellationException) {
             // A cancelled download must not look like a finished one next time.
             target.delete()
             throw e
+        }
+    }
+
+    /**
+     * Removes partial downloads for versions other than [currentVersion], so a cancelled download
+     * of one release does not leave debris that confuses a different release's attempt. Files that
+     * match the current version's canonical name are preserved (they may be a finished download).
+     */
+    private fun cleanupOldDownloads(dir: File, currentVersion: String) {
+        val canonicalName = updateFileName(currentVersion)
+        dir.listFiles()?.filter { it.isFile && it.name.endsWith(".apk") }?.forEach { file ->
+            // Skip the canonical file for the current version (it may be a finished download).
+            if (file.name == canonicalName) return@forEach
+            // Skip unique attempt files for the current version (a retry may still be in flight).
+            if (file.name.startsWith(canonicalName)) return@forEach
+            // Remove everything else: partial downloads for other versions.
+            file.delete()
         }
     }
 
@@ -101,10 +134,12 @@ class AppUpdateInstaller(
 
     /** Forgets a partial or rejected download, so the next attempt starts clean. */
     fun discardDownload(update: AppUpdate) {
-        runCatching { downloadedFile(update)?.delete() }
-        runCatching {
-            File(File(appContext.cacheDir, "updates"), updateFileName(update.version)).delete()
-        }
+        val dir = File(appContext.cacheDir, "updates")
+        val canonicalName = updateFileName(update.version)
+        // Delete the canonical file for this version (the finished download).
+        runCatching { File(dir, canonicalName).delete() }
+        // Delete any unique attempt files for this version (partial/cancelled downloads).
+        dir.listFiles()?.filter { it.isFile && it.name.endsWith(".apk") && it.name.startsWith(canonicalName) }?.forEach { it.delete() }
     }
 
     fun canRequestInstall(): Boolean =
