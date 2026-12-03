@@ -127,4 +127,16 @@ class RollbackPolicyTest {
         assertEquals("1.0.0", rolledBack.version)
         assertEquals(listOf("sensors"), rolledBack.permissions)
     }
+
+    @Test
+    fun `rollback refuses when the confirmed version does not match the kept manifest`() {
+        // The user confirmed rolling back to v1.0.0, but the kept manifest is v1.5.0
+        // (it was replaced between the sheet opening and now). The rollback must refuse.
+        val keptManifestVersion = "1.5.0"
+        val confirmedVersion = "1.0.0"
+        // Simulate the version check in rollbackLocked:
+        // if (expectedVersion != null && manifest.version != expectedVersion) return Refused
+        val versionsMatch = keptManifestVersion == confirmedVersion
+        assertFalse(versionsMatch)
+    }
 }

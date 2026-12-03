@@ -251,7 +251,7 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                             route = Route.Permissions(extension.id)
                         },
                         previousVersions = vm.previousVersions,
-                        onRollback = vm::rollback,
+                        onRollback = { extension, version -> vm.rollback(extension, version) },
                         onSetAutoUpdate = vm::setExtensionAutoUpdate,
                         cachedBytes = cachedBytes,
                         cacheChoices = settings.cacheChoices,

@@ -93,7 +93,7 @@ fun HomeScreen(
     onRevokePermission: (InstalledExtension, String) -> Unit,
     onManagePermissions: (InstalledExtension) -> Unit,
     previousVersions: Map<String, String>,
-    onRollback: (InstalledExtension) -> Unit,
+    onRollback: (InstalledExtension, String) -> Unit,
     onSetAutoUpdate: (InstalledExtension, Boolean) -> Unit,
     onRemoveFromCache: (String, String) -> Unit,
     onCacheChoice: (String, CacheBehavior) -> Unit,
@@ -402,7 +402,7 @@ fun HomeScreen(
             confirmButton = {
                 TextButton(onClick = {
                     rollbackFor = null
-                    onRollback(extension)
+                    onRollback(extension, version)
                 }) { Text("Roll back") }
             },
             dismissButton = {

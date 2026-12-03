@@ -39,11 +39,26 @@ class ExtensionRollback(
     fun previousVersion(extension: InstalledExtension): String? =
         readManifest(extension.id)?.version
 
-    suspend fun rollback(extension: InstalledExtension): Result = withContext(Dispatchers.IO) {
-        rollbackLocked(extension)
-    }
+    /**
+     * Rolls back to the version kept aside for [extension]. [expectedVersion] is the version
+     * the user confirmed in the UI; if the kept manifest's version does not match, the rollback
+     * is refused so a stale confirmation cannot roll back to the wrong version.
+     */
+    suspend fun rollback(extension: InstalledExtension, expectedVersion: String): Result =
+        withContext(Dispatchers.IO) {
+            rollbackLocked(extension, expectedVersion)
+        }
 
-    private suspend fun rollbackLocked(extension: InstalledExtension): Result {
+    /**
+     * Rolls back without version verification. Used by the refresh path that only needs the
+     * current previous version.
+     */
+    suspend fun rollbackUnverified(extension: InstalledExtension): Result =
+        withContext(Dispatchers.IO) {
+            rollbackLocked(extension, null)
+        }
+
+    private suspend fun rollbackLocked(extension: InstalledExtension, expectedVersion: String?): Result {
         val previousDir = storage.previousDir(extension.id)
         val manifest = readManifest(extension.id)
             ?: return Result.Refused(
@@ -52,6 +67,16 @@ class ExtensionRollback(
             )
         if (manifest.id != extension.id) {
             return Result.Refused("The copy kept for rollback belongs to another extension, so Hub left everything alone.")
+        }
+        // If the caller passed a version they confirmed in the UI, verify the kept manifest
+        // matches before proceeding. This prevents a stale confirmation from rolling back to
+        // the wrong version when the kept copy was replaced between the sheet opening and now.
+        if (expectedVersion != null && manifest.version != expectedVersion) {
+            return Result.Refused(
+                "Hub kept v${manifest.version} for rollback, not v$expectedVersion. " +
+                    "The version to roll back to changed since you confirmed. Tap Roll back again " +
+                    "to confirm the current version.",
+            )
         }
         val apk = File(previousDir, ExtensionStorage.APK_NAME)
         if (!apk.isFile || apk.length() == 0L) {

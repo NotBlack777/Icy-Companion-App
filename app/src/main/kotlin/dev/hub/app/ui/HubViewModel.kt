@@ -293,10 +293,19 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    /** Restores the version kept aside by the last update, keeping the extension's data. */
-    fun rollback(extension: InstalledExtension) {
+    /**
+     * Restores the version kept aside by the last update, keeping the extension's data.
+     * [confirmedVersion] is the version the user confirmed in the UI; if the kept manifest's
+     * version does not match, the rollback is refused so a stale confirmation cannot roll back
+     * to the wrong version.
+     */
+    fun rollback(extension: InstalledExtension, confirmedVersion: String? = null) {
         viewModelScope.launch {
-            val result = container.rollback.rollback(extension)
+            val result = if (confirmedVersion != null) {
+                container.rollback.rollback(extension, confirmedVersion)
+            } else {
+                container.rollback.rollbackUnverified(extension)
+            }
             when (result) {
                 is dev.hub.app.install.ExtensionRollback.Result.Done -> {
                     // The code on disk changed, so a cached session must not survive.
