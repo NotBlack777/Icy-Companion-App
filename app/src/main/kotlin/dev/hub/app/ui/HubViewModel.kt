@@ -788,6 +788,8 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
             } catch (e: CancellationException) {
                 container.appUpdateInstaller.discardDownload(update)
                 appDownload = AppDownloadState(error = "Download cancelled.")
+                // Cancellation must keep propagating; the state above is only for the UI.
+                throw e
             } catch (e: HubException) {
                 appDownload = AppDownloadState(error = e.message)
             } catch (e: Exception) {
