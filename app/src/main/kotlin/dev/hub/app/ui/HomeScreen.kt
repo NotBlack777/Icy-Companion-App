@@ -289,9 +289,9 @@ fun HomeScreen(
                         Text("Don't auto-update this extension", fontSize = 15.sp)
                         Text(
                             text = if (live.autoUpdate) {
-                                "Pinned: keep v${live.version} until you update by hand."
+                                "Automatic updates on: Hub will replace this version when a new one is ready."
                             } else {
-                                "Off: Hub will not replace this version by itself."
+                                "Pinned: keep v${live.version} until you update by hand."
                             },
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
