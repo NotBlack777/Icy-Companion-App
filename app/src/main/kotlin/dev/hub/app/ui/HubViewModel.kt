@@ -755,10 +755,17 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
                 // announced at most once, however often the check runs.
                 val current = container.settings.current()
                 val alreadyAnnounced = current.appNotifiedVersion == update.version
-                if (current.appUpdateNotifications && container.updateNotifier.canPostNotifications()) {
+                if (current.appUpdateNotifications) {
                     if (!alreadyAnnounced) {
-                        container.updateNotifier.notify(update)
-                        container.settings.setAppNotifiedVersion(update.version)
+                        // Only record the announcement if the notification can actually be posted.
+                        // A blocked notification must not count as announced.
+                        if (container.updateNotifier.notifyAndReportPost(update)) {
+                            container.settings.setAppNotifiedVersion(update.version)
+                        } else {
+                            // The app setting is on but Android blocks notifications: use the
+                            // snackbar so the user still sees the update is available.
+                            message = "Hub ${update.version} is available."
+                        }
                     }
                 } else {
                     message = "Hub ${update.version} is available."
