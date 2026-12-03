@@ -413,9 +413,14 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    /** Turns every permission the manifest declares on, asking Android once for the OS ones. */
+    /**
+     * Turns every non-root permission the manifest declares on, asking Android once for the OS
+     * ones. ROOT is excluded: it always goes through the dedicated confirmation dialog on the
+     * permission page, never through "Allow all".
+     */
     fun allowAllPermissions(extension: InstalledExtension) {
         val requested = permissionEditor?.takeIf { it.extensionId == extension.id }?.requested.orEmpty()
+            .filter { it != HubPermission.ROOT }
         if (requested.isEmpty()) return
         val missingAndroid = requested
             .filterNot { container.androidPermissionGranted(it) }
