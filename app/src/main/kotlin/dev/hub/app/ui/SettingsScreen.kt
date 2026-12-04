@@ -107,6 +107,7 @@ import dev.hub.app.display.DisplayTuning
 import dev.hub.app.display.findActivity
 import dev.hub.app.install.AppUpdate
 import dev.hub.app.install.AppUpdateState
+import dev.hub.app.install.apkChecksSummary
 import dev.hub.app.plugin.CachedExtensionInfo
 import dev.hub.app.root.RootAuditEntry
 import dev.hub.app.root.RootCheck
@@ -1168,16 +1169,11 @@ private fun UpdateDownloadControls(page: SettingsPage, update: AppUpdate) {
         download.ready -> {
             Button(onClick = page.actions.installAppUpdate) { Text("Install update") }
             Spacer(Modifier.height(4.dp))
-            val digestLine = if (update.apkDigest != null) {
-                "and the SHA-256 GitHub published for it"
-            } else {
-                "and the size GitHub published for it"
-            }
             Text(
-                "Checked against the size and $digestLine and against Hub's own " +
-                    "signing key. Android shows its own confirmation screen before anything is " +
-                    "installed, and Hub never installs silently. If Android asks, allow Hub to " +
-                    "install unknown apps and tap Install again.",
+                "Checked against ${apkChecksSummary(update.apkDigest != null, update.apkBytes > 0)}. " +
+                    "Android shows its own confirmation screen before anything is installed: " +
+                    "tap Install update there to finish, and Hub never installs silently. If " +
+                    "Android asks, allow Hub to install unknown apps and tap Install again.",
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
