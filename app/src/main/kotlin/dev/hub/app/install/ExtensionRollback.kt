@@ -7,6 +7,7 @@ import dev.hub.app.data.PublisherKeys
 import dev.hub.app.plugin.ExtensionStorage
 import java.io.File
 import kotlin.concurrent.withLock
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -132,18 +133,41 @@ class ExtensionRollback(
         // derives the rolled-back permissions from the CURRENT stored record and preserves the
         // current autoUpdate, enabled and other fields, so a stale Home-sheet snapshot cannot
         // overwrite the user's latest settings.
-        val saved = repository.commitRollback(
-            extension = extension.copy(
-                name = manifest.name,
-                version = manifest.version,
-                entryClass = manifest.entryClass,
-                icon = manifest.icon.ifBlank { extension.icon },
-                author = manifest.author.ifBlank { extension.author },
-                description = manifest.description.ifBlank { extension.description },
-            ),
-            manifestPermissionIds = manifest.permissionIds,
-            expectedPinnedKey = extension.publisherKey,
-        )
+        // The swap above is not undone by a failed registry write on its own: until the record
+        // is replaced, the registry still describes the newer version while the older files are
+        // live. A throw or a cancellation must therefore put the newer files back, or the two
+        // disagree until the next install.
+        val saved = try {
+            repository.commitRollback(
+                extension = extension.copy(
+                    name = manifest.name,
+                    version = manifest.version,
+                    entryClass = manifest.entryClass,
+                    icon = manifest.icon.ifBlank { extension.icon },
+                    author = manifest.author.ifBlank { extension.author },
+                    description = manifest.description.ifBlank { extension.description },
+                ),
+                manifestPermissionIds = manifest.permissionIds,
+                expectedPinnedKey = extension.publisherKey,
+            )
+        } catch (e: CancellationException) {
+            storage.installLock(extension.id).withLock { storage.abortRollback(extension.id) }
+            throw e
+        } catch (e: Exception) {
+            // A recoverable write failure is reported like a refused write; the newer files are
+            // put back first so the registry and the files still describe the same version.
+            val restored = storage.installLock(extension.id).withLock {
+                storage.abortRollback(extension.id)
+            }
+            return Result.Refused(
+                if (restored) {
+                    "${extension.name} could not be rolled back, so nothing changed."
+                } else {
+                    "${extension.name} could not be rolled back, and the newer files could not be " +
+                        "put back. Open the extension and install the release again."
+                },
+            )
+        }
         if (!saved) {
             val restored = storage.installLock(extension.id).withLock { storage.abortRollback(extension.id) }
             return Result.Refused(
