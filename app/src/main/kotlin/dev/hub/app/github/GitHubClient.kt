@@ -5,6 +5,8 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -73,6 +75,8 @@ class GitHubClient(private val tokenProvider: suspend () -> String) {
                                 throw HubException("That download is larger than Hub's ${maxBytes / 1_048_576} MB limit for plugins.")
                             }
                             output.write(buffer, 0, read)
+                            // A cancelled download stops here instead of finishing into the cache.
+                            currentCoroutineContext().ensureActive()
                             onProgress(downloaded, if (total > 0) total else -1L)
                         }
                     }

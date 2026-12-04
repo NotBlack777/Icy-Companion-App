@@ -10,6 +10,11 @@ data class AppUpdate(
     val version: String,
     val releaseUrl: String,
     val notes: String,
+    /** Direct download URL of the release's .apk asset, null when the release has none. */
+    val apkUrl: String? = null,
+    val apkBytes: Long = 0L,
+    /** GitHub's `sha256:` digest of the asset, null when the release does not publish one. */
+    val apkDigest: String? = null,
 )
 
 /**
@@ -27,9 +32,9 @@ data class AppUpdateState(
 /**
  * Checks Hub's own GitHub repository for a newer release.
  *
- * This never downloads or installs anything: Android requires the user to approve a package
- * install, and an app that silently replaced itself would defeat that. The release page opens in
- * the browser, where the user can download the APK and install it as an update.
+ * Checking is separate from installing. The APK is only downloaded when the user asks, and the
+ * finished file is handed to Android's package installer, which always shows its own confirmation:
+ * Hub never installs anything silently.
  */
 class AppUpdateChecker(private val github: GitHubClient) {
 
@@ -47,12 +52,16 @@ class AppUpdateChecker(private val github: GitHubClient) {
         }
         if (!appUpdateAvailable(release.tagName, currentVersion)) return null
         val version = releaseVersion(release.tagName) ?: return null
+        val apk = release.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
         return AppUpdate(
             version = version,
             releaseUrl = release.htmlUrl.ifBlank {
                 "https://github.com/${APP_REPO.slug}/releases/tag/${release.tagName}"
             },
-            notes = release.body.trim(),
+            notes = cleanReleaseNotes(release.body),
+            apkUrl = apk?.downloadUrl?.takeIf { it.isNotBlank() },
+            apkBytes = apk?.size ?: 0L,
+            apkDigest = apk?.digest?.takeIf { parseSha256Digest(it) != null },
         )
     }
 

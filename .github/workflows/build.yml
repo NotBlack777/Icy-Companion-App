@@ -129,21 +129,105 @@ jobs:
           chmod +x gradlew
           ./gradlew :app:assembleRelease --stacktrace
 
-      - name: Verify the APK signature
+      # A release that Android would refuse must never be attached. This checks the file the
+      # installer will actually see: signed, aligned, the tag's version, and (when the repository
+      # variable is set) the release certificate this project has always used.
+      - name: Verify the release APK
+        env:
+          TAG: ${{ github.ref_name }}
+          EXPECTED_CERT: ${{ vars.HUB_CERT_SHA256 }}
         run: |
-          apk="app/build/outputs/apk/release/app-release.apk"
-          test -f "$apk"
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk"
-          ls -lh "$apk"
+          set -euo pipefail
+          out="app/build/outputs/apk/release"
+          apk="$out/app-release.apk"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+
+          # AGP writes app-release-unsigned.apk when no signing config was applied. That file
+          # installs nowhere, so its presence means the release build was not signed at all.
+          if [ -f "$out/app-release-unsigned.apk" ]; then
+            echo "::error::The build produced app-release-unsigned.apk, so signing was not applied."
+            exit 1
+          fi
+          if [ ! -f "$apk" ]; then
+            echo "::error::No app-release.apk was produced."
+            exit 1
+          fi
+
+          # Non-zero exit for an unsigned, tampered or unreadable APK.
+          "$tools/apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/apksigner.txt"
+          "$tools/zipalign" -c -P 16 -v 4 "$apk" > /dev/null
+
+          badging="$($tools/aapt2 dump badging "$apk")"
+          version_name=$(printf '%s\n' "$badging" | sed -n "s/^package: .*versionName='\([^']*\)'.*/\1/p")
+          version_code=$(printf '%s\n' "$badging" | sed -n "s/^package: .*versionCode='\([^']*\)'.*/\1/p")
+          expected_name="${TAG#v}"
+          if [ "$version_name" != "$expected_name" ]; then
+            echo "::error::The APK says versionName=$version_name but tag $TAG means $expected_name."
+            exit 1
+          fi
+          # Same encoding as app/build.gradle.kts: major*10000 + minor*100 + patch.
+          core="${expected_name%%-*}"
+          IFS=. read -r major minor patch <<< "$core"
+          expected_code=$((10#${major:-0} * 10000 + 10#${minor:-0} * 100 + 10#${patch:-0}))
+          if [ "$version_code" != "$expected_code" ]; then
+            echo "::error::The APK says versionCode=$version_code but tag $TAG means $expected_code."
+            exit 1
+          fi
+
+          cert=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/apksigner.txt")
+          if [ -z "$cert" ]; then
+            echo "::error::Could not read the signing certificate from the APK."
+            exit 1
+          fi
+          if [ -n "${EXPECTED_CERT:-}" ]; then
+            want=$(printf '%s' "$EXPECTED_CERT" | tr -d ': \n\r' | tr 'A-F' 'a-f')
+            if [ "$cert" != "$want" ]; then
+              echo "::error::Signed by $cert, but the repository variable HUB_CERT_SHA256 is $want. Android refuses an update whose key differs."
+              exit 1
+            fi
+          else
+            echo "::warning::HUB_CERT_SHA256 is not set, so this run only records the certificate: $cert"
+          fi
+
+          size=$(stat -c%s "$apk")
+          if [ "$size" -lt 1000000 ]; then
+            echo "::error::The APK is only $size bytes, which looks truncated."
+            exit 1
+          fi
+          sha=$(sha256sum "$apk" | cut -d' ' -f1)
+          printf '%s  app-release.apk\n' "$sha" > "$out/app-release.apk.sha256"
+
+          echo "APK_SHA256=$sha" >> "$GITHUB_ENV"
+          echo "APK_SIZE=$size" >> "$GITHUB_ENV"
+          echo "APK_CERT=$cert" >> "$GITHUB_ENV"
+
+          {
+            echo "### Hub $TAG is signed and verified"
+            echo ""
+            echo "- versionName \`$version_name\`, versionCode \`$version_code\`"
+            echo "- size \`$size\` bytes"
+            echo "- sha256 \`$sha\`"
+            echo "- certificate \`$cert\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          ls -lh "$apk" "$out/app-release.apk.sha256"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: app/build/outputs/apk/release/app-release.apk
+          files: |
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/apk/release/app-release.apk.sha256
           fail_on_unmatched_files: true
-          generate_release_notes: true
           body: |
             Hub ${{ github.ref_name }}
 
             Install `app-release.apk` on Android 8.0 or newer. The bundled Compass and 2048
             extensions are installed automatically on first launch.
+
+            - Size: `${{ env.APK_SIZE }}` bytes
+            - SHA-256: `${{ env.APK_SHA256 }}`
+            - Signing certificate SHA-256: `${{ env.APK_CERT }}`
+
+            If Android says the package looks invalid, check the downloaded file's SHA-256 against
+            the value above. An installed build signed with another key has to be uninstalled once
+            (docs/RELEASING.md).

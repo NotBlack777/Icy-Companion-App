@@ -11,6 +11,7 @@ import android.os.VibratorManager
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import dev.hub.app.data.InstalledExtension
+import dev.hub.app.data.PermissionUsageLog
 import dev.hub.app.root.RootManager
 import dev.hub.sdk.HubContext
 import dev.hub.sdk.HubPermission
@@ -33,6 +34,7 @@ class HubContextImpl(
     private val root: RootManager,
     override val filesDir: File,
     override val cacheDir: File,
+    private val usageLog: PermissionUsageLog,
     private val onClose: () -> Unit,
 ) : HubContext {
 
@@ -51,7 +53,22 @@ class HubContextImpl(
         sensorBridge.onPermissionsChanged()
     }
 
-    private val sensorBridge = HubSensorsImpl(appContext) { approvedPermissions }
+    private val sensorBridge = HubSensorsImpl(
+        context = appContext,
+        approvedProvider = { approvedPermissions },
+        onStreamStarted = { recordUsage(HubPermission.SENSORS) },
+    )
+
+    /**
+     * Notes one capability use. Only the permission id, a timestamp and whether this session was
+     * on screen are written: never arguments, values or anything the plugin handled.
+     */
+    private fun recordUsage(permission: HubPermission) {
+        val foreground = active
+        scope.launch {
+            runCatching { usageLog.record(extension.id, permission.id, foreground) }
+        }
+    }
 
     override val sensors: HubSensors get() = sensorBridge
 
@@ -84,6 +101,7 @@ class HubContextImpl(
         if (!vibrator.hasVibrator()) return
         runCatching {
             vibrator.vibrate(VibrationEffect.createOneShot(durationMs.coerceIn(1L, 1_000L), VibrationEffect.DEFAULT_AMPLITUDE))
+            recordUsage(HubPermission.VIBRATE)
         }
     }
 
@@ -120,10 +138,16 @@ class HubContextImpl(
             return
         }
         if (isPermissionGranted(permission) || permission.androidPermissions.isEmpty()) {
+            // Camera, microphone, location and notifications are only reachable through Hub's
+            // permission call, so this is the moment the capability is actually used.
+            if (permission.androidPermissions.isNotEmpty()) recordUsage(permission)
             reply(true)
             return
         }
-        permissions.request(permission.androidPermissions) { granted -> reply(granted) }
+        permissions.request(permission.androidPermissions) { granted ->
+            if (granted && permission.androidPermissions.isNotEmpty()) recordUsage(permission)
+            reply(granted)
+        }
     }
 
     override val hasRoot: Boolean
@@ -157,7 +181,7 @@ class HubContextImpl(
     @Deprecated("Blocking call. Use execAsRootAsync.")
     override fun execAsRoot(argv: List<String>, timeoutMs: Long): RootResult {
         rootBlockedReason()?.let { return RootResult(-1, "", it) }
-        return runBlockingRoot {
+        val result = runBlockingRoot {
             root.exec(
                 extension.id,
                 extension.name,
@@ -167,6 +191,8 @@ class HubContextImpl(
                 blockedReason = ::rootBlockedReason,
             )
         }
+        if (result.exitCode == 0) recordUsage(HubPermission.ROOT)
+        return result
     }
 
     override fun execAsRootAsync(
@@ -189,6 +215,7 @@ class HubContextImpl(
                     blockedReason = ::rootBlockedReason,
                 )
             }.getOrElse { RootResult(-1, "", "Could not run as root: ${it.message ?: it::class.java.simpleName}") }
+            if (result.exitCode == 0) recordUsage(HubPermission.ROOT)
             replyRoot(onResult, result)
         }
     }

@@ -48,6 +48,17 @@ class AppUpdateNotifier(private val context: Context) {
         runCatching { manager.notify(NOTIFICATION_ID, notification) }
     }
 
+    /**
+     * Posts a notification for [update] and returns true only when it was actually posted.
+     * The caller can use the return value to record that this version was announced.
+     */
+    fun notifyAndReportPost(update: AppUpdate): Boolean {
+        notify(update)
+        // Re-check: the notify() call above returns early if canPostNotifications() is false,
+        // so a blocked notification must not count as announced.
+        return canPostNotifications()
+    }
+
     /** False on Android 13+ until the user has allowed Hub to post notifications. */
     fun canPostNotifications(): Boolean =
         Build.VERSION.SDK_INT < 33 ||

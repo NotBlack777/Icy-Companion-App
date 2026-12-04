@@ -44,6 +44,9 @@ class ExtensionStorage(context: Context) {
 
     fun manifestFile(id: String): File = File(dirFor(id), MANIFEST_NAME)
 
+    /** The detached signature an install shipped with, kept so a rollback can re-verify it. */
+    fun signatureFile(id: String): File = File(dirFor(id), SIGNATURE_NAME)
+
     fun codeCacheFor(id: String): File = File(codeCacheRoot, id).apply { mkdirs() }
 
     fun pluginDataDir(id: String): File = File(dataRoot, id).apply { mkdirs() }
@@ -96,6 +99,41 @@ class ExtensionStorage(context: Context) {
     fun hasPrevious(id: String): Boolean = previousDir(id).exists()
 
     /**
+     * Swaps the kept-aside previous install in, holding the current files in `<id>.rollback` until
+     * [finishRollback] or [abortRollback] decides what to do with them. Runs under the install lock
+     * so an open cannot read half-swapped files.
+     */
+    fun beginRollback(id: String): Boolean {
+        val live = File(root, id)
+        val backup = previousDir(id)
+        val held = rollbackDir(id)
+        if (!backup.isDirectory || !live.isDirectory) return false
+        held.deleteRecursively()
+        if (!live.renameTo(held)) return false
+        if (!backup.renameTo(live)) {
+            held.renameTo(live)
+            return false
+        }
+        return true
+    }
+
+    /** Drops the newer copy once the rollback has been recorded. */
+    fun finishRollback(id: String) {
+        rollbackDir(id).deleteRecursively()
+    }
+
+    /** Puts the newer copy back after a rollback that could not be recorded. */
+    fun abortRollback(id: String): Boolean {
+        val live = File(root, id)
+        val held = rollbackDir(id)
+        if (!held.exists()) return false
+        live.deleteRecursively()
+        return held.renameTo(live)
+    }
+
+    private fun rollbackDir(id: String): File = File(root, "$id.rollback")
+
+    /**
      * Puts the previous install back. Returns false when it could not restore the directory, so a
      * caller never reports a rollback that did not happen.
      */
@@ -115,7 +153,8 @@ class ExtensionStorage(context: Context) {
         previousDir(id).deleteRecursively()
     }
 
-    private fun previousDir(id: String): File = File(root, "$id.previous")
+    /** The copy of the install before the last update, kept for one rollback. */
+    fun previousDir(id: String): File = File(root, "$id.previous")
 
     /** Android 14 requires code loaded from disk to be non-writable. */
     fun markReadOnly(file: File) {
@@ -133,6 +172,7 @@ class ExtensionStorage(context: Context) {
         File(root, id).deleteRecursively()
         File(root, "$id.staging").deleteRecursively()
         previousDir(id).deleteRecursively()
+        rollbackDir(id).deleteRecursively()
         File(codeCacheRoot, id).deleteRecursively()
         File(dataRoot, id).deleteRecursively()
         File(cacheRoot, id).deleteRecursively()
@@ -157,5 +197,8 @@ class ExtensionStorage(context: Context) {
     companion object {
         const val APK_NAME = "plugin.apk"
         const val MANIFEST_NAME = "manifest.json"
+
+        /** Same file name extension releases use, kept beside the installed files. */
+        const val SIGNATURE_NAME = "extension.sig"
     }
 }

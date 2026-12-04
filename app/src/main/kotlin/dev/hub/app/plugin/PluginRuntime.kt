@@ -1,8 +1,10 @@
 package dev.hub.app.plugin
 
 import android.content.Context
+import dev.hub.app.data.CrashInfo
 import dev.hub.app.data.ExtensionManifest
 import dev.hub.app.data.InstalledExtension
+import dev.hub.app.data.PermissionUsageLog
 import dev.hub.app.root.RootManager
 import dev.hub.sdk.HubExtension
 import dev.hub.sdk.HubPermission
@@ -20,11 +22,17 @@ class PluginRuntime(
     private val permissions: PermissionRequestHost,
     private val root: RootManager,
     private val json: Json,
+    private val usageLog: PermissionUsageLog,
 ) {
 
     sealed interface OpenResult {
         data class Ready(val session: PluginSession) : OpenResult
-        data class Failed(val message: String, val countsAsCrash: Boolean = false) : OpenResult
+        data class Failed(
+            val message: String,
+            val countsAsCrash: Boolean = false,
+            /** Redacted, bounded failure record for the details dialog. */
+            val crash: CrashInfo? = null,
+        ) : OpenResult
     }
 
     fun open(extension: InstalledExtension, onClose: () -> Unit): OpenResult =
@@ -53,7 +61,11 @@ class PluginRuntime(
                 HubExtension::class.java.classLoader,
             )
         } catch (t: Throwable) {
-            return OpenResult.Failed("Hub could not open ${extension.name}'s code: ${describe(t)}", true)
+            return OpenResult.Failed(
+                "Hub could not open ${extension.name}'s code: ${describe(t)}",
+                countsAsCrash = true,
+                crash = CrashDetails.capture(t, extension.version),
+            )
         }
 
         val instance = try {
@@ -65,7 +77,11 @@ class PluginRuntime(
             constructor.isAccessible = true
             constructor.newInstance() as HubExtension
         } catch (t: Throwable) {
-            return OpenResult.Failed("${extension.name} failed to start: ${describe(t)}", true)
+            return OpenResult.Failed(
+                "${extension.name} failed to start: ${describe(t)}",
+                countsAsCrash = true,
+                crash = CrashDetails.capture(t, extension.version),
+            )
         }
 
         val hubContext = HubContextImpl(
@@ -75,6 +91,7 @@ class PluginRuntime(
             root = root,
             filesDir = storage.pluginDataDir(extension.id),
             cacheDir = storage.pluginCacheDir(extension.id),
+            usageLog = usageLog,
             onClose = onClose,
         )
 
@@ -82,7 +99,11 @@ class PluginRuntime(
         val started = session.start()
         if (started.isFailure) {
             session.dispose()
-            return OpenResult.Failed("${extension.name} crashed while starting: ${describe(started.exceptionOrNull())}", true)
+            return OpenResult.Failed(
+                "${extension.name} crashed while starting: ${describe(started.exceptionOrNull())}",
+                countsAsCrash = true,
+                crash = CrashDetails.capture(started.exceptionOrNull(), extension.version),
+            )
         }
         return OpenResult.Ready(session)
     }
