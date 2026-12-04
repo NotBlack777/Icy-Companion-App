@@ -24,6 +24,7 @@ import dev.hub.app.github.RepoRef
 import dev.hub.app.install.AppUpdateState
 import dev.hub.app.install.PendingInstall
 import dev.hub.app.install.downloadFailureMessage
+import dev.hub.app.install.hubDownloadFailureMessage
 import dev.hub.app.install.shouldCheckForAppUpdate
 import dev.hub.app.plugin.CacheSnapshot
 import dev.hub.app.plugin.PluginSession
@@ -844,7 +845,10 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
                 throw e
             } catch (e: HubException) {
                 if (appUpdate.available?.version == update.version) {
-                    appDownload = AppDownloadState(error = e.message)
+                    // The network layer wraps the real I/O failure (a full cache, a broken
+                    // connection) in a HubException; name that cause instead of the wrapper.
+                    // Hub's own HTTP and verification messages have no cause and stay as they are.
+                    appDownload = AppDownloadState(error = hubDownloadFailureMessage(e))
                 }
             } catch (e: Exception) {
                 if (appUpdate.available?.version == update.version) {
@@ -870,22 +874,27 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
      * page first. Hub never installs anything itself.
      */
     fun installAppUpdate() {
-        val update = appUpdate.available ?: return
-        val file = container.appUpdateInstaller.downloadedFile(update)
-        if (file == null) {
-            appDownload = AppDownloadState(error = "The update is no longer downloaded. Download it again.")
-            return
-        }
-        try {
-            // Verification does I/O (SHA-256, APK parsing), so it runs on IO.
-            withContext(Dispatchers.IO) {
-                container.appUpdateInstaller.verify(update, file)
+        // verify() suspends, so the whole handoff runs in the view model's own scope.
+        viewModelScope.launch {
+            val update = appUpdate.available ?: return@launch
+            val file = container.appUpdateInstaller.downloadedFile(update)
+            if (file == null) {
+                appDownload = AppDownloadState(
+                    error = "The update is no longer downloaded. Download it again.",
+                )
+                return@launch
             }
-        } catch (e: HubException) {
-            appDownload = AppDownloadState(error = e.message)
-            return
+            try {
+                // Verification does I/O (SHA-256, APK parsing), so it runs on IO.
+                withContext(Dispatchers.IO) {
+                    container.appUpdateInstaller.verify(update, file)
+                }
+            } catch (e: HubException) {
+                appDownload = AppDownloadState(error = e.message)
+                return@launch
+            }
+            container.appUpdateInstaller.install(file)?.let { message = it }
         }
-        container.appUpdateInstaller.install(file)?.let { message = it }
     }
 
     fun setAppAutoCheck(enabled: Boolean) = launchSetting {

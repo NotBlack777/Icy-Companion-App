@@ -161,6 +161,39 @@ class AppUpdateVerificationTest {
         assertTrue(downloadFailureMessage(wrapped).contains("internet"))
     }
 
+    @Test
+    fun `hub download errors name the wrapped cause`() {
+        // A network library wraps a full cache in its own exception; the storage advice must
+        // reach the user instead of the wrapper's wording.
+        val wrapped = RuntimeException("Download failed", java.io.IOException("write failed: ENOSPC"))
+        assertTrue(hubDownloadFailureMessage(wrapped).contains("storage"))
+    }
+
+    @Test
+    fun `a specific hub message is kept when nothing is wrapped`() {
+        // Hub's own HTTP and verification messages carry no cause, so they are not replaced by
+        // the generic connection advice.
+        assertEquals(
+            "That release has no .apk file attached.",
+            hubDownloadFailureMessage(RuntimeException("That release has no .apk file attached.")),
+        )
+    }
+
+    @Test
+    fun `the update card names only the checks that ran`() {
+        val all = apkChecksSummary(hasDigest = true, hasSize = true)
+        assertTrue(all.contains("SHA-256"))
+        assertTrue(all.contains("size"))
+        // A release without a digest was never compared against one, so the card must not say it
+        // was.
+        assertFalse(apkChecksSummary(hasDigest = false, hasSize = true).contains("SHA-256"))
+        assertFalse(apkChecksSummary(hasDigest = false, hasSize = true).contains("size"))
+        assertEquals(
+            "Hub's own signing key",
+            apkChecksSummary(hasDigest = false, hasSize = false),
+        )
+    }
+
     private fun facts(
         packageName: String = "dev.hub.app",
         versionCode: Long = 10200,

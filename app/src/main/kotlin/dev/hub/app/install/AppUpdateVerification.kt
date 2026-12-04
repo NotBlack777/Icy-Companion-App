@@ -172,3 +172,28 @@ internal fun downloadFailureMessage(error: Throwable): String {
         else -> "Download failed. Check your connection and try again."
     }
 }
+
+/**
+ * The plain-language failure for a wrapped [HubException].
+ *
+ * The network layer wraps the real I/O failure (a full cache, a broken connection) in a
+ * HubException, so the wrapped cause is classified; Hub's own HTTP and verification messages
+ * carry no cause and are shown as they are.
+ */
+internal fun hubDownloadFailureMessage(error: Throwable): String =
+    if (error.cause != null) downloadFailureMessage(error) else error.message.orEmpty()
+
+/**
+ * The checks that actually ran on a downloaded APK, as a phrase for the Updater card.
+ *
+ * A release without a digest, or without a size, was never compared against one, so the card
+ * must not claim that check happened.
+ */
+internal fun apkChecksSummary(hasDigest: Boolean, hasSize: Boolean): String {
+    val checks = buildList {
+        if (hasDigest) add("the SHA-256 GitHub published for it")
+        if (hasSize) add("the size GitHub published for it")
+        add("Hub's own signing key")
+    }
+    return checks.joinToString(" and ")
+}
