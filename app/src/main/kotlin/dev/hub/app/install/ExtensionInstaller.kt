@@ -241,6 +241,15 @@ class ExtensionInstaller(
         expectedPinnedKey: String? = null,
         expectedRecordPresent: Boolean = false,
         unattended: Boolean = false,
+    ): InstalledExtension = storage.withTransaction(manifest.id) {
+        commitLocked(manifest, apk, manifestJson, repo, releaseTag, publisherKey, signatureText,
+            expectedPinnedKey, expectedRecordPresent, unattended)
+    }
+
+    private suspend fun commitLocked(
+        manifest: ExtensionManifest, apk: File, manifestJson: String, repo: String?,
+        releaseTag: String?, publisherKey: String?, signatureText: String?,
+        expectedPinnedKey: String?, expectedRecordPresent: Boolean, unattended: Boolean,
     ): InstalledExtension {
         val previous = repository.get(manifest.id)
 

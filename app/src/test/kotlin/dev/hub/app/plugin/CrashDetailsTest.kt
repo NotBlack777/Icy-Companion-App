@@ -56,13 +56,15 @@ class CrashDetailsTest {
     @Test
     fun `an InvocationTargetException is unwrapped to the cause before reading fields`() {
         val cause = IllegalStateException("boom-123")
+        val frame = StackTraceElement("example.Plugin", "run", "Plugin.kt", 42)
+        cause.stackTrace = arrayOf(frame)
         val wrapper = java.lang.reflect.InvocationTargetException(cause, "dummy")
         val crash = CrashDetails.capture(wrapper, version = "1.0.0")
         assertEquals("IllegalStateException", crash.exception)
         assertEquals("boom-123", crash.message)
         assertTrue(crash.frames.isNotEmpty())
         assertTrue(crash.frames.size <= CrashDetails.MAX_FRAMES)
-        assertTrue(crash.frames.first().contains("CrashDetailsTest"))
+        assertEquals(frame.toString(), crash.frames.first())
     }
 
     @Test

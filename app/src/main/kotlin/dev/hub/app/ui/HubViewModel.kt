@@ -32,6 +32,8 @@ import dev.hub.sdk.HubPermission
 import dev.hub.app.root.RootAuditEntry
 import dev.hub.app.root.RootCheck
 import dev.hub.app.root.RootState
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -137,6 +139,7 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
     private var downloadJob: Job? = null
+    private var downloadAttempt = 0L
 
     var message by mutableStateOf<String?>(null)
         private set
@@ -273,9 +276,11 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             container.cache.drop(extension.id)
             withContext(Dispatchers.IO) {
-                container.registry.remove(extension.id)
-                container.storage.delete(extension.id)
-                container.usageLog.clear(extension.id)
+                container.storage.withTransaction(extension.id) {
+                    container.registry.remove(extension.id)
+                    container.storage.delete(extension.id)
+                    container.usageLog.clear(extension.id)
+                }
             }
             installedBytes = storageSize()
             message = "${extension.name} uninstalled"
@@ -753,6 +758,9 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         appUpdate = appUpdate.copy(checking = true, error = null)
         try {
             val update = container.appUpdates.check(BuildConfig.VERSION_NAME)
+            // Let the old attempt finish cleanup before another release can download.
+            downloadJob?.cancelAndJoin()
+            downloadAttempt++
             // A new answer invalidates any file downloaded for the previous one.
             appDownload = AppDownloadState()
             appUpdate = if (update != null) {
@@ -800,35 +808,36 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
      */
     fun downloadAppUpdate() {
         val update = appUpdate.available ?: return
-        if (appDownload.downloading) return
+        if (downloadJob != null || appDownload.downloading) return
         if (update.apkUrl == null) {
             message = "That release has no .apk attached. Open the release page to download it."
             return
         }
         container.appUpdateInstaller.discardDownload(update)
         appDownload = AppDownloadState(downloading = true, total = update.apkBytes)
-        downloadJob = viewModelScope.launch {
+        val attempt = ++downloadAttempt
+        downloadJob = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
                 val file = container.appUpdateInstaller.download(update) { done, total ->
                     mainHandler.post {
                         // Ignore progress from an attempt whose release no longer matches the
                         // current appUpdate.available, since a new check invalidated the previous
                         // answer.
-                        if (appUpdate.available?.version == update.version) {
+                        if (downloadJob != null && downloadAttempt == attempt && appUpdate.available?.version == update.version) {
                             appDownload = appDownload.copy(downloaded = done, total = total)
                         }
                     }
                 }
                 // Only update state if this attempt's release still matches the current one.
-                if (appUpdate.available?.version == update.version) {
-                    appDownload = appDownload.copy(downloading = false, downloaded = file.length())
+                if (downloadAttempt == attempt && appUpdate.available?.version == update.version) {
+                    appDownload = appDownload.copy(downloaded = file.length())
                 }
                 // Nothing is offered for install until it is proven to be the published Hub APK.
                 // Verification does I/O (SHA-256, APK parsing), so it runs on IO.
                 withContext(Dispatchers.IO) {
                     container.appUpdateInstaller.verify(update, file)
                 }
-                if (appUpdate.available?.version == update.version) {
+                if (downloadAttempt == attempt && appUpdate.available?.version == update.version) {
                     appDownload = AppDownloadState(
                         downloaded = file.length(),
                         total = file.length(),
@@ -838,35 +847,36 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
                 }
             } catch (e: CancellationException) {
                 container.appUpdateInstaller.discardDownload(update)
-                if (appUpdate.available?.version == update.version) {
+                if (downloadAttempt == attempt && appUpdate.available?.version == update.version) {
                     appDownload = AppDownloadState(error = "Download cancelled.")
                 }
                 // Cancellation must keep propagating; the state above is only for the UI.
                 throw e
             } catch (e: HubException) {
-                if (appUpdate.available?.version == update.version) {
+                if (downloadAttempt == attempt && appUpdate.available?.version == update.version) {
                     // The network layer wraps the real I/O failure (a full cache, a broken
                     // connection) in a HubException; name that cause instead of the wrapper.
                     // Hub's own HTTP and verification messages have no cause and stay as they are.
                     appDownload = AppDownloadState(error = hubDownloadFailureMessage(e))
                 }
             } catch (e: Exception) {
-                if (appUpdate.available?.version == update.version) {
+                if (downloadAttempt == attempt && appUpdate.available?.version == update.version) {
                     appDownload = AppDownloadState(error = downloadFailureMessage(e))
                 }
             } finally {
-                downloadJob = null
+                if (downloadAttempt == attempt) {
+                    downloadJob = null
+                    downloadAttempt++
+                }
             }
         }
+        downloadJob?.start()
     }
 
     /** Stops a running download; the half-written file is deleted. */
     fun cancelAppDownload() {
-        val update = appUpdate.available ?: return
+        // Keep the attempt busy until its cancellation handler has removed its files.
         downloadJob?.cancel()
-        downloadJob = null
-        container.appUpdateInstaller.discardDownload(update)
-        appDownload = AppDownloadState(error = "Download cancelled.")
     }
 
     /**
@@ -978,16 +988,13 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         withContext(Dispatchers.IO) { container.storage.installedBytes() }
 
     /**
-     * Startup: one passive look at the device. It never runs `su`, so it cannot pop a prompt;
-     * only a previously granted Hub is re-verified with a quiet `id`, so the recorded state is
-     * true instead of a stale guess.
+     * Startup reads passive facts only, so a revoked grant cannot trigger a prompt.
      */
     fun startRootCheck() {
         if (rootCheckStarted) return
         rootCheckStarted = true
         viewModelScope.launch {
-            val grantedBefore = container.settings.current().rootLastGranted
-            val check = container.root.quietCheck(grantedBefore)
+            val check = container.root.quietCheck(false)
             rootCheck = check
             if (check.state == RootState.ALLOWED) container.settings.setRootLastGranted(true)
             if (check.state == RootState.DENIED) container.settings.setRootLastGranted(false)

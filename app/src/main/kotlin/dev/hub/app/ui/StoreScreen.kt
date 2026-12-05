@@ -188,7 +188,7 @@ private fun StoreCard(
 
                 trust != null -> {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        TrustBadge(text = if (trust.signed) "SIGNED" else "UNSIGNED", signed = trust.signed)
+                        TrustBadge(text = trust.signatureState.name, signed = trust.signed)
                         Spacer(Modifier.size(8.dp))
                         val released = shortReleaseDate(trust.publishedAt)
                         if (released.isNotBlank()) {

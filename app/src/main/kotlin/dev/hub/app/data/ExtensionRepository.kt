@@ -236,6 +236,7 @@ class ExtensionRepository(
         extension: InstalledExtension,
         manifestPermissionIds: List<String>,
         expectedPinnedKey: String?,
+        rollbackTimestamp: Long,
     ): Boolean {
         var saved = false
         store.edit { prefs ->
@@ -255,7 +256,7 @@ class ExtensionRepository(
                 author = extension.author,
                 description = extension.description,
                 releaseTag = null,
-                installedAt = System.currentTimeMillis(),
+                installedAt = rollbackTimestamp,
                 latestVersion = null,
             )
             prefs[HubKeys.EXTENSIONS] = json.encodeToString(

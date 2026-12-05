@@ -17,17 +17,18 @@ import kotlinx.serialization.json.Json
  * downloading the whole APK for every card, so the card says "Signed" and the full check happens
  * at install time, where a wrong signature is refused.
  */
+enum class SignatureState { SIGNED, UNSIGNED, UNAVAILABLE }
+
 data class StoreTrust(
-    val signed: Boolean = false,
-    /** True when a signature asset exists and was fetched and parsed successfully. False when
-     *  no signature asset exists (un-signed) or when it exists but could not be used (unavailable). */
-    val signatureAvailable: Boolean = false,
+    val signatureState: SignatureState = SignatureState.UNAVAILABLE,
     val publicKey: String? = null,
     val fingerprint: String? = null,
     val permissions: List<String> = emptyList(),
     val publishedAt: String? = null,
     val error: String? = null,
-)
+) {
+    val signed: Boolean get() = signatureState == SignatureState.SIGNED
+}
 
 /** Loads the release facts the Store cards show, one repository at a time. */
 class StoreTrustLoader(
@@ -68,8 +69,7 @@ class StoreTrustLoader(
                 // declares a recognized key. A missing, unreadable or unparseable signature is not
                 // "unsigned" — it is "unavailable" (the signature asset exists but could not be
                 // used).
-                signed = key != null,
-                signatureAvailable = signatureAsset != null && signatureText != null && envelope != null,
+                signatureState = signatureState(signatureAsset != null, envelope),
                 publicKey = declaredKey?.let { PublisherKeys.canonicalize(it) },
                 fingerprint = key?.let { ExtensionSignature.fingerprint(it) },
                 permissions = manifest.permissionIds,
@@ -81,6 +81,15 @@ class StoreTrustLoader(
             StoreTrust(error = "Could not read the release: ${e.message ?: e::class.java.simpleName}")
         }
     }
+}
+
+
+internal fun signatureState(hasAsset: Boolean, envelope: ExtensionSignature.Envelope?): SignatureState = when {
+    !hasAsset -> SignatureState.UNSIGNED
+    envelope == null || !envelope.algorithm.equals(ExtensionSignature.ALGORITHM, ignoreCase = true) ||
+        PublisherKeys.decode(envelope.publicKey) == null ||
+        !ExtensionSignature.hasUsableSignature(envelope.signature) -> SignatureState.UNAVAILABLE
+    else -> SignatureState.SIGNED
 }
 
 /**

@@ -3,6 +3,9 @@ package dev.hub.app.data
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -17,6 +20,7 @@ data class PermissionUsageEvent(
     val capability: String,
     val timestamp: Long,
     val foreground: Boolean,
+    val kind: String = "unknown",
 )
 
 @Serializable
@@ -42,11 +46,31 @@ class PermissionUsageLog(
     suspend fun eventsFor(extensionId: String): List<PermissionUsageEvent> =
         decode(store.data.first())[extensionId].orEmpty()
 
-    suspend fun record(extensionId: String, capability: String, foreground: Boolean) {
+    private val gates = ConcurrentHashMap<String, Mutex>()
+    private val generations = ConcurrentHashMap<String, Long>()
+    private val recent = ConcurrentHashMap<Triple<String, String, Boolean>, Pair<Long, Long>>()
+
+    /** Called before launching the asynchronous write, so a clear can invalidate queued writes. */
+    fun generation(extensionId: String): Long = generations[extensionId] ?: 0L
+
+    suspend fun record(extensionId: String, capability: String, foreground: Boolean, generation: Long, kind: String) {
+        gates.computeIfAbsent(extensionId) { Mutex() }.withLock {
+            if (generation != generation(extensionId)) return
+            val key = Triple(extensionId, capability.trim().lowercase(), foreground)
+            val now = System.currentTimeMillis()
+            val last = recent[key]
+            if (last != null && last.first == generation && now - last.second in 0 until COALESCE_WINDOW_MS) return
+            recordLocked(extensionId, capability, foreground, now, kind)
+            recent[key] = generation to now
+        }
+    }
+
+    private suspend fun recordLocked(extensionId: String, capability: String, foreground: Boolean, now: Long, kind: String) {
         val event = PermissionUsageEvent(
             capability = capability.trim().lowercase(),
-            timestamp = System.currentTimeMillis(),
+            timestamp = now,
             foreground = foreground,
+            kind = kind,
         )
         store.edit { prefs ->
             val all = decode(prefs).toMutableMap()
@@ -56,6 +80,9 @@ class PermissionUsageLog(
     }
 
     suspend fun clear(extensionId: String) {
+        gates.computeIfAbsent(extensionId) { Mutex() }.withLock {
+        generations[extensionId] = generation(extensionId) + 1
+        recent.keys.removeAll { it.first == extensionId }
         store.edit { prefs ->
             val all = decode(prefs)
             if (!all.containsKey(extensionId)) return@edit
@@ -66,6 +93,7 @@ class PermissionUsageLog(
                 prefs[HubKeys.PERMISSION_USAGE] =
                     json.encodeToString(UsageFile.serializer(), UsageFile(next))
             }
+        }
         }
     }
 
@@ -80,6 +108,7 @@ class PermissionUsageLog(
 
     companion object {
         const val MAX_EVENTS = 100
+        const val COALESCE_WINDOW_MS = 60_000L
     }
 }
 
@@ -88,4 +117,7 @@ internal fun appendUsage(
     saved: List<PermissionUsageEvent>,
     event: PermissionUsageEvent,
     max: Int = PermissionUsageLog.MAX_EVENTS,
-): List<PermissionUsageEvent> = (saved + event).takeLast(max)
+): List<PermissionUsageEvent> = (saved.filterNot {
+    it.capability == event.capability && it.foreground == event.foreground &&
+        event.timestamp - it.timestamp in 0 until PermissionUsageLog.COALESCE_WINDOW_MS
+} + event).takeLast(max)

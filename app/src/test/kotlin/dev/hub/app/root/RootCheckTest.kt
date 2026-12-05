@@ -43,7 +43,7 @@ class RootCheckTest {
             started = true,
             exitCode = -1,
             stdout = "",
-            stderr = "Command timed out after 30000ms.",
+            stderr = "permission denied before timeout",
             timedOut = true,
         )
         assertEquals(RootState.CHECK_FAILED, check.state)
@@ -68,9 +68,9 @@ class RootCheckTest {
     }
 
     @Test
-    fun `opening hub never asks for root unless it was granted before`() {
+    fun `opening hub never asks for root even if granted before`() {
         assertFalse(shouldVerifyQuietly(rootWasGranted = false))
-        assertTrue(shouldVerifyQuietly(rootWasGranted = true))
+        assertFalse(shouldVerifyQuietly(rootWasGranted = true))
     }
 
     @Test

@@ -91,14 +91,8 @@ internal fun rootStateStatus(state: RootState): Status = when (state) {
     RootState.NOT_ALLOWED, RootState.WAITING, RootState.CHECK_FAILED -> Status.UNKNOWN
 }
 
-/**
- * Whether Hub may run `su` at startup.
- *
- * Only ever when the user already allowed Hub before: a check that has never succeeded must not
- * make a root-manager prompt appear just because Hub was opened. This is the rule the old build
- * broke in the other direction (it always said "not granted" and never asked at all).
- */
-internal fun shouldVerifyQuietly(rootWasGranted: Boolean): Boolean = rootWasGranted
+/** Startup never runs a potentially prompting `su` probe. */
+internal fun shouldVerifyQuietly(@Suppress("UNUSED_PARAMETER") rootWasGranted: Boolean): Boolean = false
 
 /** True when the state still needs an answer, so the UI shows Check root / Try again. */
 internal fun RootState.canAskAgain(): Boolean =

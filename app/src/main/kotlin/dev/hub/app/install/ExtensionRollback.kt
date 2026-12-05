@@ -9,6 +9,7 @@ import java.io.File
 import kotlin.concurrent.withLock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
@@ -47,7 +48,7 @@ class ExtensionRollback(
      */
     suspend fun rollback(extension: InstalledExtension, expectedVersion: String): Result =
         withContext(Dispatchers.IO) {
-            rollbackLocked(extension, expectedVersion)
+            storage.withTransaction(extension.id) { rollbackLocked(extension, expectedVersion) }
         }
 
     /**
@@ -56,7 +57,7 @@ class ExtensionRollback(
      */
     suspend fun rollbackUnverified(extension: InstalledExtension): Result =
         withContext(Dispatchers.IO) {
-            rollbackLocked(extension, null)
+            storage.withTransaction(extension.id) { rollbackLocked(extension, null) }
         }
 
     private suspend fun rollbackLocked(extension: InstalledExtension, expectedVersion: String?): Result {
@@ -123,64 +124,72 @@ class ExtensionRollback(
             )
         }
 
-        // The swap runs under the per-extension install lock so an open cannot read half-swapped
-        // files; the registry write is suspend, so it happens between two short locked steps.
+        val original = repository.get(extension.id)
+            ?: return Result.Refused("${extension.name} is no longer installed.")
+        val rollbackTimestamp = maxOf(System.currentTimeMillis(), original.installedAt + 1)
         val swapped = storage.installLock(extension.id).withLock { storage.beginRollback(extension.id) }
-        if (!swapped) {
-            return Result.Refused("Hub could not move the kept copy into place, so nothing changed.")
+        when (swapped) {
+            ExtensionStorage.RollbackStart.UNCHANGED -> return Result.Refused("Hub could not move the kept copy into place, so nothing changed.")
+            ExtensionStorage.RollbackStart.RESTORE_FAILED -> return Result.Refused(
+                "Hub could not restore the current installation. The newer files are in " +
+                    "${storage.rollbackDir(extension.id).absolutePath}; restore that directory to ${extension.id} before retrying.",
+            )
+            ExtensionStorage.RollbackStart.SWAPPED -> Unit
         }
         // Pass the manifest-loaded fields and the manifest's requested permission IDs. commitRollback
         // derives the rolled-back permissions from the CURRENT stored record and preserves the
         // current autoUpdate, enabled and other fields, so a stale Home-sheet snapshot cannot
         // overwrite the user's latest settings.
-        // The swap above is not undone by a failed registry write on its own: until the record
-        // is replaced, the registry still describes the newer version while the older files are
-        // live. A throw or a cancellation must therefore put the newer files back, or the two
-        // disagree until the next install.
-        val saved = try {
-            repository.commitRollback(
-                extension = extension.copy(
-                    name = manifest.name,
-                    version = manifest.version,
-                    entryClass = manifest.entryClass,
-                    icon = manifest.icon.ifBlank { extension.icon },
-                    author = manifest.author.ifBlank { extension.author },
-                    description = manifest.description.ifBlank { extension.description },
-                ),
-                manifestPermissionIds = manifest.permissionIds,
-                expectedPinnedKey = extension.publisherKey,
-            )
-        } catch (e: CancellationException) {
-            storage.installLock(extension.id).withLock { storage.abortRollback(extension.id) }
-            throw e
-        } catch (e: Exception) {
-            // A recoverable write failure is reported like a refused write; the newer files are
-            // put back first so the registry and the files still describe the same version.
-            val restored = storage.installLock(extension.id).withLock {
-                storage.abortRollback(extension.id)
+        // Reconcile the registry and files if the write reports a failure.
+        // Complete reconciliation even if the caller is cancelled after the swap.
+        return withContext(NonCancellable) {
+            val saved = try {
+                repository.commitRollback(
+                    extension = extension.copy(
+                        name = manifest.name,
+                        version = manifest.version,
+                        entryClass = manifest.entryClass,
+                        icon = manifest.icon.ifBlank { extension.icon },
+                        author = manifest.author.ifBlank { extension.author },
+                        description = manifest.description.ifBlank { extension.description },
+                    ),
+                    manifestPermissionIds = manifest.permissionIds,
+                    expectedPinnedKey = extension.publisherKey,
+                    rollbackTimestamp = rollbackTimestamp,
+                )
+            } catch (e: Exception) {
+                // The timestamp marks this transaction if the write committed before throwing.
+                val current = try { repository.get(extension.id) } catch (_: Exception) {
+                    if (e is CancellationException) throw e
+                    return@withContext Result.Refused(
+                        "Hub could not read the registry. Both copies were retained; the newer files are in " +
+                            "${storage.rollbackDir(extension.id).absolutePath}. Repair the registry before moving them.",
+                    )
+                }
+                if (current?.installedAt == rollbackTimestamp && current.version == manifest.version) {
+                    storage.installLock(extension.id).withLock { storage.finishRollback(extension.id) }
+                    if (e is CancellationException) throw e
+                    return@withContext Result.Done(manifest.version)
+                }
+                val restored = storage.installLock(extension.id).withLock { storage.abortRollback(extension.id) }
+                if (e is CancellationException) throw e
+                return@withContext Result.Refused(
+                    if (restored) "${extension.name} could not be rolled back, so nothing changed."
+                    else "${extension.name} could not be rolled back. The newer files remain in " +
+                        "${storage.rollbackDir(extension.id).absolutePath}; restore them to ${extension.id} before retrying.",
+                )
             }
-            return Result.Refused(
-                if (restored) {
-                    "${extension.name} could not be rolled back, so nothing changed."
-                } else {
-                    "${extension.name} could not be rolled back, and the newer files could not be " +
-                        "put back. Open the extension and install the release again."
-                },
-            )
+            if (!saved) {
+                val restored = storage.installLock(extension.id).withLock { storage.abortRollback(extension.id) }
+                return@withContext Result.Refused(
+                    if (restored) "${extension.name} changed while Hub was rolling it back, so nothing changed."
+                    else "${extension.name} changed during rollback. The newer files remain in " +
+                        "${storage.rollbackDir(extension.id).absolutePath}; restore them to ${extension.id} before retrying.",
+                )
+            }
+            storage.installLock(extension.id).withLock { storage.finishRollback(extension.id) }
+            Result.Done(manifest.version)
         }
-        if (!saved) {
-            val restored = storage.installLock(extension.id).withLock { storage.abortRollback(extension.id) }
-            return Result.Refused(
-                if (restored) {
-                    "${extension.name} changed while Hub was rolling it back, so nothing changed."
-                } else {
-                    "${extension.name} changed while Hub was rolling it back, and the newer files " +
-                        "could not be put back. Uninstall the extension and install it again."
-                },
-            )
-        }
-        storage.installLock(extension.id).withLock { storage.finishRollback(extension.id) }
-        return Result.Done(manifest.version)
     }
 
     private fun readManifest(id: String): ExtensionManifest? {

@@ -187,6 +187,7 @@ class AppUpdateVerificationTest {
         // A release without a digest was never compared against one, so the card must not say it
         // was.
         assertFalse(apkChecksSummary(hasDigest = false, hasSize = true).contains("SHA-256"))
+        assertTrue(apkChecksSummary(hasDigest = false, hasSize = true).contains("size"))
         assertFalse(apkChecksSummary(hasDigest = true, hasSize = false).contains("size"))
         assertEquals(
             "Hub's own signing key",

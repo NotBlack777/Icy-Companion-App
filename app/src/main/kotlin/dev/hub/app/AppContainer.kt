@@ -144,10 +144,6 @@ class AppContainer(app: Application) {
                 sessionMarker.clear()
             }
             runCatching { bundled.ensureInstalled() }
-            // A quiet root check: passive unless Hub was already allowed, in which case one `id`
-            // confirms the grant still works. Opening Hub never pops a superuser prompt, and the
-            // status is no longer "not granted" just because the extension switch is off.
-            runCatching { root.quietCheck(settings.current().rootLastGranted) }
             markStartupComplete()
         }
     }

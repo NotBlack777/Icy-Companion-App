@@ -145,7 +145,7 @@ fun PermissionsScreen(
                         shape = RoundedCornerShape(50),
                     ) {
                         Text(
-                            text = "USED IN THE BACKGROUND",
+                            text = "ACTIVITY IN THE BACKGROUND",
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onErrorContainer,
@@ -390,7 +390,7 @@ private fun PermissionRow(
 private fun UsageSection(usage: List<dev.hub.app.data.PermissionUsageEvent>, onClear: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            text = "Recent activity (${usage.size})",
+            text = "Permission requests and activity (${usage.size})",
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -402,7 +402,7 @@ private fun UsageSection(usage: List<dev.hub.app.data.PermissionUsageEvent>, onC
     }
     if (usage.isEmpty()) {
         Text(
-            text = "No capability has been used since this page was added.",
+            text = "No permission requests or recorded activity yet.",
             fontSize = 11.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -426,7 +426,11 @@ private fun UsageSection(usage: List<dev.hub.app.data.PermissionUsageEvent>, onC
                     Text(permission?.glyph ?: "•", fontSize = 14.sp)
                     Spacer(Modifier.size(10.dp))
                     Text(
-                        text = permission?.title ?: event.capability,
+                        text = "${permission?.title ?: event.capability} · " + when (event.kind) {
+                            "request" -> "permission request"
+                            "use" -> "use"
+                            else -> "permission request or use"
+                        },
                         fontSize = 12.sp,
                         modifier = Modifier.weight(1f),
                     )

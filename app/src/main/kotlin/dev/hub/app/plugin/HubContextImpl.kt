@@ -63,10 +63,11 @@ class HubContextImpl(
      * Notes one capability use. Only the permission id, a timestamp and whether this session was
      * on screen are written: never arguments, values or anything the plugin handled.
      */
-    private fun recordUsage(permission: HubPermission) {
+    private fun recordUsage(permission: HubPermission, kind: String = "use") {
         val foreground = active
+        val generation = usageLog.generation(extension.id)
         scope.launch {
-            runCatching { usageLog.record(extension.id, permission.id, foreground) }
+            runCatching { usageLog.record(extension.id, permission.id, foreground, generation, kind) }
         }
     }
 
@@ -138,14 +139,13 @@ class HubContextImpl(
             return
         }
         if (isPermissionGranted(permission) || permission.androidPermissions.isEmpty()) {
-            // Camera, microphone, location and notifications are only reachable through Hub's
-            // permission call, so this is the moment the capability is actually used.
-            if (permission.androidPermissions.isNotEmpty()) recordUsage(permission)
+            // This records the permission request; it does not prove the capability was used.
+            if (permission.androidPermissions.isNotEmpty()) recordUsage(permission, "request")
             reply(true)
             return
         }
         permissions.request(permission.androidPermissions) { granted ->
-            if (granted && permission.androidPermissions.isNotEmpty()) recordUsage(permission)
+            if (granted && permission.androidPermissions.isNotEmpty()) recordUsage(permission, "request")
             reply(granted)
         }
     }

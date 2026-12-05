@@ -5,6 +5,8 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.locks.ReentrantLock
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** A failed publish, with enough detail for the caller to undo only what was touched. */
 class PublishException(message: String, val liveFilesMoved: Boolean) : IOException(message)
@@ -50,6 +52,11 @@ class ExtensionStorage private constructor(
     // One lock per extension: publishing and opening must not overlap, so an open can never read
     // newly published files under the record it loaded before the update started.
     private val installLocks = ConcurrentHashMap<String, ReentrantLock>()
+
+    private val transactionLocks = ConcurrentHashMap<String, Mutex>()
+
+    suspend fun <T> withTransaction(id: String, block: suspend () -> T): T =
+        transactionLocks.computeIfAbsent(id) { Mutex() }.withLock { block() }
 
     fun installLock(id: String): ReentrantLock = installLocks.computeIfAbsent(id) { ReentrantLock() }
 
@@ -118,18 +125,18 @@ class ExtensionStorage private constructor(
      * [finishRollback] or [abortRollback] decides what to do with them. Runs under the install lock
      * so an open cannot read half-swapped files.
      */
-    fun beginRollback(id: String): Boolean {
+    enum class RollbackStart { SWAPPED, UNCHANGED, RESTORE_FAILED }
+
+    fun beginRollback(id: String): RollbackStart {
         val live = File(root, id)
         val backup = previousDir(id)
         val held = rollbackDir(id)
-        if (!backup.isDirectory || !live.isDirectory) return false
-        held.deleteRecursively()
-        if (!live.renameTo(held)) return false
+        if (!backup.isDirectory || !live.isDirectory || held.exists()) return RollbackStart.UNCHANGED
+        if (!live.renameTo(held)) return RollbackStart.UNCHANGED
         if (!backup.renameTo(live)) {
-            held.renameTo(live)
-            return false
+            return if (held.renameTo(live)) RollbackStart.UNCHANGED else RollbackStart.RESTORE_FAILED
         }
-        return true
+        return RollbackStart.SWAPPED
     }
 
     /** Drops the newer copy once the rollback has been recorded. */
@@ -142,7 +149,8 @@ class ExtensionStorage private constructor(
         val live = File(root, id)
         val held = rollbackDir(id)
         if (!held.exists()) return false
-        live.deleteRecursively()
+        val previous = previousDir(id)
+        if (previous.exists() || !live.renameTo(previous)) return false
         return held.renameTo(live)
     }
 

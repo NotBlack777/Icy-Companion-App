@@ -1,6 +1,7 @@
 package dev.hub.app.store
 
 import java.util.Base64
+import dev.hub.app.install.ExtensionSignature
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -33,6 +34,17 @@ class StoreTrustTest {
     @Test
     fun `an unsigned store entry is never a key mismatch`() {
         assertFalse(keyDiffersFromPinned(null, key(4)))
+    }
+
+    @Test
+    fun `unsupported algorithms and unusable keys are unavailable`() {
+        assertEquals(SignatureState.UNSIGNED, signatureState(false, null))
+        assertEquals(SignatureState.UNAVAILABLE, signatureState(true, null))
+        assertEquals(SignatureState.UNAVAILABLE, signatureState(true, ExtensionSignature.Envelope(algorithm = "unknown", publicKey = key(1))))
+        assertEquals(SignatureState.UNAVAILABLE, signatureState(true, ExtensionSignature.Envelope(publicKey = "invalid")))
+        assertEquals(SignatureState.UNAVAILABLE, signatureState(true, ExtensionSignature.Envelope(publicKey = key(1))))
+        val signature = Base64.getEncoder().encodeToString(ByteArray(64))
+        assertEquals(SignatureState.SIGNED, signatureState(true, ExtensionSignature.Envelope(publicKey = key(1), signature = signature)))
     }
 
     @Test

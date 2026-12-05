@@ -167,6 +167,7 @@ jobs:
           fi
           # Same encoding as app/build.gradle.kts: major*10000 + minor*100 + patch.
           core="${expected_name%%-*}"
+          core="${core%%+*}"
           IFS=. read -r major minor patch <<< "$core"
           expected_code=$((10#${major:-0} * 10000 + 10#${minor:-0} * 100 + 10#${patch:-0}))
           if [ "$version_code" != "$expected_code" ]; then
