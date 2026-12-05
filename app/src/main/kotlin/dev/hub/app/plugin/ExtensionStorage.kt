@@ -5,6 +5,8 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.locks.ReentrantLock
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** A failed publish, with enough detail for the caller to undo only what was touched. */
 class PublishException(message: String, val liveFilesMoved: Boolean) : IOException(message)
@@ -22,19 +24,39 @@ class PublishException(message: String, val liveFilesMoved: Boolean) : IOExcepti
  * Android 14+ refuses to load code it considers writable, so every file handed to
  * DexClassLoader is marked read-only first.
  */
-class ExtensionStorage(context: Context) {
+class ExtensionStorage private constructor(
+    val root: File,
+    val downloadCache: File,
+    val codeCacheRoot: File,
+    val dataRoot: File,
+    val cacheRoot: File,
+) {
 
-    private val appContext = context.applicationContext
+    constructor(context: Context) : this(
+        root = File(context.applicationContext.filesDir, "extensions"),
+        downloadCache = File(context.applicationContext.cacheDir, "plugin-downloads"),
+        codeCacheRoot = File(context.applicationContext.codeCacheDir, "plugins"),
+        dataRoot = File(context.applicationContext.filesDir, "extension-data"),
+        cacheRoot = File(context.applicationContext.cacheDir, "extension-data"),
+    )
 
-    val root: File = File(appContext.filesDir, "extensions")
-    val downloadCache: File = File(appContext.cacheDir, "plugin-downloads")
-    val codeCacheRoot: File = File(appContext.codeCacheDir, "plugins")
-    val dataRoot: File = File(appContext.filesDir, "extension-data")
-    val cacheRoot: File = File(appContext.cacheDir, "extension-data")
+    /** The same tree over a caller-supplied [root], so the swap logic can be tested off-device. */
+    internal constructor(root: File) : this(
+        root = root,
+        downloadCache = File(root, "cache/plugin-downloads"),
+        codeCacheRoot = File(root, "cache/plugins"),
+        dataRoot = File(root, "data/extension-data"),
+        cacheRoot = File(root, "cache/extension-data"),
+    )
 
     // One lock per extension: publishing and opening must not overlap, so an open can never read
     // newly published files under the record it loaded before the update started.
     private val installLocks = ConcurrentHashMap<String, ReentrantLock>()
+
+    private val transactionLocks = ConcurrentHashMap<String, Mutex>()
+
+    suspend fun <T> withTransaction(id: String, block: suspend () -> T): T =
+        transactionLocks.computeIfAbsent(id) { Mutex() }.withLock { block() }
 
     fun installLock(id: String): ReentrantLock = installLocks.computeIfAbsent(id) { ReentrantLock() }
 
@@ -43,6 +65,9 @@ class ExtensionStorage(context: Context) {
     fun apkFile(id: String): File = File(dirFor(id), APK_NAME)
 
     fun manifestFile(id: String): File = File(dirFor(id), MANIFEST_NAME)
+
+    /** The detached signature an install shipped with, kept so a rollback can re-verify it. */
+    fun signatureFile(id: String): File = File(dirFor(id), SIGNATURE_NAME)
 
     fun codeCacheFor(id: String): File = File(codeCacheRoot, id).apply { mkdirs() }
 
@@ -96,6 +121,42 @@ class ExtensionStorage(context: Context) {
     fun hasPrevious(id: String): Boolean = previousDir(id).exists()
 
     /**
+     * Swaps the kept-aside previous install in, holding the current files in `<id>.rollback` until
+     * [finishRollback] or [abortRollback] decides what to do with them. Runs under the install lock
+     * so an open cannot read half-swapped files.
+     */
+    enum class RollbackStart { SWAPPED, UNCHANGED, RESTORE_FAILED }
+
+    fun beginRollback(id: String): RollbackStart {
+        val live = File(root, id)
+        val backup = previousDir(id)
+        val held = rollbackDir(id)
+        if (!backup.isDirectory || !live.isDirectory || held.exists()) return RollbackStart.UNCHANGED
+        if (!live.renameTo(held)) return RollbackStart.UNCHANGED
+        if (!backup.renameTo(live)) {
+            return if (held.renameTo(live)) RollbackStart.UNCHANGED else RollbackStart.RESTORE_FAILED
+        }
+        return RollbackStart.SWAPPED
+    }
+
+    /** Drops the newer copy once the rollback has been recorded. */
+    fun finishRollback(id: String) {
+        rollbackDir(id).deleteRecursively()
+    }
+
+    /** Puts the newer copy back after a rollback that could not be recorded. */
+    fun abortRollback(id: String): Boolean {
+        val live = File(root, id)
+        val held = rollbackDir(id)
+        if (!held.exists()) return false
+        val previous = previousDir(id)
+        if (previous.exists() || !live.renameTo(previous)) return false
+        return held.renameTo(live)
+    }
+
+    internal fun rollbackDir(id: String): File = File(root, "$id.rollback")
+
+    /**
      * Puts the previous install back. Returns false when it could not restore the directory, so a
      * caller never reports a rollback that did not happen.
      */
@@ -115,7 +176,8 @@ class ExtensionStorage(context: Context) {
         previousDir(id).deleteRecursively()
     }
 
-    private fun previousDir(id: String): File = File(root, "$id.previous")
+    /** The copy of the install before the last update, kept for one rollback. */
+    fun previousDir(id: String): File = File(root, "$id.previous")
 
     /** Android 14 requires code loaded from disk to be non-writable. */
     fun markReadOnly(file: File) {
@@ -133,6 +195,7 @@ class ExtensionStorage(context: Context) {
         File(root, id).deleteRecursively()
         File(root, "$id.staging").deleteRecursively()
         previousDir(id).deleteRecursively()
+        rollbackDir(id).deleteRecursively()
         File(codeCacheRoot, id).deleteRecursively()
         File(dataRoot, id).deleteRecursively()
         File(cacheRoot, id).deleteRecursively()
@@ -157,5 +220,8 @@ class ExtensionStorage(context: Context) {
     companion object {
         const val APK_NAME = "plugin.apk"
         const val MANIFEST_NAME = "manifest.json"
+
+        /** Same file name extension releases use, kept beside the installed files. */
+        const val SIGNATURE_NAME = "extension.sig"
     }
 }

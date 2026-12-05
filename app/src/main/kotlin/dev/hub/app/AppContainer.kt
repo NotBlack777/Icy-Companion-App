@@ -3,18 +3,25 @@ package dev.hub.app
 import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import dev.hub.app.data.CacheLimits
+import dev.hub.app.data.ExtensionManifest
 import dev.hub.app.data.ExtensionRepository
 import dev.hub.app.data.HubSettings
+import dev.hub.app.data.PermissionUsageLog
 import dev.hub.app.data.SecureTokenStore
 import dev.hub.app.data.SettingsRepository
 import dev.hub.app.data.hubDataStore
 import dev.hub.app.github.GitHubClient
 import dev.hub.app.install.AppUpdateChecker
+import dev.hub.app.install.AppUpdateInstaller
 import dev.hub.app.install.AppUpdateNotifier
 import dev.hub.app.install.AutoUpdater
 import dev.hub.app.install.BundledExtensionInstaller
 import dev.hub.app.install.ExtensionInstaller
+import dev.hub.app.install.ExtensionRollback
+import dev.hub.app.plugin.CrashDetails
 import dev.hub.app.plugin.ExtensionCache
 import dev.hub.app.plugin.ExtensionStorage
 import dev.hub.app.plugin.PermissionBridge
@@ -23,6 +30,8 @@ import dev.hub.app.plugin.PluginSessionMarker
 import dev.hub.app.root.RootAuditLog
 import dev.hub.app.root.RootManager
 import dev.hub.app.store.StoreRepository
+import dev.hub.app.store.StoreTrustLoader
+import dev.hub.sdk.HubPermission
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -68,6 +77,7 @@ class AppContainer(app: Application) {
     private val github = GitHubClient { settings.githubToken() }
     val permissions = PermissionBridge()
     val rootAudit = RootAuditLog(dataStore, json)
+    val usageLog = PermissionUsageLog(dataStore, json)
 
     @Volatile
     var currentSettings: HubSettings = HubSettings()
@@ -81,14 +91,30 @@ class AppContainer(app: Application) {
 
     val root = RootManager(app, { currentSettings }, rootAudit)
     val installer = ExtensionInstaller(app, registry, github, storage, settings, json)
+    val rollback = ExtensionRollback(registry, storage, json)
     val store = StoreRepository(github, settings, json)
-    val runtime = PluginRuntime(app, storage, permissions, root, json)
+    val storeTrust = StoreTrustLoader(github, json)
+    val runtime = PluginRuntime(app, storage, permissions, root, json, usageLog)
     val cache = ExtensionCache(runtime) { cacheLimitBytes() }
     val sessionMarker = PluginSessionMarker(File(storage.root, ".session"))
     val bundled = BundledExtensionInstaller(app, settings, installer, registry, json)
     val autoUpdater = AutoUpdater(settings, installer, registry)
     val appUpdates = AppUpdateChecker(github)
     val updateNotifier = AppUpdateNotifier(app)
+    val appUpdateInstaller = AppUpdateInstaller(app, github)
+
+    private val appContext = app.applicationContext
+
+    /** The manifest of the installed release, or null when its file is missing or unreadable. */
+    fun installedManifest(id: String): ExtensionManifest? = runCatching {
+        json.decodeFromString(ExtensionManifest.serializer(), storage.manifestFile(id).readText())
+    }.getOrNull()
+
+    /** Whether Android itself currently allows [permission]; empty permission lists count as yes. */
+    fun androidPermissionGranted(permission: HubPermission): Boolean =
+        permission.androidPermissions.all {
+            ContextCompat.checkSelfPermission(appContext, it) == PackageManager.PERMISSION_GRANTED
+        }
 
     private val _startupComplete = MutableStateFlow(false)
     /** True once Hub's startup work (crash-strike check, bundled samples, root probe) is done. */
@@ -110,14 +136,14 @@ class AppContainer(app: Application) {
             runCatching { settings.migrateGithubToken() }
             // A marker left behind means the previous launch died inside a plugin.
             sessionMarker.pending()?.let { crashedId ->
-                registry.recordLaunchCrash(crashedId)
+                val known = registry.get(crashedId)
+                registry.recordLaunchCrash(
+                    crashedId,
+                    CrashDetails.processDeath(known?.version.orEmpty()),
+                )
                 sessionMarker.clear()
             }
             runCatching { bundled.ensureInstalled() }
-            // Never touch su unless the user has turned superuser access on: probing can make a
-            // root manager show a prompt, and Hub has no reason to ask while the switch is off.
-            val current = settings.current()
-            if (RootManager.mayProbe(current)) runCatching { root.detect() }
             markStartupComplete()
         }
     }

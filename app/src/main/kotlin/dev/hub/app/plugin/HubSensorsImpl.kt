@@ -24,6 +24,8 @@ import kotlinx.coroutines.flow.emptyFlow
 class HubSensorsImpl(
     context: Context,
     private val approvedProvider: () -> Set<HubPermission>,
+    /** Called once when a new stream actually starts, for the permission usage log. */
+    private val onStreamStarted: () -> Unit = {},
 ) : HubSensors {
 
     private val manager: SensorManager? =
@@ -78,6 +80,8 @@ class HubSensorsImpl(
             if (!register(registration)) {
                 synchronized(lock) { openStreams -= registration }
                 close()
+            } else {
+                onStreamStarted()
             }
             awaitClose {
                 unregister(registration)

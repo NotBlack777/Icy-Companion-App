@@ -47,6 +47,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,8 +57,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -69,6 +74,8 @@ import dev.hub.app.R
 import dev.hub.app.data.CacheBehavior
 import dev.hub.app.data.ExtensionFilter
 import dev.hub.app.data.InstalledExtension
+import dev.hub.app.plugin.CrashDetails
+import dev.hub.sdk.HubPermission
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -84,6 +91,10 @@ fun HomeScreen(
     onUninstall: (InstalledExtension) -> Unit,
     onSetEnabled: (InstalledExtension, Boolean) -> Unit,
     onRevokePermission: (InstalledExtension, String) -> Unit,
+    onManagePermissions: (InstalledExtension) -> Unit,
+    previousVersions: Map<String, String>,
+    onRollback: (InstalledExtension, String) -> Unit,
+    onSetAutoUpdate: (InstalledExtension, Boolean) -> Unit,
     onRemoveFromCache: (String, String) -> Unit,
     onCacheChoice: (String, CacheBehavior) -> Unit,
 ) {
@@ -92,6 +103,7 @@ fun HomeScreen(
     var actionsFor by remember { mutableStateOf<InstalledExtension?>(null) }
     var infoForId by remember { mutableStateOf<String?>(null) }
     var uninstallFor by remember { mutableStateOf<InstalledExtension?>(null) }
+    var rollbackFor by remember { mutableStateOf<Pair<InstalledExtension, String>?>(null) }
 
     val filter = ExtensionFilter.fromId(filterId)
     val cachedIds = cachedBytes.keys
@@ -260,6 +272,37 @@ fun HomeScreen(
                         onCheckUpdate(extension)
                     }
                 }
+                val previous = previousVersions[extension.id]
+                if (previous != null) {
+                    SheetAction("Roll back to v$previous", Icons.Default.Refresh) {
+                        actionsFor = null
+                        rollbackFor = extension to previous
+                    }
+                }
+                // Read the live record so the switch reflects the change immediately after a tap.
+                val live = extensions.firstOrNull { it.id == extension.id } ?: extension
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Don't auto-update this extension", fontSize = 15.sp)
+                        Text(
+                            text = if (live.autoUpdate) {
+                                "Automatic updates on: Hub will replace this version when a new one is ready."
+                            } else {
+                                "Pinned: keep v${live.version} until you update by hand."
+                            },
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.size(12.dp))
+                    Switch(
+                        checked = !live.autoUpdate,
+                        onCheckedChange = { pinned -> onSetAutoUpdate(live, !pinned) },
+                    )
+                }
                 SheetAction(
                     if (extension.enabled) "Disable" else "Enable",
                     Icons.Default.Warning,
@@ -339,6 +382,32 @@ fun HomeScreen(
             extension = extension,
             onDismiss = { infoForId = null },
             onRevokePermission = { permission -> onRevokePermission(extension, permission) },
+            onManagePermissions = {
+                infoForId = null
+                onManagePermissions(extension)
+            },
+        )
+    }
+
+    rollbackFor?.let { (extension, version) ->
+        AlertDialog(
+            onDismissRequest = { rollbackFor = null },
+            title = { Text("Roll back ${extension.name} to v$version?") },
+            text = {
+                Text(
+                    "Hub restores the copy it kept from before the last update. The extension's data " +
+                        "is kept, permissions you turned off stay off, and the newer code is removed.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    rollbackFor = null
+                    onRollback(extension, version)
+                }) { Text("Roll back") }
+            },
+            dismissButton = {
+                TextButton(onClick = { rollbackFor = null }) { Text("Cancel") }
+            },
         )
     }
 
@@ -552,7 +621,9 @@ private fun ExtensionInfoDialog(
     extension: InstalledExtension,
     onDismiss: () -> Unit,
     onRevokePermission: (String) -> Unit = {},
+    onManagePermissions: () -> Unit = {},
 ) {
+    val context = LocalContext.current
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("${extension.icon} ${extension.name}") },
@@ -562,7 +633,7 @@ private fun ExtensionInfoDialog(
                 InfoRow("Author", extension.author.ifBlank { "unknown" })
                 InfoRow("Extension id", extension.id)
                 InfoRow("Source", extension.source)
-                InfoRow("Release", extension.releaseTag ?: "bundled")
+                InfoRow("Release", extension.releaseTag ?: if (extension.repo == null) "bundled" else "not recorded")
                 InfoRow("Entry class", extension.entryClass)
                 InfoRow("Installed", formatDate(extension.installedAt))
                 if (extension.permissions.isEmpty()) {
@@ -574,12 +645,55 @@ private fun ExtensionInfoDialog(
                             Modifier.fillMaxWidth().padding(vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(permissionId, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                            Text(
+                                HubPermission.fromId(permissionId)?.title ?: permissionId,
+                                fontSize = 12.sp,
+                                modifier = Modifier.weight(1f),
+                            )
                             TextButton(onClick = { onRevokePermission(permissionId) }) { Text("Revoke") }
                         }
                     }
                 }
+                Spacer(Modifier.height(4.dp))
+                TextButton(
+                    onClick = onManagePermissions,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Manage permissions") }
                 InfoRow("Launch crashes", "${extension.launchCrashes}")
+                extension.lastCrash?.let { crash ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Last crash",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    InfoRow("When", formatDate(crash.timestamp))
+                    InfoRow("Version", crash.version.ifBlank { "unknown" })
+                    Text(
+                        text = "${crash.exception}${if (crash.message.isBlank()) "" else ": ${crash.message}"}",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(vertical = 3.dp),
+                    )
+                    crash.frames.forEach { frame ->
+                        Text(
+                            text = "at $frame",
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 8.dp, top = 1.dp),
+                        )
+                    }
+                    TextButton(onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            ?: return@TextButton
+                        clipboard.setPrimaryClip(
+                            ClipData.newPlainText(
+                                "Hub crash details",
+                                CrashDetails.reportText(extension.name, crash),
+                            ),
+                        )
+                    }) { Text("Copy crash details") }
+                }
                 if (extension.description.isNotBlank()) {
                     Spacer(Modifier.height(10.dp))
                     Text(extension.description, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

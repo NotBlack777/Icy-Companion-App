@@ -235,6 +235,9 @@ android {
                 this.keyPassword = hubKeyPassword
                 enableV1Signing = true
                 enableV2Signing = true
+                // v3 keeps the same key today but lets the signing key be rotated later without
+                // another uninstall for everyone, and some installers prefer it over v2 alone.
+                enableV3Signing = true
             }
         }
     }

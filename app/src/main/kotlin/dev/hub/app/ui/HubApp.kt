@@ -18,6 +18,8 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -114,6 +116,7 @@ private sealed interface Route {
     data object Settings : Route
     data object Add : Route
     data class Open(val extension: InstalledExtension) : Route
+    data class Permissions(val extensionId: String) : Route
 }
 
 private val Route.isTab: Boolean
@@ -122,6 +125,8 @@ private val Route.isTab: Boolean
 @Composable
 private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSettings) {
     var route by remember { mutableStateOf<Route>(Route.Home) }
+    // Back from a permission page returns to the tab that opened it, not always to Home.
+    var permissionsReturn by remember { mutableStateOf<Route>(Route.Settings) }
     val extensions by vm.extensions.collectAsStateWithLifecycle()
     val rootLog by vm.rootLog.collectAsStateWithLifecycle()
     val cache by vm.cacheSnapshot.collectAsStateWithLifecycle()
@@ -129,9 +134,6 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
     // row recompose whenever anything else in the app updated.
     val cachedBytes by remember(cache.entries) {
         derivedStateOf { cache.entries.associate { it.id to it.approxBytes } }
-    }
-    val installedIds by remember(extensions) {
-        derivedStateOf { extensions.map { it.id }.toSet() }
     }
     val snackbar = remember { SnackbarHostState() }
     val message = vm.message
@@ -150,7 +152,13 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
     LaunchedEffect(Unit) {
         vm.startAutoUpdate()
         vm.startAppUpdateCheck()
+        // Passive only: this cannot pop a superuser prompt unless Hub was already allowed.
+        vm.startRootCheck()
     }
+
+    // Which extensions have a kept-aside previous version is a disk fact, so it is re-read
+    // whenever the installed list changes (install, update, rollback).
+    LaunchedEffect(extensions) { vm.refreshPreviousVersions() }
 
     // Leaving an open extension always goes through the cache question first.
     BackHandler(enabled = route != Route.Home) {
@@ -182,15 +190,36 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                 vm.uninstall(current.extension)
                 route = Route.Home
             },
-            onCrash = { counts -> if (counts) vm.onPluginFailure(current.extension) },
+            onCrash = { crash, counts -> if (counts) vm.onPluginFailure(current.extension, crash) },
         )
+
+        is Route.Permissions -> {
+            val record = extensions.firstOrNull { it.id == current.extensionId }
+            if (record == null) {
+                LaunchedEffect(current.extensionId) { route = permissionsReturn }
+            } else {
+                PermissionsScreen(
+                    extension = record,
+                    state = vm.permissionEditor,
+                    onLoad = vm::openPermissions,
+                    onBack = {
+                        vm.closePermissions()
+                        route = permissionsReturn
+                    },
+                    onSetPermission = vm::setPermission,
+                    onAllowAll = vm::allowAllPermissions,
+                    onDenyAll = vm::denyAllPermissions,
+                    onClearUsage = { vm.clearPermissionUsage(current.extensionId) },
+                )
+            }
+        }
 
         else -> Scaffold(
             containerColor = Color.Transparent,
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
                 if (current.isTab) {
-                    HubBottomBar(current) { route = it }
+                    HubBottomBar(current, updateAvailable = vm.appUpdate.available != null) { route = it }
                 }
             },
             floatingActionButton = {
@@ -217,6 +246,13 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                         onUninstall = vm::uninstall,
                         onSetEnabled = vm::setEnabled,
                         onRevokePermission = vm::revokePermission,
+                        onManagePermissions = { extension ->
+                            permissionsReturn = Route.Home
+                            route = Route.Permissions(extension.id)
+                        },
+                        previousVersions = vm.previousVersions,
+                        onRollback = { extension, version -> vm.rollback(extension, version) },
+                        onSetAutoUpdate = vm::setExtensionAutoUpdate,
                         cachedBytes = cachedBytes,
                         cacheChoices = settings.cacheChoices,
                         onRemoveFromCache = vm::removeFromCache,
@@ -225,7 +261,7 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
 
                     Route.Store -> StoreScreen(
                         state = vm.store,
-                        installedIds = installedIds,
+                        extensions = extensions,
                         onLoad = { vm.loadStore() },
                         onRefresh = { vm.loadStore(force = true) },
                         onInstall = { entry ->
@@ -239,10 +275,12 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                         extensions = extensions,
                         cachedExtensions = cache.entries,
                         autoCacheLimitMb = vm.autoCacheLimitMb,
-                        rootStatus = vm.rootStatus,
+                        rootCheck = vm.rootCheck,
+                        rootChecking = vm.rootChecking,
                         rootLog = rootLog,
                         installedBytes = vm.installedBytes,
                         appUpdate = vm.appUpdate,
+                        appDownload = vm.appDownload,
                         // Built once per view model: the category pages read it on every settings
                         // change, and rebuilding the lambdas would recompose them needlessly.
                         actions = remember(vm) {
@@ -254,6 +292,9 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                                 appAutoCheck = vm::setAppAutoCheck,
                                 appUpdateNotifications = vm::setAppUpdateNotifications,
                                 checkAppUpdate = vm::checkAppUpdate,
+                                downloadAppUpdate = vm::downloadAppUpdate,
+                                cancelAppDownload = vm::cancelAppDownload,
+                                installAppUpdate = vm::installAppUpdate,
                                 safeMode = vm::setSafeMode,
                                 allowRoot = vm::setAllowRoot,
                                 developerMode = vm::setDeveloperMode,
@@ -268,8 +309,13 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                                 githubToken = vm::setGithubToken,
                                 clearCache = vm::clearCache,
                                 restoreSamples = vm::restoreBundledSamples,
-                                refreshRoot = vm::refreshRootStatus,
+                                checkRoot = vm::checkRoot,
+                                cancelRootCheck = vm::cancelRootCheck,
                                 clearRootLog = vm::clearRootLog,
+                                managePermissions = { extension ->
+                                    permissionsReturn = Route.Settings
+                                    route = Route.Permissions(extension.id)
+                                },
                                 uninstall = vm::uninstall,
                                 open = { route = Route.Open(it) },
                                 refreshStorage = vm::refreshStorageSize,
@@ -293,6 +339,7 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                     )
 
                     is Route.Open -> Unit
+                    is Route.Permissions -> Unit
                 }
             }
         }
@@ -343,7 +390,11 @@ private fun KeepInCacheDialog(
 }
 
 @Composable
-private fun HubBottomBar(current: Route, onSelect: (Route) -> Unit) {
+private fun HubBottomBar(
+    current: Route,
+    updateAvailable: Boolean,
+    onSelect: (Route) -> Unit,
+) {
     NavigationBar(
         // Slightly translucent so the ambient backdrop continues behind the bar.
         containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
@@ -351,7 +402,13 @@ private fun HubBottomBar(current: Route, onSelect: (Route) -> Unit) {
     ) {
         BottomTab("Home", Icons.Default.Home, current is Route.Home) { onSelect(Route.Home) }
         BottomTab("Store", Icons.Default.ShoppingCart, current is Route.Store) { onSelect(Route.Store) }
-        BottomTab("Settings", Icons.Default.Settings, current is Route.Settings) { onSelect(Route.Settings) }
+        // The badge is the quiet signal that a newer Hub release is waiting in Settings → Updater.
+        BottomTab(
+            label = "Settings",
+            icon = Icons.Default.Settings,
+            selected = current is Route.Settings,
+            showBadge = updateAvailable,
+        ) { onSelect(Route.Settings) }
     }
 }
 
@@ -360,12 +417,17 @@ private fun androidx.compose.foundation.layout.RowScope.BottomTab(
     label: String,
     icon: ImageVector,
     selected: Boolean,
+    showBadge: Boolean = false,
     onClick: () -> Unit,
 ) {
     NavigationBarItem(
         selected = selected,
         onClick = onClick,
-        icon = { Icon(icon, contentDescription = label) },
+        icon = {
+            BadgedBox(
+                badge = { if (showBadge) Badge() },
+            ) { Icon(icon, contentDescription = label) }
+        },
         label = { Text(label) },
     )
 }

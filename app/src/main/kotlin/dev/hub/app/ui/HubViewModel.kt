@@ -8,10 +8,12 @@ import androidx.lifecycle.viewModelScope
 import dev.hub.app.AppContainer
 import dev.hub.app.BuildConfig
 import dev.hub.app.data.CacheBehavior
+import dev.hub.app.data.CrashInfo
 import dev.hub.app.data.CacheLimits
 import dev.hub.app.data.HubPalette
 import dev.hub.app.data.HubSettings
 import dev.hub.app.data.InstalledExtension
+import dev.hub.app.data.PermissionUsageEvent
 import dev.hub.app.data.StoreEntry
 import dev.hub.app.data.StoreIndex
 import dev.hub.app.data.StoreInstallMatch
@@ -21,14 +23,20 @@ import dev.hub.app.github.HubException
 import dev.hub.app.github.RepoRef
 import dev.hub.app.install.AppUpdateState
 import dev.hub.app.install.PendingInstall
+import dev.hub.app.install.downloadFailureMessage
+import dev.hub.app.install.hubDownloadFailureMessage
 import dev.hub.app.install.shouldCheckForAppUpdate
 import dev.hub.app.plugin.CacheSnapshot
 import dev.hub.app.plugin.PluginSession
 import dev.hub.sdk.HubPermission
 import dev.hub.app.root.RootAuditEntry
-import dev.hub.app.root.RootManager
+import dev.hub.app.root.RootCheck
+import dev.hub.app.root.RootState
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -50,6 +58,32 @@ data class StoreState(
     val loading: Boolean = false,
     val index: StoreIndex? = null,
     val error: String? = null,
+    /** Release facts per repository (`owner/repo`), filled in after the index loads. */
+    val trust: Map<String, dev.hub.app.store.StoreTrust> = emptyMap(),
+    val trustLoading: Set<String> = emptySet(),
+)
+
+/**
+ * What the permission page needs about one extension: the permissions its installed manifest asks
+ * for (which is the only set the user can grant) and which of those Android itself already allows.
+ */
+/** Progress of the optional in-app update download, shown on the Updater page. */
+data class AppDownloadState(
+    val downloading: Boolean = false,
+    val downloaded: Long = 0L,
+    val total: Long = 0L,
+    val ready: Boolean = false,
+    val error: String? = null,
+)
+
+data class PermissionEditorState(
+    val extensionId: String,
+    val loading: Boolean = true,
+    val requested: List<HubPermission> = emptyList(),
+    val androidGranted: Set<HubPermission> = emptySet(),
+    val error: String? = null,
+    /** Bounded capability-use history, newest last. */
+    val usage: List<PermissionUsageEvent> = emptyList(),
 )
 
 /**
@@ -97,13 +131,43 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
     var appUpdate by mutableStateOf(AppUpdateState())
         private set
 
+    /** Download progress for the update the Updater page offers to install. */
+    var appDownload by mutableStateOf(AppDownloadState())
+        private set
+
+    // Download progress arrives on an IO thread; state is only ever written from the main thread.
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    private var downloadJob: Job? = null
+    private var downloadAttempt = 0L
+
     var message by mutableStateOf<String?>(null)
         private set
 
     var busyIds by mutableStateOf<Set<String>>(emptySet())
         private set
 
-    var rootStatus by mutableStateOf(RootManager.Status.UNKNOWN)
+    /**
+     * Hub's own root state. Passive at startup (it never pops a prompt), and refreshed only when
+     * the user taps Check root — the old code skipped the check while the switch was off, so the
+     * page said "not granted" without anything ever asking.
+     */
+    var rootCheck by mutableStateOf<RootCheck?>(null)
+        private set
+
+    /** True while a Check root request is waiting for the superuser app's answer. */
+    var rootChecking by mutableStateOf(false)
+        private set
+
+    private var rootCheckJob: Job? = null
+    private var rootCheckStarted = false
+
+    /** The extension whose permission page is open, or null. */
+    var permissionEditor by mutableStateOf<PermissionEditorState?>(null)
+        private set
+
+    /** Ids of installed extensions with a kept-aside previous version, mapped to that version. */
+    var previousVersions by mutableStateOf<Map<String, String>>(emptyMap())
         private set
 
     var installedBytes by mutableStateOf(0L)
@@ -212,11 +276,62 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             container.cache.drop(extension.id)
             withContext(Dispatchers.IO) {
-                container.registry.remove(extension.id)
-                container.storage.delete(extension.id)
+                container.storage.withTransaction(extension.id) {
+                    container.registry.remove(extension.id)
+                    container.storage.delete(extension.id)
+                    container.usageLog.clear(extension.id)
+                }
             }
             installedBytes = storageSize()
             message = "${extension.name} uninstalled"
+        }
+    }
+
+    /** Reads which extensions currently have a rollback available. Runs on the install tree. */
+    fun refreshPreviousVersions() {
+        viewModelScope.launch {
+            val known = withContext(Dispatchers.IO) {
+                extensions.value.mapNotNull { extension ->
+                    container.rollback.previousVersion(extension)?.let { extension.id to it }
+                }.toMap()
+            }
+            previousVersions = known
+        }
+    }
+
+    /**
+     * Restores the version kept aside by the last update, keeping the extension's data.
+     * [confirmedVersion] is the version the user confirmed in the UI; if the kept manifest's
+     * version does not match, the rollback is refused so a stale confirmation cannot roll back
+     * to the wrong version.
+     */
+    fun rollback(extension: InstalledExtension, confirmedVersion: String? = null) {
+        viewModelScope.launch {
+            val result = if (confirmedVersion != null) {
+                container.rollback.rollback(extension, confirmedVersion)
+            } else {
+                container.rollback.rollbackUnverified(extension)
+            }
+            when (result) {
+                is dev.hub.app.install.ExtensionRollback.Result.Done -> {
+                    // The code on disk changed, so a cached session must not survive.
+                    container.cache.drop(extension.id)
+                    message = "${extension.name} rolled back to ${result.version}"
+                }
+                is dev.hub.app.install.ExtensionRollback.Result.Refused -> message = result.message
+            }
+            refreshPreviousVersions()
+        }
+    }
+
+    fun setExtensionAutoUpdate(extension: InstalledExtension, enabled: Boolean) {
+        viewModelScope.launch {
+            container.registry.setAutoUpdate(extension.id, enabled)
+            message = if (enabled) {
+                "${extension.name} will update automatically again."
+            } else {
+                "${extension.name} is pinned: Hub will not auto-update it."
+            }
         }
     }
 
@@ -239,14 +354,170 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
                 message = "${extension.name} is no longer installed"
                 return@launch
             }
-            val approved = newPermissions.mapNotNull { HubPermission.fromId(it) }.toSet()
-            container.cache.active
-                ?.takeIf { it.extensionId == extension.id }
-                ?.hubContext
-                ?.updateApprovedPermissions(approved)
-            container.cache.dropCached(extension.id)
+            applyApproved(extension.id, newPermissions)
             message = "Revoked $permissionId for ${extension.name}"
         }
+    }
+
+    // ---------------------------------------------------------------- permissions
+
+    /** Loads the installed manifest so the permission page knows what can be granted. */
+    private var permissionLoadRequest = 0
+
+    fun openPermissions(extension: InstalledExtension) {
+        // Invalidate any in-flight load for a different extension so a stale result cannot
+        // overwrite the current editor.
+        permissionLoadRequest++
+        permissionEditor = PermissionEditorState(extensionId = extension.id)
+        val requestId = permissionLoadRequest
+        viewModelScope.launch {
+            val requested = withContext(Dispatchers.IO) {
+                container.installedManifest(extension.id)?.permissionIds
+                    ?.mapNotNull { HubPermission.fromId(it) }
+            }
+            val usage = withContext(Dispatchers.IO) { container.usageLog.eventsFor(extension.id) }
+            // Only publish if this request is still the current one.
+            if (requestId != permissionLoadRequest) return@launch
+            permissionEditor = PermissionEditorState(
+                extensionId = extension.id,
+                loading = false,
+                requested = requested.orEmpty(),
+                androidGranted = requested.orEmpty().filter { container.androidPermissionGranted(it) }.toSet(),
+                usage = usage,
+                error = if (requested == null) {
+                    "Hub could not read this extension's manifest. Reinstall it to repair the install."
+                } else {
+                    null
+                },
+            )
+        }
+    }
+
+    fun closePermissions() {
+        permissionEditor = null
+        // Invalidate the current load request so a late result cannot republish.
+        permissionLoadRequest++
+    }
+
+    /** Forgets the capability history for one extension; permissions are unaffected. */
+    fun clearPermissionUsage(extensionId: String) {
+        viewModelScope.launch {
+            container.usageLog.clear(extensionId)
+            val editor = permissionEditor
+            if (editor != null && editor.extensionId == extensionId) {
+                permissionEditor = editor.copy(usage = emptyList())
+            }
+            message = "Permission history cleared"
+        }
+    }
+
+    /**
+     * Turns one permission on or off. Granting a permission that Android guards asks Android
+     * first, and only saves the grant when it says yes; everything is effective immediately.
+     */
+    fun setPermission(extension: InstalledExtension, permission: HubPermission, granted: Boolean) {
+        if (!granted) {
+            revokePermission(extension, permission.id)
+            return
+        }
+        if (container.androidPermissionGranted(permission)) {
+            viewModelScope.launch { grant(extension, permission) }
+            return
+        }
+        // The bridge answers on the main thread after the OS dialog, including after a rotation.
+        container.permissions.request(permission.androidPermissions) { allowed ->
+            viewModelScope.launch {
+                refreshAndroidGrants()
+                if (allowed) {
+                    grant(extension, permission)
+                } else {
+                    message = "Android did not allow ${permission.title.lowercase()} for Hub, " +
+                        "so ${extension.name} cannot use it."
+                }
+            }
+        }
+    }
+
+    /**
+     * Turns every non-root permission the manifest declares on, asking Android once for the OS
+     * ones. ROOT is excluded: it always goes through the dedicated confirmation dialog on the
+     * permission page, never through "Allow all".
+     */
+    fun allowAllPermissions(extension: InstalledExtension) {
+        val requested = permissionEditor?.takeIf { it.extensionId == extension.id }?.requested.orEmpty()
+            .filter { it != HubPermission.ROOT }
+        if (requested.isEmpty()) return
+        val missingAndroid = requested
+            .filterNot { container.androidPermissionGranted(it) }
+            .flatMap { it.androidPermissions }
+            .distinct()
+        if (missingAndroid.isEmpty()) {
+            viewModelScope.launch { savePermissions(extension, requested) }
+            return
+        }
+        container.permissions.request(missingAndroid) { _ ->
+            viewModelScope.launch {
+                refreshAndroidGrants()
+                // Some OS permissions may still be refused; grant what is actually usable now.
+                val grantable = requested.filter { container.androidPermissionGranted(it) }
+                savePermissions(extension, grantable)
+                val blocked = requested.size - grantable.size
+                if (blocked > 0) message = "Android blocked $blocked permission(s) for ${extension.name}."
+            }
+        }
+    }
+
+    /** Turns every declared permission off at once. */
+    fun denyAllPermissions(extension: InstalledExtension) {
+        viewModelScope.launch {
+            container.registry.setPermissions(extension.id, emptyList())
+            applyApproved(extension.id, emptyList())
+            message = "All permissions turned off for ${extension.name}"
+        }
+    }
+
+    private suspend fun grant(extension: InstalledExtension, permission: HubPermission) {
+        val saved = container.registry.grantPermission(extension.id, permission.id)
+        if (saved == null) {
+            message = "${extension.name} is no longer installed"
+            return
+        }
+        applyApproved(extension.id, saved)
+        message = "${permission.title} allowed for ${extension.name}"
+    }
+
+    private suspend fun savePermissions(extension: InstalledExtension, permissions: List<HubPermission>) {
+        val ids = permissions.map { it.id }.distinct()
+        if (ids.isEmpty()) {
+            message = "No Android permission is left to allow for ${extension.name}."
+            return
+        }
+        // Add to the existing saved grants instead of replacing them, so previously granted
+        // permissions are kept even if Android denies a re-request for some of them.
+        val saved = container.registry.addPermissions(extension.id, ids)
+        if (saved == null) {
+            message = "${extension.name} is no longer installed"
+            return
+        }
+        applyApproved(extension.id, saved)
+        message = "Allowed ${ids.size} permission(s) for ${extension.name}"
+    }
+
+    /** Pushes the saved set into a live session and retires any cached one with the old access. */
+    private fun applyApproved(extensionId: String, saved: List<String>) {
+        val approved = saved.mapNotNull { HubPermission.fromId(it) }.toSet()
+        container.cache.active
+            ?.takeIf { it.extensionId == extensionId }
+            ?.hubContext
+            ?.updateApprovedPermissions(approved)
+        container.cache.dropCached(extensionId)
+    }
+
+    private fun refreshAndroidGrants() {
+        val editor = permissionEditor ?: return
+        permissionEditor = editor.copy(
+            androidGranted = editor.requested.filter { container.androidPermissionGranted(it) }.toSet(),
+        )
     }
 
     // ---------------------------------------------------------------- cache
@@ -338,9 +609,9 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     /** Called when a plugin throws while launching or composing. Two strikes disable it. */
-    fun onPluginFailure(extension: InstalledExtension) {
+    fun onPluginFailure(extension: InstalledExtension, crash: CrashInfo? = null) {
         viewModelScope.launch {
-            val updated = container.registry.recordLaunchCrash(extension.id)
+            val updated = container.registry.recordLaunchCrash(extension.id, crash)
             message = if (updated != null && !updated.enabled) {
                 "${extension.name} crashed twice and was disabled."
             } else {
@@ -359,7 +630,10 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             try {
                 val index = container.store.load()
-                if (request == storeRequest) store = StoreState(loading = false, index = index)
+                if (request == storeRequest) {
+                    store = StoreState(loading = false, index = index)
+                    loadStoreTrust(request, index)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: HubException) {
@@ -372,6 +646,33 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
                         error = "Could not load the store: ${e.message ?: e::class.java.simpleName}",
                     )
                 }
+            }
+        }
+    }
+
+    /**
+     * Loads the signature/permission/date facts one repository at a time so the cards fill in as
+     * each answer arrives, and a slow repository never holds the list back.
+     */
+    private fun loadStoreTrust(request: Int, index: StoreIndex) {
+        val repos = index.extensions
+            .map { it.repo.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+        store = store.copy(trustLoading = repos.toSet())
+        repos.forEach { repo ->
+            viewModelScope.launch {
+                val trust = runCatching { container.storeTrust.load(repo) }.getOrElse {
+                    dev.hub.app.store.StoreTrust(
+                        error = "Could not read the release: ${it.message ?: it::class.java.simpleName}",
+                    )
+                }
+                // A refresh or a new store URL bumps the request, so a late answer cannot land.
+                if (request != storeRequest) return@launch
+                store = store.copy(
+                    trust = store.trust + (repo to trust),
+                    trustLoading = store.trustLoading - repo,
+                )
             }
         }
     }
@@ -457,6 +758,11 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         appUpdate = appUpdate.copy(checking = true, error = null)
         try {
             val update = container.appUpdates.check(BuildConfig.VERSION_NAME)
+            // Let the old attempt finish cleanup before another release can download.
+            downloadJob?.cancelAndJoin()
+            downloadAttempt++
+            // A new answer invalidates any file downloaded for the previous one.
+            appDownload = AppDownloadState()
             appUpdate = if (update != null) {
                 AppUpdateState(available = update, lastChecked = System.currentTimeMillis())
             } else {
@@ -464,9 +770,22 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
             }
             if (update != null && announce) {
                 // With notifications off the check is still not silent: the snackbar says so when
-                // Hub starts, so the switch only controls the system notification.
-                if (container.settings.current().appUpdateNotifications) {
-                    container.updateNotifier.notify(update)
+                // Hub starts, so the switch only controls the system notification. One release is
+                // announced at most once, however often the check runs.
+                val current = container.settings.current()
+                val alreadyAnnounced = current.appNotifiedVersion == update.version
+                if (current.appUpdateNotifications) {
+                    if (!alreadyAnnounced) {
+                        // Only record the announcement if the notification can actually be posted.
+                        // A blocked notification must not count as announced.
+                        if (container.updateNotifier.notifyAndReportPost(update)) {
+                            container.settings.setAppNotifiedVersion(update.version)
+                        } else {
+                            // The app setting is on but Android blocks notifications: use the
+                            // snackbar so the user still sees the update is available.
+                            message = "Hub ${update.version} is available."
+                        }
+                    }
                 } else {
                     message = "Hub ${update.version} is available."
                 }
@@ -480,6 +799,111 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
                 error = "Could not check for updates: ${e.message ?: e::class.java.simpleName}",
                 lastChecked = System.currentTimeMillis(),
             )
+        }
+    }
+
+    /**
+     * Downloads the update APK into the cache. Nothing is installed here: the user taps Install
+     * afterwards and Android shows its own confirmation screen.
+     */
+    fun downloadAppUpdate() {
+        val update = appUpdate.available ?: return
+        if (downloadJob != null || appDownload.downloading) return
+        if (update.apkUrl == null) {
+            message = "That release has no .apk attached. Open the release page to download it."
+            return
+        }
+        container.appUpdateInstaller.discardDownload(update)
+        appDownload = AppDownloadState(downloading = true, total = update.apkBytes)
+        val attempt = ++downloadAttempt
+        downloadJob = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val file = container.appUpdateInstaller.download(update) { done, total ->
+                    mainHandler.post {
+                        // Ignore progress from an attempt whose release no longer matches the
+                        // current appUpdate.available, since a new check invalidated the previous
+                        // answer.
+                        if (downloadJob != null && downloadAttempt == attempt && appUpdate.available?.version == update.version) {
+                            appDownload = appDownload.copy(downloaded = done, total = total)
+                        }
+                    }
+                }
+                // Only update state if this attempt's release still matches the current one.
+                if (downloadAttempt == attempt && appUpdate.available?.version == update.version) {
+                    appDownload = appDownload.copy(downloaded = file.length())
+                }
+                // Nothing is offered for install until it is proven to be the published Hub APK.
+                // Verification does I/O (SHA-256, APK parsing), so it runs on IO.
+                withContext(Dispatchers.IO) {
+                    container.appUpdateInstaller.verify(update, file)
+                }
+                if (downloadAttempt == attempt && appUpdate.available?.version == update.version) {
+                    appDownload = AppDownloadState(
+                        downloaded = file.length(),
+                        total = file.length(),
+                        ready = true,
+                    )
+                    message = "Hub ${update.version} downloaded and checked. Tap Install to finish."
+                }
+            } catch (e: CancellationException) {
+                container.appUpdateInstaller.discardDownload(update)
+                if (downloadAttempt == attempt && appUpdate.available?.version == update.version) {
+                    appDownload = AppDownloadState(error = "Download cancelled.")
+                }
+                // Cancellation must keep propagating; the state above is only for the UI.
+                throw e
+            } catch (e: HubException) {
+                if (downloadAttempt == attempt && appUpdate.available?.version == update.version) {
+                    // The network layer wraps the real I/O failure (a full cache, a broken
+                    // connection) in a HubException; name that cause instead of the wrapper.
+                    // Hub's own HTTP and verification messages have no cause and stay as they are.
+                    appDownload = AppDownloadState(error = hubDownloadFailureMessage(e))
+                }
+            } catch (e: Exception) {
+                if (downloadAttempt == attempt && appUpdate.available?.version == update.version) {
+                    appDownload = AppDownloadState(error = downloadFailureMessage(e))
+                }
+            } finally {
+                if (downloadAttempt == attempt) {
+                    downloadJob = null
+                    downloadAttempt++
+                }
+            }
+        }
+        downloadJob?.start()
+    }
+
+    /** Stops a running download; the half-written file is deleted. */
+    fun cancelAppDownload() {
+        // Keep the attempt busy until its cancellation handler has removed its files.
+        downloadJob?.cancel()
+    }
+
+    /**
+     * Verifies the downloaded file again and opens Android's installer, or the "unknown apps"
+     * page first. Hub never installs anything itself.
+     */
+    fun installAppUpdate() {
+        // verify() suspends, so the whole handoff runs in the view model's own scope.
+        viewModelScope.launch {
+            val update = appUpdate.available ?: return@launch
+            val file = container.appUpdateInstaller.downloadedFile(update)
+            if (file == null) {
+                appDownload = AppDownloadState(
+                    error = "The update is no longer downloaded. Download it again.",
+                )
+                return@launch
+            }
+            try {
+                // Verification does I/O (SHA-256, APK parsing), so it runs on IO.
+                withContext(Dispatchers.IO) {
+                    container.appUpdateInstaller.verify(update, file)
+                }
+            } catch (e: HubException) {
+                appDownload = AppDownloadState(error = e.message)
+                return@launch
+            }
+            container.appUpdateInstaller.install(file)?.let { message = it }
         }
     }
 
@@ -563,14 +987,57 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
     private suspend fun storageSize(): Long =
         withContext(Dispatchers.IO) { container.storage.installedBytes() }
 
-    fun refreshRootStatus() {
-        // Probing su can pop a root-manager prompt, so it only happens while the user has the
-        // superuser switch on. With it off the status stays "not checked yet" and su is untouched.
-        if (!RootManager.mayProbe(container.currentSettings)) {
-            rootStatus = RootManager.Status.UNKNOWN
-            return
+    /**
+     * Startup reads passive facts only, so a revoked grant cannot trigger a prompt.
+     */
+    fun startRootCheck() {
+        if (rootCheckStarted) return
+        rootCheckStarted = true
+        viewModelScope.launch {
+            val check = container.root.quietCheck(false)
+            rootCheck = check
+            if (check.state == RootState.ALLOWED) container.settings.setRootLastGranted(true)
+            if (check.state == RootState.DENIED) container.settings.setRootLastGranted(false)
         }
-        viewModelScope.launch { rootStatus = container.root.detect(force = true) }
+    }
+
+    /**
+     * The Check root button. This is the only path that deliberately runs `su`, so the superuser
+     * app finally shows its request. It never turns on the extension switch by itself.
+     */
+    fun checkRoot() {
+        if (rootChecking) return
+        rootCheckJob?.cancel()
+        rootChecking = true
+        rootCheck = RootCheck(RootState.WAITING)
+        rootCheckJob = viewModelScope.launch {
+            val check = try {
+                container.root.requestAccess()
+            } catch (e: CancellationException) {
+                rootChecking = false
+                rootCheck = RootCheck(RootState.CHECK_FAILED, "The root check was cancelled.")
+                throw e
+            } catch (e: Exception) {
+                RootCheck(RootState.CHECK_FAILED, "The root check could not run.")
+            }
+            rootChecking = false
+            rootCheck = check
+            container.settings.setRootLastGranted(check.state == RootState.ALLOWED)
+            message = when (check.state) {
+                RootState.ALLOWED -> "Root is allowed. Turn on 'Allow root' to let extensions use it."
+                RootState.DENIED -> "Root was not allowed."
+                RootState.NOT_AVAILABLE -> "No root is available on this device."
+                else -> "The root check did not finish."
+            }
+        }
+    }
+
+    /** Stops waiting for the superuser app; the request cannot be un-asked, but Hub stops here. */
+    fun cancelRootCheck() {
+        rootCheckJob?.cancel()
+        rootCheckJob = null
+        rootChecking = false
+        rootCheck = RootCheck(RootState.CHECK_FAILED, "The root check was cancelled.")
     }
 
     fun clearRootLog() {

@@ -10,7 +10,7 @@ object ManifestValidator {
     private val ID = Regex("^[a-z][a-z0-9]{0,31}(?:[._-][a-z0-9]{1,32}){0,6}$")
     // Hub keeps `<id>.staging` and `<id>.previous` beside the live directory of `<id>`, so an id
     // with those suffixes would collide with another extension's install directory.
-    private val RESERVED_ID_SUFFIX = Regex(".*[.](staging|previous)$")
+    private val RESERVED_ID_SUFFIX = Regex(".*[.](staging|previous|rollback)$")
     private val ENTRY_CLASS = Regex("^[A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)+$")
 
     fun validate(manifest: ExtensionManifest): List<String> {
@@ -19,7 +19,7 @@ object ManifestValidator {
         if (!ID.matches(manifest.id)) {
             problems += "id must be lowercase letters, digits, dots, dashes or underscores and start with a letter (got \"${manifest.id}\")."
         } else if (RESERVED_ID_SUFFIX.matches(manifest.id)) {
-            problems += "id must not end with .staging or .previous: Hub uses those names for its own temporary directories."
+            problems += "id must not end with .staging, .previous or .rollback: Hub uses those names for its own temporary directories."
         }
         if (manifest.name.isBlank() || manifest.name.length > 48) {
             problems += "name must be between 1 and 48 characters."

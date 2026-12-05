@@ -32,6 +32,8 @@ data class PendingInstall(
     val releaseTag: String,
     val apkFile: File,
     val manifestJson: String,
+    /** The verified `extension.sig` text, kept with the install so a rollback can re-check it. */
+    val signatureText: String? = null,
     val updating: InstalledExtension? = null,
     /** Null only when Developer mode allowed an unsigned first install. */
     val publisher: VerifiedPublisher? = null,
@@ -141,6 +143,7 @@ class ExtensionInstaller(
                 releaseTag = release.tagName,
                 apkFile = temp,
                 manifestJson = manifestText,
+                signatureText = signatureText,
                 updating = updating,
                 publisher = publisher,
                 pinnedKeyAtPrepare = updating?.publisherKey ?: repository.get(manifest.id)?.publisherKey,
@@ -153,6 +156,7 @@ class ExtensionInstaller(
             manifest = pending.manifest,
             apk = pending.apkFile,
             manifestJson = pending.manifestJson,
+            signatureText = pending.signatureText,
             repo = pending.repo.slug,
             releaseTag = pending.releaseTag,
             publisherKey = pending.publisher?.publicKey,
@@ -233,9 +237,19 @@ class ExtensionInstaller(
         repo: String?,
         releaseTag: String?,
         publisherKey: String?,
+        signatureText: String? = null,
         expectedPinnedKey: String? = null,
         expectedRecordPresent: Boolean = false,
         unattended: Boolean = false,
+    ): InstalledExtension = storage.withTransaction(manifest.id) {
+        commitLocked(manifest, apk, manifestJson, repo, releaseTag, publisherKey, signatureText,
+            expectedPinnedKey, expectedRecordPresent, unattended)
+    }
+
+    private suspend fun commitLocked(
+        manifest: ExtensionManifest, apk: File, manifestJson: String, repo: String?,
+        releaseTag: String?, publisherKey: String?, signatureText: String?,
+        expectedPinnedKey: String?, expectedRecordPresent: Boolean, unattended: Boolean,
     ): InstalledExtension {
         val previous = repository.get(manifest.id)
 
@@ -246,6 +260,11 @@ class ExtensionInstaller(
             val apkTarget = File(staging, ExtensionStorage.APK_NAME)
             apk.copyTo(apkTarget, overwrite = true)
             File(staging, ExtensionStorage.MANIFEST_NAME).writeText(manifestJson)
+            if (!signatureText.isNullOrBlank()) {
+                // Stored beside the approved files, not re-fetched later: a rollback must verify
+                // exactly the signature this install was approved with.
+                File(staging, ExtensionStorage.SIGNATURE_NAME).writeText(signatureText)
+            }
             storage.markInstallReadOnly(staging)
         } catch (t: Throwable) {
             staging.deleteRecursively()
@@ -280,6 +299,10 @@ class ExtensionInstaller(
             enabled = previous?.enabled ?: true,
             launchCrashes = 0,
             latestVersion = null,
+            // A pinned extension stays pinned across updates, and the last failure is kept as
+            // evidence until a newer one replaces it.
+            autoUpdate = previous?.autoUpdate ?: true,
+            lastCrash = previous?.lastCrash,
         )
         // The plugin's own data directory is deliberately left alone across updates.
         //
@@ -322,7 +345,8 @@ class ExtensionInstaller(
             }
             throw t
         }
-        storage.discardPrevious(manifest.id)
+        // The replaced version is kept in `<id>.previous` for one rollback. The next successful
+        // update moves the then-current files over it, so only one rollback is ever available.
         apk.delete()
         return record
     }

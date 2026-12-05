@@ -3,6 +3,7 @@ package dev.hub.app.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,20 +25,28 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.hub.app.data.InstalledExtension
 import dev.hub.app.data.StoreEntry
+import dev.hub.app.data.StoreInstallMatch
+import dev.hub.app.store.StoreTrust
+import dev.hub.app.store.keyDiffersFromPinned
+import dev.hub.app.store.shortReleaseDate
+import dev.hub.sdk.HubPermission
 
 @Composable
 fun StoreScreen(
     state: StoreState,
-    installedIds: Set<String>,
+    extensions: List<InstalledExtension>,
     onLoad: () -> Unit,
     onRefresh: () -> Unit,
     onInstall: (StoreEntry) -> Unit,
@@ -100,14 +109,17 @@ fun StoreScreen(
             else -> LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 110.dp),
+                contentPadding = PaddingValues(bottom = 110.dp),
             ) {
                 // The key includes the position because `store.json` is edited by hand: a
                 // repository listed twice used to crash the list with "key was already used".
                 itemsIndexed(state.index?.extensions.orEmpty(), key = { index, entry -> "$index:${entry.repo}" }) { _, entry ->
+                    val installed = StoreInstallMatch.installedFor(entry, extensions)
                     StoreCard(
                         entry = entry,
-                        installed = installedIds.contains(entry.id),
+                        installed = installed,
+                        trust = state.trust[entry.repo.trim()],
+                        checking = entry.repo.trim() in state.trustLoading,
                         onInstall = { onInstall(entry) },
                     )
                 }
@@ -117,33 +129,133 @@ fun StoreScreen(
 }
 
 @Composable
-private fun StoreCard(entry: StoreEntry, installed: Boolean, onInstall: () -> Unit) {
+private fun StoreCard(
+    entry: StoreEntry,
+    installed: InstalledExtension?,
+    trust: StoreTrust?,
+    checking: Boolean,
+    onInstall: () -> Unit,
+) {
+    val permissions = trust?.permissions.orEmpty()
+        .map { HubPermission.fromId(it)?.title ?: it }
+    val keyMismatch = keyDiffersFromPinned(trust?.publicKey, installed?.publisherKey)
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         shape = RoundedCornerShape(16.dp),
     ) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            ExtensionGlyph(entry.icon, size = 44.dp, fontSize = 22)
-            Spacer(Modifier.size(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(entry.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                Text(
-                    text = listOfNotNull(entry.author.takeIf { it.isNotBlank() }, entry.repo).joinToString(" · "),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp,
-                )
-                if (entry.description.isNotBlank()) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(entry.description, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ExtensionGlyph(entry.icon, size = 44.dp, fontSize = 22)
+                Spacer(Modifier.size(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(entry.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Text(
+                        text = listOfNotNull(entry.author.takeIf { it.isNotBlank() }, entry.repo).joinToString(" · "),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.size(8.dp))
+                if (installed != null) {
+                    OutlinedButton(onClick = onInstall) { Text("Reinstall") }
+                } else {
+                    Button(onClick = onInstall) { Text("Install") }
                 }
             }
-            Spacer(Modifier.size(8.dp))
-            if (installed) {
-                OutlinedButton(onClick = onInstall) { Text("Reinstall") }
-            } else {
-                Button(onClick = onInstall) { Text("Install") }
+
+            if (entry.description.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text(entry.description, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
+            }
+
+            Spacer(Modifier.height(8.dp))
+            when {
+                checking -> Text(
+                    "Checking the release signature…",
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                trust?.error != null -> Text(
+                    "Release details unavailable: ${trust.error}",
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                trust != null -> {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TrustBadge(text = trust.signatureState.name, signed = trust.signed)
+                        Spacer(Modifier.size(8.dp))
+                        val released = shortReleaseDate(trust.publishedAt)
+                        if (released.isNotBlank()) {
+                            Text(
+                                "Released $released",
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (trust.signed && trust.fingerprint != null) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Key ${shortFingerprint(trust.fingerprint)}",
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = if (permissions.isEmpty()) {
+                            "Asks for no permissions"
+                        } else {
+                            "Asks for ${permissions.joinToString(" · ")}"
+                        },
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (keyMismatch) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Signed by a different key than the installed version. Hub will refuse this " +
+                                "release until the extension is uninstalled and installed again.",
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
             }
         }
     }
 }
+
+@Composable
+private fun TrustBadge(text: String, signed: Boolean) {
+    Surface(
+        color = if (signed) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.errorContainer
+        },
+        shape = RoundedCornerShape(50),
+    ) {
+        Text(
+            text = text,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (signed) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onErrorContainer
+            },
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+        )
+    }
+}
+
+/** `3A5F 91C2 0E44 …`: enough to compare with the details dialog without filling the card. */
+private fun shortFingerprint(fingerprint: String): String =
+    fingerprint.split(' ').filter { it.isNotBlank() }.take(3).joinToString(" ") + " …"

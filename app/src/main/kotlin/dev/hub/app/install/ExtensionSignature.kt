@@ -164,6 +164,8 @@ object ExtensionSignature {
     fun fingerprintOfBase64(publicKeyBase64: String): String? =
         PublisherKeys.decode(publicKeyBase64)?.let { fingerprint(it) }
 
+    internal fun hasUsableSignature(value: String): Boolean = decode(value)?.size == SIGNATURE_BYTES
+
     private fun decode(value: String): ByteArray? = try {
         // Tolerant on the way in (whitespace, missing padding, URL-safe alphabet), canonical on the
         // way out, so a signature file from any reasonable tooling verifies.

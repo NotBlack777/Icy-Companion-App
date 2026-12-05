@@ -1,6 +1,7 @@
 package dev.hub.app.install
 
 import dev.hub.app.data.ExtensionRepository
+import dev.hub.app.data.InstalledExtension
 import dev.hub.app.data.SettingsRepository
 import dev.hub.app.data.compareVersions
 import dev.hub.app.github.RepoRef
@@ -66,7 +67,7 @@ class AutoUpdater(
 
         for (extension in repository.extensions.first()) {
             val repoSlug = extension.repo ?: continue
-            if (!extension.enabled) continue
+            if (!autoUpdateEligible(extension)) continue
             var knownVersion: String? = null
             try {
                 val repo = RepoRef.parse(repoSlug) ?: continue
@@ -117,6 +118,13 @@ class AutoUpdater(
         const val CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000L
     }
 }
+
+/**
+ * Whether the startup auto-updater may touch this extension at all. A pinned extension ("don't
+ * auto-update") is still checked by the manual flow, it is just never replaced unattended.
+ */
+internal fun autoUpdateEligible(extension: InstalledExtension): Boolean =
+    extension.enabled && extension.autoUpdate
 
 /** True when every permission the update asks for is still approved, so it can be applied silently. */
 internal fun canApplyUnattendedPermissions(approved: List<String>, requested: List<String>): Boolean =

@@ -11,6 +11,8 @@ data class GitHubRelease(
     val body: String = "",
     val draft: Boolean = false,
     val prerelease: Boolean = false,
+    /** ISO-8601 publish time, used by the Store cards; blank when GitHub omits it. */
+    @SerialName("published_at") val publishedAt: String = "",
     val assets: List<GitHubAsset> = emptyList(),
 ) {
     fun assetNamed(fileName: String): GitHubAsset? =
@@ -25,4 +27,9 @@ data class GitHubAsset(
     val name: String = "",
     val size: Long = 0,
     @SerialName("browser_download_url") val downloadUrl: String = "",
+    /**
+     * `sha256:<hex>` GitHub computes for the uploaded bytes. Blank on older releases and for
+     * repositories that predate it, which is why callers treat it as optional.
+     */
+    val digest: String = "",
 )
