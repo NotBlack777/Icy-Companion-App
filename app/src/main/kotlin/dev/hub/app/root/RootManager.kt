@@ -7,6 +7,7 @@ import dev.hub.sdk.RootResult
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -86,8 +87,7 @@ class RootManager(
         exitCode = result.exitCode,
         stdout = result.stdout,
         stderr = result.stderr,
-        timedOut = result.stderr.ifBlank { "" }.contains("timed out", ignoreCase = true) ||
-            result.message?.contains("timed out", ignoreCase = true) == true,
+        timedOut = result.stderr.contains("timed out", ignoreCase = true),
     )
 
     private fun remember(check: RootCheck) {

@@ -44,6 +44,7 @@ class RootCheckTest {
             exitCode = -1,
             stdout = "",
             stderr = "Command timed out after 30000ms.",
+            timedOut = true,
         )
         assertEquals(RootState.CHECK_FAILED, check.state)
         assertTrue(check.reason.orEmpty().contains("did not answer"))

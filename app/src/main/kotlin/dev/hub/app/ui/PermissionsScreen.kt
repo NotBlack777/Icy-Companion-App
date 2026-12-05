@@ -220,22 +220,22 @@ fun PermissionsScreen(
                         )
                     }
                 }
-
-                // Always render the activity section and Clear log, even when no permissions
-                // are declared, so the page is not empty for an extension with no manifest
-                // permission requests.
-                Spacer(Modifier.height(18.dp))
-                UsageSection(usage = usage, onClear = onClearUsage)
-                Spacer(Modifier.height(18.dp))
-                Text(
-                    text = "Changes take effect immediately: an open extension gets the new access " +
-                        "without reinstalling. Hub can only offer what the extension declares in " +
-                        "its manifest." +
-                        if (hasRoot) " Root access is off unless you turn it on here." else "",
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
+
+            // Always render the activity section and Clear log, even when no permissions
+            // are declared, so the page is not empty for an extension with no manifest
+            // permission requests.
+            Spacer(Modifier.height(18.dp))
+            UsageSection(usage = usage, onClear = onClearUsage)
+            Spacer(Modifier.height(18.dp))
+            Text(
+                text = "Changes take effect immediately: an open extension gets the new access " +
+                    "without reinstalling. Hub can only offer what the extension declares in " +
+                    "its manifest." +
+                    if (hasRoot) " Root access is off unless you turn it on here." else "",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
 
             Spacer(Modifier.height(32.dp))
         }
