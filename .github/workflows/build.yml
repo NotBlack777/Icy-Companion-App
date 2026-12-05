@@ -174,7 +174,11 @@ jobs:
             exit 1
           fi
 
-          cert=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/apksigner.txt")
+          # A v3-signed APK (enableV3Signing) prints `V3.0 Signer: certificate SHA-256 digest:`
+          # instead of `Signer #1 certificate SHA-256 digest:`, so read the digest after
+          # whatever scheme label comes first. It is the same certificate either way, which is
+          # what HUB_CERT_SHA256 compares.
+          cert=$(sed -n 's/^.* certificate SHA-256 digest: //p' "$RUNNER_TEMP/apksigner.txt" | head -n 1)
           if [ -z "$cert" ]; then
             echo "::error::Could not read the signing certificate from the APK."
             exit 1
