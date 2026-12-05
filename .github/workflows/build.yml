@@ -217,7 +217,7 @@ jobs:
           ls -lh "$apk" "$out/app-release.apk.sha256"
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             app/build/outputs/apk/release/app-release.apk
