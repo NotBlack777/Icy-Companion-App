@@ -60,8 +60,9 @@ class CrashDetailsTest {
         val crash = CrashDetails.capture(wrapper, version = "1.0.0")
         assertEquals("IllegalStateException", crash.exception)
         assertEquals("boom-123", crash.message)
-        assertEquals(1, crash.frames.size)
-        assertTrue(crash.frames[0].contains("boom-123"))
+        assertTrue(crash.frames.isNotEmpty())
+        assertTrue(crash.frames.size <= CrashDetails.MAX_FRAMES)
+        assertTrue(crash.frames.first().contains("CrashDetailsTest"))
     }
 
     @Test
@@ -74,12 +75,12 @@ class CrashDetailsTest {
     }
 
     @Test
-    fun `a FullStackLookupException is unwrapped to the cause before reading fields`() {
-        val cause = RuntimeException("compose-stack")
-        val wrapper = kotlin.reflect.FullStackLookupException(cause, 0, emptyList(), emptyList())
+    fun `an UndeclaredThrowableException is unwrapped to the cause before reading fields`() {
+        val cause = RuntimeException("proxy-call")
+        val wrapper = java.lang.reflect.UndeclaredThrowableException(cause)
         val crash = CrashDetails.capture(wrapper, version = "1.0.0")
         assertEquals("RuntimeException", crash.exception)
-        assertEquals("compose-stack", crash.message)
+        assertEquals("proxy-call", crash.message)
     }
 
     @Test

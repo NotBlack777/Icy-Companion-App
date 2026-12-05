@@ -49,7 +49,7 @@ object CrashDetails {
         when (it) {
             is java.lang.reflect.InvocationTargetException -> it.targetException
             is java.util.concurrent.ExecutionException -> it.cause
-            is kotlin.reflect.FullStackLookupException -> it.cause
+            is java.lang.reflect.UndeclaredThrowableException -> it.cause
             else -> it
         }
     }

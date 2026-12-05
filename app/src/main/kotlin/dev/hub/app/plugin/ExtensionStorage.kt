@@ -22,15 +22,30 @@ class PublishException(message: String, val liveFilesMoved: Boolean) : IOExcepti
  * Android 14+ refuses to load code it considers writable, so every file handed to
  * DexClassLoader is marked read-only first.
  */
-class ExtensionStorage(context: Context) {
+class ExtensionStorage private constructor(
+    val root: File,
+    val downloadCache: File,
+    val codeCacheRoot: File,
+    val dataRoot: File,
+    val cacheRoot: File,
+) {
 
-    private val appContext = context.applicationContext
+    constructor(context: Context) : this(
+        root = File(context.applicationContext.filesDir, "extensions"),
+        downloadCache = File(context.applicationContext.cacheDir, "plugin-downloads"),
+        codeCacheRoot = File(context.applicationContext.codeCacheDir, "plugins"),
+        dataRoot = File(context.applicationContext.filesDir, "extension-data"),
+        cacheRoot = File(context.applicationContext.cacheDir, "extension-data"),
+    )
 
-    val root: File = File(appContext.filesDir, "extensions")
-    val downloadCache: File = File(appContext.cacheDir, "plugin-downloads")
-    val codeCacheRoot: File = File(appContext.codeCacheDir, "plugins")
-    val dataRoot: File = File(appContext.filesDir, "extension-data")
-    val cacheRoot: File = File(appContext.cacheDir, "extension-data")
+    /** The same tree over a caller-supplied [root], so the swap logic can be tested off-device. */
+    internal constructor(root: File) : this(
+        root = root,
+        downloadCache = File(root, "cache/plugin-downloads"),
+        codeCacheRoot = File(root, "cache/plugins"),
+        dataRoot = File(root, "data/extension-data"),
+        cacheRoot = File(root, "cache/extension-data"),
+    )
 
     // One lock per extension: publishing and opening must not overlap, so an open can never read
     // newly published files under the record it loaded before the update started.
@@ -131,7 +146,7 @@ class ExtensionStorage(context: Context) {
         return held.renameTo(live)
     }
 
-    private fun rollbackDir(id: String): File = File(root, "$id.rollback")
+    internal fun rollbackDir(id: String): File = File(root, "$id.rollback")
 
     /**
      * Puts the previous install back. Returns false when it could not restore the directory, so a
