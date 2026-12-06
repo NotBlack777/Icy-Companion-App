@@ -62,7 +62,7 @@ class RootManager(
         // KernelSU, KernelSU Next, SukiSU and APatch keep su out of PATH, so Hub always asks
         // and lets the root manager decide whether to show a prompt or answer silently.
         val manager = detectedManager()
-        val result = run("id", ACTIVE_TIMEOUT_MS)
+        val result = run(rootRequestPlan(findSuBinary()), ACTIVE_TIMEOUT_MS)
         val check = checkFrom(result, manager)
         remember(check)
         recordCheck(check)
@@ -238,13 +238,20 @@ class RootManager(
         val command: String = "",
     )
 
-    private suspend fun run(command: String, timeoutMs: Long): ProcessResult = withContext(Dispatchers.IO) {
+    /** Runs a [RootRequestPlan] from Check root, so the tested plan is the one that is used. */
+    private suspend fun run(plan: RootRequestPlan, timeoutMs: Long): ProcessResult =
+        run(plan.command, timeoutMs, plan.launcher)
+
+    private suspend fun run(
+        command: String,
+        timeoutMs: Long,
+        // A missing su file is not proof that su is missing, so launch the found path when there
+        // is one, otherwise plain `su` through PATH. A real launch failure is reported by the
+        // catch below, and only that means "not available".
+        launcher: String = findSuBinary() ?: SU_FALLBACK,
+    ): ProcessResult = withContext(Dispatchers.IO) {
         coroutineScope {
             var process: Process? = null
-            // A missing su file is not proof that su is missing, so this always tries to launch
-            // it: the found path when there is one, otherwise plain `su` through PATH. A real
-            // launch failure is reported by the catch below, and only that means "not available".
-            val launcher = findSuBinary() ?: SU_FALLBACK
             try {
                 process = ProcessBuilder(launcher, "-c", command).start()
                 process.outputStream.close()
@@ -357,9 +364,6 @@ class RootManager(
             "/data/adb/ksu/bin",
             "/data/adb/ap/bin",
         )
-
-        /** The `su` name ProcessBuilder resolves through PATH when no file is visible. */
-        private const val SU_FALLBACK = "su"
 
         /** Same packages as the manifest's `<queries>` block and [KNOWN_ROOT_MANAGERS]. */
         private val ROOT_MANAGER_PACKAGES = KNOWN_ROOT_MANAGERS.map { it.packageName }

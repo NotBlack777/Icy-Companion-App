@@ -76,6 +76,24 @@ data class RootCheck(
     val details: RootCheckDetails? = null,
 )
 
+/** The `su` name ProcessBuilder resolves through PATH when no file is visible. */
+internal const val SU_FALLBACK = "su"
+
+/** What one Check root run executes: the launcher and the command. */
+internal data class RootRequestPlan(val launcher: String, val command: String)
+
+/**
+ * Plans the Check root request.
+ *
+ * There is no early return: a hidden su file (KernelSU, KernelSU Next, SukiSU, APatch, a hidden
+ * Magisk) only means Hub cannot see the path, so a missing path still launches bare `su` and lets
+ * the root manager decide whether to show a prompt or answer silently. This function takes no
+ * settings on purpose: Check root asks even while the Allow root switch is off, because the
+ * switch gates extension commands ([RootManager.isAllowed]), not this request.
+ */
+internal fun rootRequestPlan(foundSuPath: String?): RootRequestPlan =
+    RootRequestPlan(launcher = foundSuPath ?: SU_FALLBACK, command = "id")
+
 /** Details never grow past this, so the copied text stays short enough to read on a phone. */
 const val ROOT_DETAILS_MAX_CHARS = 500
 

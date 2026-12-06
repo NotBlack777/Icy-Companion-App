@@ -1,5 +1,6 @@
 package dev.hub.app.root
 
+import dev.hub.app.data.HubSettings
 import dev.hub.app.root.RootManager.Status
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -188,5 +189,27 @@ class RootCheckTest {
         assertTrue(RootState.DENIED.canAskAgain())
         assertTrue(RootState.CHECK_FAILED.canAskAgain())
         assertFalse(RootState.WAITING.canAskAgain())
+    }
+
+    @Test
+    fun `check root always launches su even when no su file is visible`() {
+        // KernelSU, APatch and a hidden Magisk keep su out of PATH. The button must still try, so
+        // a missing path falls back to plain `su` instead of returning before the launch.
+        val plan = rootRequestPlan(foundSuPath = null)
+        assertEquals("su", plan.launcher)
+        assertEquals("id", plan.command)
+        // A visible binary is launched by its path, with the same command.
+        assertEquals("/system/bin/su", rootRequestPlan("/system/bin/su").launcher)
+    }
+
+    @Test
+    fun `check root still launches su with the allow root switch off`() {
+        val settings = HubSettings(allowRoot = false)
+        // The switch still gates the automatic probe and extension commands...
+        assertFalse(RootManager.mayProbe(settings))
+        // ...but Check root is the user's own request, so it always launches su.
+        val plan = rootRequestPlan(foundSuPath = null)
+        assertEquals("su", plan.launcher)
+        assertEquals("id", plan.command)
     }
 }
