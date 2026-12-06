@@ -35,6 +35,9 @@ class RootManifestQueriesTest {
     fun `hub does not ask for every package`() {
         val file = manifest()
         assumeTrue(file != null)
-        assertTrue(!file!!.readText().contains("QUERY_ALL_PACKAGES"))
+        // The comment above the block names the permission, so check its real declaration.
+        assertTrue(
+            !file!!.readText().contains("android:name=\"android.permission.QUERY_ALL_PACKAGES\""),
+        )
     }
 }
