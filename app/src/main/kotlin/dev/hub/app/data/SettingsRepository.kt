@@ -3,6 +3,10 @@ package dev.hub.app.data
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import dev.hub.app.theme.ThemePack
+import dev.hub.app.theme.activeThemePackId
+import dev.hub.app.theme.decodeThemePacks
+import dev.hub.app.theme.encodeThemePacks
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -33,6 +37,10 @@ enum class HubPalette {
 data class HubSettings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val palette: HubPalette = HubPalette.AURORA,
+    /** Installed theme packs by id. A saved pack that no longer parses is dropped on read. */
+    val themePacks: Map<String, ThemePack> = emptyMap(),
+    /** The applied pack's id. Blank means the built-in palette is in use. */
+    val activeThemePackId: String = "",
     /** The slow ambient glows behind Hub's screens. On by default, off saves battery. */
     val backgroundEffects: Boolean = true,
     val safeMode: Boolean = false,
@@ -71,7 +79,10 @@ data class HubSettings(
     val rootLastGranted: Boolean = false,
     /** The release Hub already notified about, so one version is never announced twice. */
     val appNotifiedVersion: String = "",
-)
+) {
+    /** The applied pack, or null when Hub should use [palette]. */
+    val activeThemePack: ThemePack? get() = themePacks[activeThemePackId]
+}
 
 class SettingsRepository(
     private val store: DataStore<Preferences>,
@@ -85,9 +96,12 @@ class SettingsRepository(
 
     val settings: Flow<HubSettings> = store.data
         .map { prefs ->
+            val themePacks = decodeThemePacks(prefs[HubKeys.THEME_PACKS], json)
             HubSettings(
                 theme = ThemeMode.fromId(prefs[HubKeys.THEME]),
                 palette = HubPalette.fromId(prefs[HubKeys.PALETTE]),
+                themePacks = themePacks,
+                activeThemePackId = activeThemePackId(prefs[HubKeys.ACTIVE_THEME_PACK], themePacks),
                 backgroundEffects = prefs[HubKeys.BACKGROUND_EFFECTS] ?: true,
                 safeMode = prefs[HubKeys.SAFE_MODE] ?: false,
                 storeUrl = prefs[HubKeys.STORE_URL]?.takeIf { it.isNotBlank() } ?: DEFAULT_STORE_URL,
@@ -137,6 +151,35 @@ class SettingsRepository(
     suspend fun setTheme(mode: ThemeMode) = store.edit { it[HubKeys.THEME] = mode.name }
 
     suspend fun setPalette(palette: HubPalette) = store.edit { it[HubKeys.PALETTE] = palette.name }
+
+    /** Saves a validated pack and applies it. */
+    suspend fun installThemePack(id: String, pack: ThemePack) = store.edit { prefs ->
+        val packs = decodeThemePacks(prefs[HubKeys.THEME_PACKS], json).toMutableMap()
+        packs[id] = pack
+        prefs[HubKeys.THEME_PACKS] = encodeThemePacks(packs, json)
+        prefs[HubKeys.ACTIVE_THEME_PACK] = id
+    }
+
+    /** Applies an installed pack, or the built-in palette when [id] is blank. */
+    suspend fun setActiveThemePack(id: String) = store.edit { prefs ->
+        val packs = decodeThemePacks(prefs[HubKeys.THEME_PACKS], json)
+        when {
+            id.isBlank() -> prefs.remove(HubKeys.ACTIVE_THEME_PACK)
+            packs.containsKey(id) -> prefs[HubKeys.ACTIVE_THEME_PACK] = id
+        }
+    }
+
+    /** Removes a pack; removing the applied one falls back to the built-in palette. */
+    suspend fun removeThemePack(id: String) = store.edit { prefs ->
+        val packs = decodeThemePacks(prefs[HubKeys.THEME_PACKS], json).toMutableMap()
+        packs.remove(id)
+        if (packs.isEmpty()) {
+            prefs.remove(HubKeys.THEME_PACKS)
+        } else {
+            prefs[HubKeys.THEME_PACKS] = encodeThemePacks(packs, json)
+        }
+        if (prefs[HubKeys.ACTIVE_THEME_PACK] == id) prefs.remove(HubKeys.ACTIVE_THEME_PACK)
+    }
 
     suspend fun setBackgroundEffects(enabled: Boolean) =
         store.edit { it[HubKeys.BACKGROUND_EFFECTS] = enabled }

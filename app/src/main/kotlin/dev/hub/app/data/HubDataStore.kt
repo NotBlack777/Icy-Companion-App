@@ -16,6 +16,10 @@ object HubKeys {
     val EXTENSIONS = stringPreferencesKey("extensions_json")
     val THEME = stringPreferencesKey("theme")
     val PALETTE = stringPreferencesKey("palette")
+    /** Installed theme packs: a JSON map of id to the pack's own JSON text. */
+    val THEME_PACKS = stringPreferencesKey("theme_packs")
+    /** The id of the applied pack. Missing means the built-in palette. */
+    val ACTIVE_THEME_PACK = stringPreferencesKey("active_theme_pack")
     val BACKGROUND_EFFECTS = booleanPreferencesKey("background_effects")
     val SAFE_MODE = booleanPreferencesKey("safe_mode")
     val STORE_URL = stringPreferencesKey("store_url")

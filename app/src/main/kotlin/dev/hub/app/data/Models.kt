@@ -83,12 +83,24 @@ data class CrashInfo(
 @Serializable
 data class StoreEntry(
     val name: String,
-    val repo: String,
+    /** `owner/repo` for extensions. Theme entries leave it empty and use [url] instead. */
+    val repo: String = "",
     val id: String = "",
     val icon: String = "🧩",
     val author: String = "",
     val description: String = "",
-)
+    /** `"extension"` (the default, so old entries keep working) or `"theme"`. */
+    val type: String = TYPE_EXTENSION,
+    /** HTTPS link to the theme JSON. Empty for extensions. */
+    val url: String = "",
+) {
+    val themeEntry: Boolean get() = type.trim().equals(TYPE_THEME, ignoreCase = true)
+
+    companion object {
+        const val TYPE_EXTENSION = "extension"
+        const val TYPE_THEME = "theme"
+    }
+}
 
 /** The document behind the Store tab: `{ "extensions": [ ... ] }`. */
 @Serializable

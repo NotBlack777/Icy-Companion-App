@@ -1,11 +1,14 @@
 package dev.hub.app.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,6 +24,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -29,8 +33,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,17 +50,40 @@ import dev.hub.app.data.StoreInstallMatch
 import dev.hub.app.store.StoreTrust
 import dev.hub.app.store.keyDiffersFromPinned
 import dev.hub.app.store.shortReleaseDate
+import dev.hub.app.theme.ThemePack
+import dev.hub.app.theme.ThemePacks
+import dev.hub.app.theme.themeColor
+import dev.hub.app.ui.theme.LocalHubCardShape
 import dev.hub.sdk.HubPermission
+
+/** Which cards the Store shows. Extensions stay the default, so old behaviour is unchanged. */
+private enum class StoreFilter(val label: String) {
+    ALL("All"),
+    EXTENSIONS("Extensions"),
+    THEMES("Themes"),
+}
 
 @Composable
 fun StoreScreen(
     state: StoreState,
     extensions: List<InstalledExtension>,
+    installedThemes: Map<String, ThemePack>,
+    activeThemeId: String,
     onLoad: () -> Unit,
     onRefresh: () -> Unit,
     onInstall: (StoreEntry) -> Unit,
+    onInstallTheme: (StoreEntry) -> Unit,
+    onApplyTheme: (String) -> Unit,
 ) {
     LaunchedEffect(Unit) { onLoad() }
+    var filter by rememberSaveable { mutableStateOf(StoreFilter.ALL) }
+
+    val entries = state.index?.extensions.orEmpty()
+    val visible = when (filter) {
+        StoreFilter.ALL -> entries
+        StoreFilter.EXTENSIONS -> entries.filter { !it.themeEntry }
+        StoreFilter.THEMES -> entries.filter { it.themeEntry }
+    }
 
     Column(
         modifier = Modifier
@@ -63,13 +95,25 @@ fun StoreScreen(
             Column(Modifier.weight(1f)) {
                 Text(state.index?.title ?: "Store", fontSize = 34.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    text = "Curated extensions, installed from their GitHub releases",
+                    text = "Curated extensions and themes, installed from their sources",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 13.sp,
                 )
             }
             IconButton(onClick = onRefresh, enabled = !state.loading) {
                 Icon(Icons.Default.Refresh, contentDescription = "Refresh store")
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StoreFilter.entries.forEach { option ->
+                FilterChip(
+                    selected = option == filter,
+                    onClick = { filter = option },
+                    label = { Text(option.label) },
+                )
             }
         }
 
@@ -98,9 +142,14 @@ fun StoreScreen(
                 }
             }
 
-            state.index?.extensions.isNullOrEmpty() -> Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.Center) {
+            visible.isEmpty() -> Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.Center) {
                 Text(
-                    "The store is empty. Add entries to store/store.json and refresh.",
+                    text = when {
+                        entries.isEmpty() -> "The store is empty. Add entries to store/store.json and refresh."
+                        filter == StoreFilter.THEMES -> "No themes in the store yet."
+                        filter == StoreFilter.EXTENSIONS -> "No extensions in the store yet."
+                        else -> "Nothing matches this filter."
+                    },
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 13.sp,
                 )
@@ -113,16 +162,129 @@ fun StoreScreen(
             ) {
                 // The key includes the position because `store.json` is edited by hand: a
                 // repository listed twice used to crash the list with "key was already used".
-                itemsIndexed(state.index?.extensions.orEmpty(), key = { index, entry -> "$index:${entry.repo}" }) { _, entry ->
-                    val installed = StoreInstallMatch.installedFor(entry, extensions)
-                    StoreCard(
-                        entry = entry,
-                        installed = installed,
-                        trust = state.trust[entry.repo.trim()],
-                        checking = entry.repo.trim() in state.trustLoading,
-                        onInstall = { onInstall(entry) },
+                itemsIndexed(visible, key = { index, entry -> "$index:${entry.repo}:${entry.url}" }) { _, entry ->
+                    if (entry.themeEntry) {
+                        ThemeCard(
+                            entry = entry,
+                            preview = state.themes[entry.url.trim()] ?: installedThemes[ThemePacks.id(entry.name, entry.id)],
+                            installedThemes = installedThemes,
+                            activeThemeId = activeThemeId,
+                            error = state.themeErrors[entry.url.trim()],
+                            busy = state.themeBusy == entry.url.trim(),
+                            onInstall = { onInstallTheme(entry) },
+                            onApply = onApplyTheme,
+                        )
+                    } else {
+                        val installed = StoreInstallMatch.installedFor(entry, extensions)
+                        StoreCard(
+                            entry = entry,
+                            installed = installed,
+                            trust = state.trust[entry.repo.trim()],
+                            checking = entry.repo.trim() in state.trustLoading,
+                            onInstall = { onInstall(entry) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeCard(
+    entry: StoreEntry,
+    preview: ThemePack?,
+    installedThemes: Map<String, ThemePack>,
+    activeThemeId: String,
+    error: String?,
+    busy: Boolean,
+    onInstall: () -> Unit,
+    onApply: (String) -> Unit,
+) {
+    val id = ThemePacks.id(preview?.name ?: entry.name, entry.id)
+    val installed = installedThemes[id]
+    val version = installed?.version ?: preview?.version
+    val author = listOfNotNull(
+        entry.author.takeIf { it.isNotBlank() } ?: preview?.author?.takeIf { it.isNotBlank() },
+        "Theme",
+        version?.takeIf { it.isNotBlank() }?.let { "v$it" },
+    ).joinToString(" · ")
+
+    val cardShape = LocalHubCardShape.current
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .hubCardBorder(cardShape),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = cardShape,
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            ThemeStrip(preview ?: installed)
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(entry.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Text(
+                        text = author,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
+                Spacer(Modifier.size(8.dp))
+                when {
+                    busy -> CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                    installed == null -> Button(onClick = onInstall) { Text("Install") }
+                    id == activeThemeId -> OutlinedButton(onClick = {}, enabled = false) {
+                        Text("Installed")
+                    }
+                    else -> Button(onClick = { onApply(id) }) { Text("Apply") }
+                }
+            }
+
+            if (entry.description.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text(entry.description, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
+            }
+
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = when {
+                    error != null -> "Theme unavailable: $error"
+                    preview == null -> "Reading the theme…"
+                    else -> "Colors and shapes only. No code, images or fonts."
+                },
+                fontSize = 10.sp,
+                color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** The pack's own colors as a quick strip, so a theme is recognisable before installing. */
+@Composable
+private fun ThemeStrip(pack: ThemePack?) {
+    val colors = pack?.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(26.dp)
+            .clip(RoundedCornerShape(8.dp)),
+    ) {
+        if (colors == null) {
+            Box(Modifier.fillMaxWidth().fillMaxHeight().background(MaterialTheme.colorScheme.surfaceVariant))
+        } else {
+            listOf(
+                colors.background,
+                colors.surface,
+                colors.card,
+                colors.accent,
+                colors.onAccent,
+                colors.text,
+                colors.textSecondary,
+            ).forEach { hex ->
+                Box(Modifier.weight(1f).fillMaxHeight().background(themeColor(hex)))
             }
         }
     }
@@ -140,10 +302,13 @@ private fun StoreCard(
         .map { HubPermission.fromId(it)?.title ?: it }
     val keyMismatch = keyDiffersFromPinned(trust?.publicKey, installed?.publisherKey)
 
+    val cardShape = LocalHubCardShape.current
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .hubCardBorder(cardShape),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(16.dp),
+        shape = cardShape,
     ) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
