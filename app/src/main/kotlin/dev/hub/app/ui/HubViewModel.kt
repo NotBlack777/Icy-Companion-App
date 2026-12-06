@@ -1,5 +1,6 @@
 package dev.hub.app.ui
 
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -193,6 +194,27 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
                 install = InstallState(
                     phase = InstallState.Phase.ERROR,
                     error = "Could not read that release: ${e.message ?: e::class.java.simpleName}",
+                )
+            }
+        }
+    }
+
+    /** Prepares a build picked on this device. The installer re-checks Developer mode itself. */
+    fun prepareLocalInstall(apk: Uri, apkName: String?, manifest: Uri, manifestName: String?) {
+        if (install.busy) return
+        install = InstallState(phase = InstallState.Phase.LOADING)
+        viewModelScope.launch {
+            try {
+                val pending = container.installer.prepareLocal(apk, apkName, manifest, manifestName)
+                install = InstallState(phase = InstallState.Phase.PREVIEW, pending = pending)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: HubException) {
+                install = InstallState(phase = InstallState.Phase.ERROR, error = e.message)
+            } catch (e: Exception) {
+                install = InstallState(
+                    phase = InstallState.Phase.ERROR,
+                    error = "Could not read that file: ${e.message ?: e::class.java.simpleName}",
                 )
             }
         }

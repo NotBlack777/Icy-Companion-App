@@ -1,5 +1,10 @@
 package dev.hub.app.ui
 
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,11 +47,13 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -60,7 +67,9 @@ import dev.hub.sdk.HubPermission
 @Composable
 fun AddExtensionScreen(
     state: InstallState,
+    developerMode: Boolean,
     onFetch: (String) -> Unit,
+    onPrepareLocal: (Uri, String?, Uri, String?) -> Unit,
     onInstall: () -> Unit,
     onDismiss: () -> Unit,
     onOpenInstalled: (InstalledExtension) -> Unit,
@@ -97,7 +106,13 @@ fun AddExtensionScreen(
             // Fades between fetch, review and result so the install flow does not snap.
             Crossfade(targetState = state.phase, label = "install-phase") { phase ->
                 when (phase) {
-                    InstallState.Phase.IDLE -> Intro(url, onUrlChange = { url = it }, onFetch = { onFetch(url) })
+                    InstallState.Phase.IDLE -> Intro(
+                        url = url,
+                        developerMode = developerMode,
+                        onUrlChange = { url = it },
+                        onFetch = { onFetch(url) },
+                        onPrepareLocal = onPrepareLocal,
+                    )
 
                     InstallState.Phase.LOADING -> LoadingCard("Fetching the latest release…")
 
@@ -134,7 +149,23 @@ fun AddExtensionScreen(
 }
 
 @Composable
-private fun Intro(url: String, onUrlChange: (String) -> Unit, onFetch: () -> Unit) {
+private fun Intro(
+    url: String,
+    developerMode: Boolean,
+    onUrlChange: (String) -> Unit,
+    onFetch: () -> Unit,
+    onPrepareLocal: (Uri, String?, Uri, String?) -> Unit,
+) {
+    val context = LocalContext.current
+    var apkPick by remember { mutableStateOf<PickedFile?>(null) }
+    var manifestPick by remember { mutableStateOf<PickedFile?>(null) }
+    val apkPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) apkPick = PickedFile(uri, pickedName(context, uri))
+    }
+    val manifestPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) manifestPick = PickedFile(uri, pickedName(context, uri))
+    }
+
     Text("Add from GitHub", fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
     Spacer(Modifier.height(6.dp))
     Text(
@@ -158,6 +189,51 @@ private fun Intro(url: String, onUrlChange: (String) -> Unit, onFetch: () -> Uni
         modifier = Modifier.fillMaxWidth(),
         enabled = url.isNotBlank(),
     ) { Text("Fetch plugin") }
+
+    Spacer(Modifier.height(28.dp))
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    Spacer(Modifier.height(16.dp))
+    Text("Install a local APK", fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
+    Spacer(Modifier.height(6.dp))
+    if (!developerMode) {
+        Text(
+            text = "Local builds have no signature, so this needs Developer mode. Turn on " +
+                "Settings → Extensions → Developer mode, then come back.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 13.sp,
+        )
+    } else {
+        Text(
+            text = "Testing a build from your phone? Pick the compiled plugin .apk and its " +
+                "manifest.json. Nothing is downloaded, and Hub still checks the manifest, " +
+                "permissions, Android version and entry class.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 13.sp,
+        )
+        Spacer(Modifier.height(12.dp))
+        OutlinedButton(onClick = { apkPicker.launch("*/*") }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (apkPick == null) "Choose APK file" else "APK: ${apkPick?.name ?: "chosen file"}")
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(onClick = { manifestPicker.launch("*/*") }, modifier = Modifier.fillMaxWidth()) {
+            Text(
+                if (manifestPick == null) "Choose manifest.json"
+                else "Manifest: ${manifestPick?.name ?: "chosen file"}",
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Button(
+            onClick = {
+                val apk = apkPick
+                val manifest = manifestPick
+                if (apk != null && manifest != null) {
+                    onPrepareLocal(apk.uri, apk.name, manifest.uri, manifest.name)
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = apkPick != null && manifestPick != null,
+        ) { Text("Review local install") }
+    }
 
     Spacer(Modifier.height(28.dp))
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -237,8 +313,8 @@ private fun PreviewCard(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Spacer(Modifier.height(12.dp))
 
-            DetailLine("Repository", pending.repo.slug)
-            DetailLine("Release", pending.releaseTag)
+            DetailLine("Repository", pending.repo?.slug ?: "Local file")
+            DetailLine(if (pending.local) "Build" else "Release", pending.releaseTag)
             DetailLine("Extension id", manifest.id)
             DetailLine("Entry class", manifest.entryClass)
             DetailLine("Minimum Hub", manifest.minHubVersion)
@@ -457,6 +533,14 @@ private fun FingerprintLine(fingerprint: String) {
         Text(fingerprint, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
     }
 }
+
+private data class PickedFile(val uri: Uri, val name: String?)
+
+/** The name the file picker shows, used for the checks and the button label. */
+private fun pickedName(context: Context, uri: Uri): String? = runCatching {
+    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+        ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+}.getOrNull()
 
 @Composable
 private fun DetailLine(label: String, value: String) {

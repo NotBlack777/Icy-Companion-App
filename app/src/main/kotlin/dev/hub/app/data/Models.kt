@@ -39,6 +39,8 @@ data class InstalledExtension(
     /** `owner/repo` for remote plugins, null for the bundled samples. */
     val repo: String? = null,
     val releaseTag: String? = null,
+    /** True for a plugin installed from a file picked on this device (Developer mode). */
+    val local: Boolean = false,
     /**
      * Base64 Ed25519 key that signed the installed release. Set on first install (trust on first
      * use) and required not to change on every update. Null only for bundled samples and for
@@ -62,7 +64,7 @@ data class InstalledExtension(
         get() = latestVersion != null && compareVersions(latestVersion, version) > 0
 
     val source: String
-        get() = repo ?: "Bundled with Hub"
+        get() = repo ?: if (local) "Installed from a file" else "Bundled with Hub"
 }
 
 /**

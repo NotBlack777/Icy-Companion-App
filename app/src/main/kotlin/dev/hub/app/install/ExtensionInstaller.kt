@@ -1,6 +1,7 @@
 package dev.hub.app.install
 
 import android.content.Context
+import android.net.Uri
 import dev.hub.app.data.ExtensionManifest
 import dev.hub.app.data.ExtensionRepository
 import dev.hub.app.data.InstalledExtension
@@ -28,7 +29,8 @@ import kotlinx.serialization.json.Json
 /** A release that passed every check but is not written to disk yet. */
 data class PendingInstall(
     val manifest: ExtensionManifest,
-    val repo: RepoRef,
+    /** Null for a file picked on this device: there is no release to compare with. */
+    val repo: RepoRef?,
     val releaseTag: String,
     val apkFile: File,
     val manifestJson: String,
@@ -39,6 +41,8 @@ data class PendingInstall(
     val publisher: VerifiedPublisher? = null,
     /** Public key that was pinned for this id when the preview was built, if any. */
     val pinnedKeyAtPrepare: String? = null,
+    /** True when the APK came from a file on this device instead of a GitHub release. */
+    val local: Boolean = false,
 )
 
 /**
@@ -150,6 +154,83 @@ class ExtensionInstaller(
             )
         }
 
+    /**
+     * Prepares an APK the user picked on this device. A local build has no release and no
+     * `extension.sig`, so it can only be a first install or an update of an unsigned local one,
+     * and only while Developer mode is on.
+     */
+    suspend fun prepareLocal(
+        apkUri: Uri,
+        apkName: String?,
+        manifestUri: Uri,
+        manifestName: String?,
+    ): PendingInstall = withContext(Dispatchers.IO) {
+        LocalInstallFiles.developerModeProblem(settings.current().developerMode)?.let {
+            throw HubException(it)
+        }
+
+        val resolver = context.contentResolver
+        fun declaredSize(uri: Uri): Long = runCatching {
+            resolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
+        }.getOrDefault(-1L)
+
+        LocalInstallFiles.problem(
+            apkName = apkName,
+            manifestName = manifestName,
+            apkBytes = declaredSize(apkUri),
+            manifestBytes = declaredSize(manifestUri),
+        )?.let { throw HubException(it) }
+
+        val manifestText = readLocalText(manifestUri, LocalInstallFiles.MAX_MANIFEST_BYTES)
+        val manifest = parseManifest(manifestText)
+        validateOrThrow(manifest, "that local manifest.json")
+
+        // A local build may replace an earlier local install, but never signed code: the signature
+        // policy below refuses that, so this only checks for a downgrade.
+        val existing = repository.get(manifest.id)
+        if (existing != null && isDowngrade(manifest.version, existing.version)) {
+            throw HubException(
+                "${manifest.name} ${manifest.version} is older than the installed ${existing.version}.\n\n" +
+                    "Hub does not downgrade extensions. Uninstall it first if you want this build.",
+            )
+        }
+
+        val temp = storage.downloadTemp("${manifest.id}-local-${System.currentTimeMillis()}.apk")
+        try {
+            copyLocalApk(apkUri, temp)
+
+            CompatibilityChecker.check(manifest, apkMinSdk(temp), apkNativeAbis(temp))?.let { throw HubException(it) }
+
+            val trust = SignaturePolicy.evaluate(
+                apk = temp,
+                manifestJson = manifestText,
+                manifest = manifest,
+                envelopeText = null,
+                pinnedPublicKey = existing?.publisherKey,
+                developerMode = true,
+                json = json,
+            )
+            if (trust is TrustResult.Refused) throw UntrustedExtensionException(trust.message)
+
+            verifyEntryClass(manifest, temp)?.let { throw HubException(it) }
+
+            PendingInstall(
+                manifest = manifest,
+                repo = null,
+                releaseTag = "Local file",
+                apkFile = temp,
+                manifestJson = manifestText,
+                updating = existing,
+                publisher = null,
+                pinnedKeyAtPrepare = existing?.publisherKey,
+                local = true,
+            )
+        } catch (t: Throwable) {
+            temp.delete()
+            throw t
+        }
+    }
+
     /** Writes a pending install to private storage and registers it. */
     suspend fun install(pending: PendingInstall, unattended: Boolean = false): InstalledExtension = withContext(Dispatchers.IO) {
         commit(
@@ -157,8 +238,9 @@ class ExtensionInstaller(
             apk = pending.apkFile,
             manifestJson = pending.manifestJson,
             signatureText = pending.signatureText,
-            repo = pending.repo.slug,
+            repo = pending.repo?.slug,
             releaseTag = pending.releaseTag,
+            local = pending.local,
             publisherKey = pending.publisher?.publicKey,
             expectedPinnedKey = pending.pinnedKeyAtPrepare,
             expectedRecordPresent = pending.updating != null,
@@ -238,17 +320,18 @@ class ExtensionInstaller(
         releaseTag: String?,
         publisherKey: String?,
         signatureText: String? = null,
+        local: Boolean = false,
         expectedPinnedKey: String? = null,
         expectedRecordPresent: Boolean = false,
         unattended: Boolean = false,
     ): InstalledExtension = storage.withTransaction(manifest.id) {
-        commitLocked(manifest, apk, manifestJson, repo, releaseTag, publisherKey, signatureText,
+        commitLocked(manifest, apk, manifestJson, repo, releaseTag, publisherKey, signatureText, local,
             expectedPinnedKey, expectedRecordPresent, unattended)
     }
 
     private suspend fun commitLocked(
         manifest: ExtensionManifest, apk: File, manifestJson: String, repo: String?,
-        releaseTag: String?, publisherKey: String?, signatureText: String?,
+        releaseTag: String?, publisherKey: String?, signatureText: String?, local: Boolean,
         expectedPinnedKey: String?, expectedRecordPresent: Boolean, unattended: Boolean,
     ): InstalledExtension {
         val previous = repository.get(manifest.id)
@@ -293,6 +376,7 @@ class ExtensionInstaller(
             description = manifest.description,
             repo = repo ?: previous?.repo,
             releaseTag = releaseTag ?: previous?.releaseTag,
+            local = local,
             // Stored canonicalized so later comparisons do not depend on the spelling in the file.
             publisherKey = (publisherKey ?: previous?.publisherKey)?.let { PublisherKeys.canonicalize(it) ?: it },
             installedAt = System.currentTimeMillis(),
@@ -410,6 +494,44 @@ class ExtensionInstaller(
         }
     } catch (_: Exception) {
         false
+    }
+
+    /** Reads a picked text file, stopping before it can grow past [maxBytes]. */
+    private fun readLocalText(uri: Uri, maxBytes: Long): String {
+        val bytes = java.io.ByteArrayOutputStream()
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            val buffer = ByteArray(16 * 1024)
+            var total = 0L
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                total += read
+                if (total > maxBytes) throw HubException("That manifest.json is larger than Hub expects.")
+                bytes.write(buffer, 0, read)
+            }
+        } ?: throw HubException("Hub could not open that file. Pick it again.")
+        return bytes.toString(Charsets.UTF_8.name())
+    }
+
+    /** Copies a picked APK into the download cache, refusing anything over the plugin limit. */
+    private fun copyLocalApk(uri: Uri, destination: File) {
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            destination.outputStream().use { output ->
+                val buffer = ByteArray(64 * 1024)
+                var total = 0L
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    total += read
+                    if (total > LocalInstallFiles.MAX_APK_BYTES) {
+                        throw HubException(
+                            "That APK is larger than Hub's ${LocalInstallFiles.MAX_APK_BYTES / 1_048_576} MB limit for plugins.",
+                        )
+                    }
+                    output.write(buffer, 0, read)
+                }
+            }
+        } ?: throw HubException("Hub could not open that APK. Pick it again.")
     }
 
     /** True when the newer manifest is older than what is installed, which Hub refuses to apply. */

@@ -633,7 +633,14 @@ private fun ExtensionInfoDialog(
                 InfoRow("Author", extension.author.ifBlank { "unknown" })
                 InfoRow("Extension id", extension.id)
                 InfoRow("Source", extension.source)
-                InfoRow("Release", extension.releaseTag ?: if (extension.repo == null) "bundled" else "not recorded")
+                InfoRow(
+                    "Release",
+                    extension.releaseTag ?: when {
+                        extension.local -> "local file"
+                        extension.repo == null -> "bundled"
+                        else -> "not recorded"
+                    },
+                )
                 InfoRow("Entry class", extension.entryClass)
                 InfoRow("Installed", formatDate(extension.installedAt))
                 if (extension.permissions.isEmpty()) {
