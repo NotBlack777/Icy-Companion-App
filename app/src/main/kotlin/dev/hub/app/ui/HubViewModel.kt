@@ -66,7 +66,6 @@ data class StoreState(
     /** Parsed theme packs per theme URL, so theme cards can show their colors and version. */
     val themes: Map<String, ThemePack> = emptyMap(),
     val themeErrors: Map<String, String> = emptyMap(),
-    val themeLoading: Set<String> = emptySet(),
     /** The theme URL whose Install button is working, if any. */
     val themeBusy: String? = null,
 )
@@ -696,7 +695,6 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
             .map { it.url.trim() }
             .filter { it.isNotEmpty() }
             .distinct()
-        store = store.copy(themeLoading = urls.toSet())
         urls.forEach { url ->
             viewModelScope.launch {
                 val result = runCatching { container.themePacks.load(url) }
@@ -709,7 +707,6 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
                     } else {
                         store.themeErrors
                     },
-                    themeLoading = store.themeLoading - url,
                 )
             }
         }

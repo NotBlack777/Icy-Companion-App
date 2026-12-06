@@ -150,7 +150,11 @@ class SettingsRepository(
 
     suspend fun setTheme(mode: ThemeMode) = store.edit { it[HubKeys.THEME] = mode.name }
 
-    suspend fun setPalette(palette: HubPalette) = store.edit { it[HubKeys.PALETTE] = palette.name }
+    /** Choosing a palette also drops an applied theme pack, so the tap always changes the look. */
+    suspend fun setPalette(palette: HubPalette) = store.edit { prefs ->
+        prefs[HubKeys.PALETTE] = palette.name
+        prefs.remove(HubKeys.ACTIVE_THEME_PACK)
+    }
 
     /** Saves a validated pack and applies it. */
     suspend fun installThemePack(id: String, pack: ThemePack) = store.edit { prefs ->

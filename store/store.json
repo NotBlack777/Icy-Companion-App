@@ -5,7 +5,6 @@
       "name": "Midnight",
       "author": "NotBlack777",
       "type": "theme",
-      "icon": "🌙",
       "description": "Deep blue night colors with a soft blue accent.",
       "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/midnight.json"
     },
@@ -13,7 +12,6 @@
       "name": "Paper",
       "author": "NotBlack777",
       "type": "theme",
-      "icon": "📄",
       "description": "Warm off-white pages with a brown ink accent.",
       "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/paper.json"
     },
@@ -21,7 +19,6 @@
       "name": "Neon Terminal",
       "author": "NotBlack777",
       "type": "theme",
-      "icon": "💻",
       "description": "Black and green, like an old terminal.",
       "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/neon-terminal.json"
     }

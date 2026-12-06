@@ -73,5 +73,5 @@ rejected with a plain reason such as `The text color is too hard to read on the 
 
 Open **Store**, tap **Themes**, then **Install**. The pack is downloaded, validated and applied
 immediately. Installed packs also appear in **Settings → Appearance → Theme packs**, where you can
-preview, apply, or remove them. Removing the applied pack returns Hub to the selected palette, and
-the choice of pack survives a restart.
+preview, apply, or remove them. Removing the applied pack (or tapping a palette) returns Hub to the
+selected palette, and the choice of pack survives a restart.

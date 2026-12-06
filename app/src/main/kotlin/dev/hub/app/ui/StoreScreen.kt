@@ -146,9 +146,8 @@ fun StoreScreen(
                 Text(
                     text = when {
                         entries.isEmpty() -> "The store is empty. Add entries to store/store.json and refresh."
-                        filter == StoreFilter.THEMES -> "No themes in the store yet."
                         filter == StoreFilter.EXTENSIONS -> "No extensions in the store yet."
-                        else -> "Nothing matches this filter."
+                        else -> "No themes in the store yet."
                     },
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 13.sp,

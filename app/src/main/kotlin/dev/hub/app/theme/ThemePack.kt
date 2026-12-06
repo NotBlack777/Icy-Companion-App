@@ -58,7 +58,6 @@ class ThemePackInvalid(message: String) : Exception(message)
  */
 object ThemePacks {
 
-    const val FORMAT_VERSION = 1
     const val MAX_BYTES = 64 * 1024
     const val MAX_RADIUS = 32
     const val MAX_BORDER = 4
@@ -70,7 +69,7 @@ object ThemePacks {
     private const val MAX_AUTHOR_CHARS = 60
     private const val MAX_VERSION_CHARS = 24
 
-    val json = Json { ignoreUnknownKeys = true }
+    internal val json = Json { ignoreUnknownKeys = true }
 
     /** Parses and validates [text] (at most [MAX_BYTES] bytes). Throws [ThemePackInvalid]. */
     fun parse(text: String): ThemePack {
@@ -86,7 +85,7 @@ object ThemePacks {
     }
 
     /** Checks one pack and returns the normalized copy (trimmed strings, clamped numbers). */
-    fun validate(raw: ThemePack): ThemePack {
+    private fun validate(raw: ThemePack): ThemePack {
         val name = requireText("name", raw.name, MAX_NAME_CHARS)
         val author = raw.author.trim().let { text ->
             if (text.length > MAX_AUTHOR_CHARS) throw ThemePackInvalid("The author name is too long.")
