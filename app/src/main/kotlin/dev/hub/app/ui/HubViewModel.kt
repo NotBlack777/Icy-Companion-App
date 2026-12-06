@@ -31,6 +31,7 @@ import dev.hub.app.plugin.PluginSession
 import dev.hub.sdk.HubPermission
 import dev.hub.app.root.RootAuditEntry
 import dev.hub.app.root.RootCheck
+import dev.hub.app.root.RootManagerApp
 import dev.hub.app.root.RootState
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancelAndJoin
@@ -153,6 +154,13 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
      * page said "not granted" without anything ever asking.
      */
     var rootCheck by mutableStateOf<RootCheck?>(null)
+        private set
+
+    /**
+     * The root manager app Hub can see, if any, so Settings can name it and offer Open.
+     * Loaded by package manager only, never by running su.
+     */
+    var rootManager by mutableStateOf<RootManagerApp?>(null)
         private set
 
     /** True while a Check root request is waiting for the superuser app's answer. */
@@ -995,6 +1003,8 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         rootCheckStarted = true
         viewModelScope.launch {
             val check = container.root.quietCheck(false)
+            // Package manager lookups are a binder call, so they stay off the main thread.
+            rootManager = withContext(Dispatchers.IO) { container.root.detectedManager() }
             rootCheck = check
             if (check.state == RootState.ALLOWED) container.settings.setRootLastGranted(true)
             if (check.state == RootState.DENIED) container.settings.setRootLastGranted(false)
@@ -1022,6 +1032,7 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
             }
             rootChecking = false
             rootCheck = check
+            rootManager = withContext(Dispatchers.IO) { container.root.detectedManager() }
             container.settings.setRootLastGranted(check.state == RootState.ALLOWED)
             message = when (check.state) {
                 RootState.ALLOWED -> "Root is allowed. Turn on 'Allow root' to let extensions use it."

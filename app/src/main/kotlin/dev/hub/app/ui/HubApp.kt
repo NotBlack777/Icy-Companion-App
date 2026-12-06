@@ -277,6 +277,7 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                         autoCacheLimitMb = vm.autoCacheLimitMb,
                         rootCheck = vm.rootCheck,
                         rootChecking = vm.rootChecking,
+                        rootManager = vm.rootManager,
                         rootLog = rootLog,
                         installedBytes = vm.installedBytes,
                         appUpdate = vm.appUpdate,

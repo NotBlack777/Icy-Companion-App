@@ -30,24 +30,95 @@ enum class RootState {
     CHECK_FAILED,
 }
 
+/**
+ * A root manager app Hub can look for, with the name people know it by.
+ *
+ * [prompts] is true when the manager normally shows its own request popup. KernelSU, KernelSU
+ * Next, SukiSU and APatch usually show nothing, so Settings has to explain where to allow Hub.
+ */
+data class RootManagerApp(
+    val packageName: String,
+    val name: String,
+    val prompts: Boolean,
+)
+
+/**
+ * Every root manager Hub looks for. The `<queries>` block in AndroidManifest.xml lists the same
+ * packages: on Android 11+ the package manager hides apps Hub does not ask about.
+ */
+val KNOWN_ROOT_MANAGERS: List<RootManagerApp> = listOf(
+    RootManagerApp("com.topjohnwu.magisk", "Magisk", prompts = true),
+    RootManagerApp("io.github.vvb2060.magisk", "Magisk Alpha", prompts = true),
+    RootManagerApp("me.weishu.kernelsu", "KernelSU", prompts = false),
+    RootManagerApp("com.rifsxd.ksunext", "KernelSU Next", prompts = false),
+    RootManagerApp("com.sukisu.ultra", "SukiSU", prompts = false),
+    RootManagerApp("me.bmax.apatch", "APatch", prompts = false),
+    RootManagerApp("eu.chainfire.supersu", "SuperSU", prompts = true),
+    RootManagerApp("com.koushikdutta.superuser", "Superuser", prompts = true),
+)
+
+/** What the last Check root really did, so Details can explain a missing prompt. */
+data class RootCheckDetails(
+    /** The su path that was run, or `su` when Hub asked PATH to find it. */
+    val launcher: String,
+    val command: String,
+    val exitCode: Int,
+    val timedOut: Boolean,
+    val manager: RootManagerApp?,
+    /** stderr after [dev.hub.app.data.SecretRedactor]; already safe to copy. */
+    val error: String?,
+)
+
 /** A state plus the plain-language reason behind it, if any. */
 data class RootCheck(
     val state: RootState,
     val reason: String? = null,
+    val details: RootCheckDetails? = null,
 )
 
+/** Details never grow past this, so the copied text stays short enough to read on a phone. */
+const val ROOT_DETAILS_MAX_CHARS = 500
+
 /**
- * The state Hub can report without running `su` at all: whether an `su` binary is present and
- * whether a known root manager app is installed.
+ * The text behind Copy details: what ran, the exit code, a timeout, the manager and the error.
+ * Never longer than [ROOT_DETAILS_MAX_CHARS]; [RootCheckDetails.error] is already redacted.
  */
-internal fun passiveRootState(suPresent: Boolean, managerInstalled: Boolean): RootState =
-    if (suPresent) RootState.NOT_ALLOWED else RootState.NOT_AVAILABLE
+fun rootCheckDetailsText(details: RootCheckDetails): String {
+    val text = StringBuilder()
+    text.append("Hub root check\n")
+    text.append("run: ").append(details.launcher.ifBlank { "su" }).append(" -c ").append(details.command).append('\n')
+    text.append("exit code: ")
+    text.append(if (details.exitCode >= 0) details.exitCode.toString() else "none (su did not start)")
+    text.append('\n')
+    text.append("timed out: ").append(if (details.timedOut) "yes" else "no").append('\n')
+    text.append("root manager: ")
+    text.append(details.manager?.let { "${it.name} (${it.packageName})" } ?: "none detected")
+    val error = details.error.orEmpty().trim()
+    if (error.isNotEmpty()) {
+        text.append('\n').append("error: ")
+        val room = ROOT_DETAILS_MAX_CHARS - text.length
+        if (room > 0) text.append(error.take(room))
+    }
+    return text.toString().take(ROOT_DETAILS_MAX_CHARS)
+}
+
+/**
+ * The state Hub can report without running `su` at all.
+ *
+ * A passive check can never prove that root is missing: KernelSU, APatch and a hidden Magisk keep
+ * `su` out of PATH, so a missing file only means "not seen yet". "Not available" therefore comes
+ * only from a check that really tried to launch su and failed.
+ */
+internal fun passiveRootState(
+    @Suppress("UNUSED_PARAMETER") suPresent: Boolean,
+    @Suppress("UNUSED_PARAMETER") managerInstalled: Boolean,
+): RootState = RootState.NOT_ALLOWED
 
 /** The reason text for a passive check, which never runs su. */
-internal fun passiveRootReason(suPresent: Boolean, managerInstalled: Boolean): String = when {
+internal fun passiveRootReason(suPresent: Boolean, managerName: String?): String = when {
     suPresent -> "An su binary is present. Tap Check root to ask your superuser app."
-    managerInstalled -> "A root manager is installed but no su binary was found."
-    else -> "No su binary was found, so this device does not seem to be rooted."
+    managerName != null -> "$managerName is installed, but Hub can't see an su file. KernelSU and APatch hide it. Tap Check root to try anyway."
+    else -> "Hub can't see an su file. KernelSU and APatch hide it. Tap Check root to try anyway."
 }
 
 /**

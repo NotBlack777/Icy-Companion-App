@@ -42,8 +42,8 @@ class RootManager(
      */
     fun passiveCheck(): RootCheck {
         val su = hasSuBinary()
-        val manager = rootManagerInstalled()
-        return RootCheck(passiveRootState(su, manager), passiveRootReason(su, manager))
+        val manager = detectedManager()
+        return RootCheck(passiveRootState(su, manager != null), passiveRootReason(su, manager?.name))
     }
 
     /** Startup only reads passive facts; even a previously granted rule may have been revoked. */
@@ -58,26 +58,36 @@ class RootManager(
      * A refusal is never undone here, and a success never turns on the extension switch.
      */
     suspend fun requestAccess(): RootCheck = withContext(Dispatchers.IO) {
-        val preflight = passiveCheck()
-        if (preflight.state == RootState.NOT_AVAILABLE) {
-            remember(preflight)
-            return@withContext preflight
-        }
+        // No passive preflight here on purpose: a hidden su file must never stop the request.
+        // KernelSU, KernelSU Next, SukiSU and APatch keep su out of PATH, so Hub always asks
+        // and lets the root manager decide whether to show a prompt or answer silently.
+        val manager = detectedManager()
         val result = run("id", ACTIVE_TIMEOUT_MS)
-        val check = checkFrom(result)
+        val check = checkFrom(result, manager)
         remember(check)
         recordCheck(check)
         check
     }
 
-    private fun checkFrom(probe: ProcessResult): RootCheck {
+    private fun checkFrom(probe: ProcessResult, manager: RootManagerApp?): RootCheck {
         val result = probe.result
-        return rootStateFromProbe(
-        started = !result.stderr.startsWith(START_FAILURE),
-        exitCode = result.exitCode,
-        stdout = result.stdout,
-        stderr = result.stderr,
-        timedOut = probe.timedOut,
+        val state = rootStateFromProbe(
+            started = !result.stderr.startsWith(START_FAILURE),
+            exitCode = result.exitCode,
+            stdout = result.stdout,
+            stderr = result.stderr,
+            timedOut = probe.timedOut,
+        )
+        // Details exist for every check, so the user can see why no prompt appeared.
+        return state.copy(
+            details = RootCheckDetails(
+                launcher = probe.launcher,
+                command = probe.command,
+                exitCode = result.exitCode,
+                timedOut = probe.timedOut,
+                manager = manager,
+                error = SecretRedactor.redact(result.stderr).trim(),
+            ),
         )
     }
 
@@ -112,9 +122,17 @@ class RootManager(
     }
 
     /** True when one of the common superuser apps is installed. Never runs anything. */
-    fun rootManagerInstalled(): Boolean = ROOT_MANAGER_PACKAGES.any { pkg ->
+    fun rootManagerInstalled(): Boolean = detectedManager() != null
+
+    /**
+     * The root manager Hub can see right now, with the name people know it by, or null.
+     *
+     * Android 11+ only answers this for the packages in the manifest's `<queries>` block.
+     * Never runs anything, so it is safe at startup.
+     */
+    fun detectedManager(): RootManagerApp? = KNOWN_ROOT_MANAGERS.firstOrNull { manager ->
         runCatching {
-            context.packageManager.getPackageInfo(pkg, 0)
+            context.packageManager.getPackageInfo(manager.packageName, 0)
             true
         }.getOrDefault(false)
     }
@@ -213,14 +231,22 @@ class RootManager(
         return result
     }
 
-    private data class ProcessResult(val result: RootResult, val timedOut: Boolean = false)
+    private data class ProcessResult(
+        val result: RootResult,
+        val timedOut: Boolean = false,
+        val launcher: String = "",
+        val command: String = "",
+    )
 
     private suspend fun run(command: String, timeoutMs: Long): ProcessResult = withContext(Dispatchers.IO) {
         coroutineScope {
             var process: Process? = null
+            // A missing su file is not proof that su is missing, so this always tries to launch
+            // it: the found path when there is one, otherwise plain `su` through PATH. A real
+            // launch failure is reported by the catch below, and only that means "not available".
+            val launcher = findSuBinary() ?: SU_FALLBACK
             try {
-                val binary = findSuBinary() ?: return@coroutineScope ProcessResult(RootResult(-1, "", "$START_FAILURE: binary not found"))
-                process = ProcessBuilder(binary, "-c", command).start()
+                process = ProcessBuilder(launcher, "-c", command).start()
                 process.outputStream.close()
                 val stdout = async { process.inputStream.bufferedReader().use { readLimited(it) } }
                 val stderr = async { process.errorStream.bufferedReader().use { readLimited(it) } }
@@ -239,9 +265,18 @@ class RootManager(
                 val out = awaitOutput(stdout)
                 val err = awaitOutput(stderr)
                 if (!finished) {
-                    ProcessResult(RootResult(-1, out, err.ifBlank { "Command timed out after ${timeoutMs}ms." }), timedOut = true)
+                    ProcessResult(
+                        RootResult(-1, out, err.ifBlank { "Command timed out after ${timeoutMs}ms." }),
+                        timedOut = true,
+                        launcher = launcher,
+                        command = command,
+                    )
                 } else {
-                    ProcessResult(RootResult(process.exitValue(), out, err))
+                    ProcessResult(
+                        RootResult(process.exitValue(), out, err),
+                        launcher = launcher,
+                        command = command,
+                    )
                 }
             } catch (e: CancellationException) {
                 // Cancellation-aware: destroy the process, close its pipes, and rethrow so the
@@ -251,7 +286,11 @@ class RootManager(
                 runCatching { process?.errorStream?.close() }
                 throw e
             } catch (e: Exception) {
-                ProcessResult(RootResult(-1, "", "Could not start su: ${e.message ?: e::class.java.simpleName}"))
+                ProcessResult(
+                    RootResult(-1, "", "$START_FAILURE: ${e.message ?: e::class.java.simpleName}"),
+                    launcher = launcher,
+                    command = command,
+                )
             }
         }
     }
@@ -319,15 +358,11 @@ class RootManager(
             "/data/adb/ap/bin",
         )
 
-        private val ROOT_MANAGER_PACKAGES = listOf(
-            "com.topjohnwu.magisk",
-            "io.github.vvb2060.magisk",
-            "me.weishu.kernelsu",
-            "com.rifsxd.ksunext",
-            "me.bmax.apatch",
-            "eu.chainfire.supersu",
-            "com.koushikdutta.superuser",
-        )
+        /** The `su` name ProcessBuilder resolves through PATH when no file is visible. */
+        private const val SU_FALLBACK = "su"
+
+        /** Same packages as the manifest's `<queries>` block and [KNOWN_ROOT_MANAGERS]. */
+        private val ROOT_MANAGER_PACKAGES = KNOWN_ROOT_MANAGERS.map { it.packageName }
 
         private const val PROBE_TTL_MS = 60_000L
         private const val MAX_OUTPUT_CHARS = 64 * 1024

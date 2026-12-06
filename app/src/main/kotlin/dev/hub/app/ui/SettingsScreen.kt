@@ -1,6 +1,8 @@
 package dev.hub.app.ui
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -83,6 +85,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -111,10 +114,12 @@ import dev.hub.app.install.apkChecksSummary
 import dev.hub.app.plugin.CachedExtensionInfo
 import dev.hub.app.root.RootAuditEntry
 import dev.hub.app.root.RootCheck
+import dev.hub.app.root.RootManagerApp
 import dev.hub.app.root.RootState
 import dev.hub.app.root.canAskAgain
 import dev.hub.app.root.followUp
 import dev.hub.app.root.headline
+import dev.hub.app.root.rootCheckDetailsText
 import dev.hub.app.ui.settings.SettingEntry
 import dev.hub.app.ui.settings.SettingsActions
 import dev.hub.app.ui.settings.SettingsCatalog
@@ -137,6 +142,7 @@ fun SettingsScreen(
     autoCacheLimitMb: Int,
     rootCheck: RootCheck?,
     rootChecking: Boolean,
+    rootManager: RootManagerApp?,
     rootLog: List<RootAuditEntry>,
     installedBytes: Long,
     appUpdate: AppUpdateState,
@@ -205,6 +211,7 @@ fun SettingsScreen(
                 autoCacheLimitMb = autoCacheLimitMb,
                 rootCheck = rootCheck,
                 rootChecking = rootChecking,
+                rootManager = rootManager,
                 rootLog = rootLog,
                 installedBytes = installedBytes,
                 appUpdate = appUpdate,
@@ -479,6 +486,7 @@ private class SettingsPage(
     val autoCacheLimitMb: Int,
     val rootCheck: RootCheck?,
     val rootChecking: Boolean,
+    val rootManager: RootManagerApp?,
     val rootLog: List<RootAuditEntry>,
     val installedBytes: Long,
     val appUpdate: AppUpdateState,
@@ -1048,6 +1056,85 @@ private fun RootStatusEntry(page: SettingsPage) {
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+        RootManagerHint(page)
+        RootCheckDetailsEntry(check)
+    }
+}
+
+/**
+ * Names the root manager Hub found and explains what to do next, because KernelSU, KernelSU
+ * Next, SukiSU and APatch usually show no popup at all.
+ */
+@Composable
+private fun RootManagerHint(page: SettingsPage) {
+    val context = LocalContext.current
+    val manager = page.rootManager ?: page.rootCheck?.details?.manager ?: return
+    Spacer(Modifier.height(8.dp))
+    Text(
+        text = "Root manager: ${manager.name}",
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+    Spacer(Modifier.height(2.dp))
+    Text(
+        text = if (manager.prompts) {
+            "${manager.name} should show a popup when you tap Check root. If it does not, open " +
+                "${manager.name}, go to Superuser and allow Hub."
+        } else {
+            "${manager.name} usually shows no popup. Open ${manager.name}, go to Superuser and " +
+                "allow Hub with the button below."
+        },
+        fontSize = 11.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    val intent = remember(manager.packageName) {
+        runCatching { context.packageManager.getLaunchIntentForPackage(manager.packageName) }.getOrNull()
+    }
+    if (intent != null) {
+        Spacer(Modifier.height(4.dp))
+        TextButton(
+            onClick = {
+                val opened = runCatching { context.startActivity(intent) }.isSuccess
+                if (!opened) {
+                    Toast.makeText(context, "Could not open ${manager.name}.", Toast.LENGTH_SHORT).show()
+                }
+            },
+        ) {
+            Text("Open ${manager.name}")
+        }
+    }
+}
+
+/** The collapsed Details section: what really ran, and Copy details for support. */
+@Composable
+private fun RootCheckDetailsEntry(check: RootCheck?) {
+    val details = check?.details ?: return
+    val context = LocalContext.current
+    var open by rememberSaveable { mutableStateOf(false) }
+    Spacer(Modifier.height(4.dp))
+    TextButton(onClick = { open = !open }) {
+        Text(if (open) "Hide details" else "Details")
+    }
+    if (open) {
+        // The error is already redacted in RootManager; max 500 chars keeps it readable.
+        Text(
+            text = rootCheckDetailsText(details),
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(
+            onClick = {
+                val clipboard = context.getSystemService(ClipboardManager::class.java)
+                clipboard?.setPrimaryClip(
+                    ClipData.newPlainText("Hub root check", rootCheckDetailsText(details)),
+                )
+                Toast.makeText(context, "Details copied", Toast.LENGTH_SHORT).show()
+            },
+        ) {
+            Text("Copy details")
         }
     }
 }

@@ -32,6 +32,20 @@
         android:name="android.hardware.microphone"
         android:required="false" />
 
+    <!-- Android 11+ hides other apps from the package manager unless Hub asks about them.
+         Without this list "Root status" could never name an installed root manager. These are
+         exactly the packages in KNOWN_ROOT_MANAGERS; do not add QUERY_ALL_PACKAGES. -->
+    <queries>
+        <package android:name="com.topjohnwu.magisk" />
+        <package android:name="io.github.vvb2060.magisk" />
+        <package android:name="me.weishu.kernelsu" />
+        <package android:name="com.rifsxd.ksunext" />
+        <package android:name="com.sukisu.ultra" />
+        <package android:name="me.bmax.apatch" />
+        <package android:name="eu.chainfire.supersu" />
+        <package android:name="com.koushikdutta.superuser" />
+    </queries>
+
     <application
         android:name=".HubApplication"
         android:allowBackup="false"
