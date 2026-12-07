@@ -50,6 +50,8 @@ data class HubSettings(
      * update over a signed extension, because a pinned publisher key still wins.
      */
     val developerMode: Boolean = false,
+    /** When Hub asks for the phone's lock. Off by default. */
+    val appLock: AppLockScope = AppLockScope.OFF,
     /** When on, Hub picks the cache limit from the device's free memory. */
     val cacheAuto: Boolean = true,
     /** The user's own cache limit in megabytes. Ignored while [cacheAuto] is on. */
@@ -98,6 +100,7 @@ class SettingsRepository(
                 allowRoot = prefs[HubKeys.ALLOW_ROOT] ?: false,
                 autoUpdate = prefs[HubKeys.AUTO_UPDATE] ?: true,
                 developerMode = prefs[HubKeys.DEVELOPER_MODE] ?: false,
+                appLock = AppLockScope.fromId(prefs[HubKeys.APP_LOCK]),
                 cacheAuto = prefs[HubKeys.CACHE_AUTO] ?: true,
                 cacheLimitMb = CacheLimits.clampMb(prefs[HubKeys.CACHE_LIMIT_MB] ?: CacheLimits.DEFAULT_MB),
                 cacheChoices = decodeChoices(prefs[HubKeys.CACHE_CHOICES]),
@@ -170,6 +173,8 @@ class SettingsRepository(
     suspend fun setAutoUpdate(enabled: Boolean) = store.edit { it[HubKeys.AUTO_UPDATE] = enabled }
 
     suspend fun setDeveloperMode(enabled: Boolean) = store.edit { it[HubKeys.DEVELOPER_MODE] = enabled }
+
+    suspend fun setAppLock(scope: AppLockScope) = store.edit { it[HubKeys.APP_LOCK] = scope.name }
 
     suspend fun setCacheAuto(enabled: Boolean) = store.edit { it[HubKeys.CACHE_AUTO] = enabled }
 

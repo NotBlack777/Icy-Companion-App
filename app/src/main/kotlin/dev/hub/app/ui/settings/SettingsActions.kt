@@ -1,5 +1,6 @@
 package dev.hub.app.ui.settings
 
+import dev.hub.app.data.AppLockScope
 import dev.hub.app.data.CacheBehavior
 import dev.hub.app.data.HubPalette
 import dev.hub.app.data.InstalledExtension
@@ -43,4 +44,6 @@ class SettingsActions(
     val uninstall: (InstalledExtension) -> Unit,
     val open: (InstalledExtension) -> Unit,
     val refreshStorage: () -> Unit,
+    /** Chooses when Hub asks for the phone's lock. */
+    val appLock: (AppLockScope) -> Unit,
 )

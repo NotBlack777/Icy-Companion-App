@@ -50,7 +50,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.hub.app.AppContainer
+import dev.hub.app.data.AppLockScope
 import dev.hub.app.data.HubSettings
+import dev.hub.app.data.usesRootPermission
 import dev.hub.app.data.InstalledExtension
 import dev.hub.app.ui.settings.SettingsActions
 import dev.hub.app.ui.theme.HubBackdrop
@@ -137,6 +139,31 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
     }
     val snackbar = remember { SnackbarHostState() }
     val message = vm.message
+
+    // ---------------------------------------------------------------- app lock
+    // Unlocked once per app session for the whole-app lock, and once per root extension for the
+    // narrower one. Android's own lock screen does the checking, so nothing is stored in Hub.
+    var unlockedApp by remember { mutableStateOf(false) }
+    var unlockedExtensionId by remember { mutableStateOf<String?>(null) }
+    val lockedExtension = (route as? Route.Open)?.extension
+    val needsLock = when (settings.appLock) {
+        AppLockScope.OFF -> false
+        AppLockScope.APP -> !unlockedApp
+        AppLockScope.ROOT_EXTENSIONS ->
+            lockedExtension != null &&
+                usesRootPermission(lockedExtension.permissions) &&
+                unlockedExtensionId != lockedExtension.id
+    }
+    if (needsLock) {
+        LockGate(onUnlocked = {
+            if (settings.appLock == AppLockScope.APP) {
+                unlockedApp = true
+            } else {
+                unlockedExtensionId = lockedExtension?.id
+            }
+        })
+        return
+    }
 
     LaunchedEffect(message) {
         val current = message
@@ -319,6 +346,7 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                                 uninstall = vm::uninstall,
                                 open = { route = Route.Open(it) },
                                 refreshStorage = vm::refreshStorageSize,
+                                appLock = vm::setAppLock,
                             )
                         },
                     )

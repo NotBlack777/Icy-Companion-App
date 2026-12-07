@@ -925,6 +925,16 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    fun setAppLock(scope: dev.hub.app.data.AppLockScope) = launchSetting {
+        container.settings.setAppLock(scope)
+        message = when (scope) {
+            dev.hub.app.data.AppLockScope.OFF -> "Hub no longer asks for your lock."
+            dev.hub.app.data.AppLockScope.APP -> "Hub asks for your phone's lock when it opens."
+            dev.hub.app.data.AppLockScope.ROOT_EXTENSIONS ->
+                "Hub asks for your phone's lock before opening a root extension."
+        }
+    }
+
     fun setDeveloperMode(enabled: Boolean) = launchSetting {
         container.settings.setDeveloperMode(enabled)
         message = if (enabled) {

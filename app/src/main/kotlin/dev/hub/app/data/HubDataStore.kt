@@ -40,6 +40,7 @@ object HubKeys {
     val CACHE_CHOICES = stringPreferencesKey("cache_choices")
     val REFRESH_RATE = stringPreferencesKey("refresh_rate")
     val SHOW_FPS = booleanPreferencesKey("show_fps")
+    val APP_LOCK = stringPreferencesKey("app_lock")
     val ROOT_LOG = stringPreferencesKey("root_log")
     val PERMISSION_USAGE = stringPreferencesKey("permission_usage")
 }
