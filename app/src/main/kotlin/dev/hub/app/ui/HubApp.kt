@@ -52,6 +52,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.hub.app.AppContainer
 import dev.hub.app.data.AppLockScope
 import dev.hub.app.data.HubSettings
+import dev.hub.app.data.lockRequired
 import dev.hub.app.data.usesRootPermission
 import dev.hub.app.data.InstalledExtension
 import dev.hub.app.ui.settings.SettingsActions
@@ -146,14 +147,15 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
     var unlockedApp by remember { mutableStateOf(false) }
     var unlockedExtensionId by remember { mutableStateOf<String?>(null) }
     val lockedExtension = (route as? Route.Open)?.extension
-    val needsLock = when (settings.appLock) {
-        AppLockScope.OFF -> false
-        AppLockScope.APP -> !unlockedApp
-        AppLockScope.ROOT_EXTENSIONS ->
-            lockedExtension != null &&
-                usesRootPermission(lockedExtension.permissions) &&
-                unlockedExtensionId != lockedExtension.id
-    }
+    val rootExtension = lockedExtension?.let { usesRootPermission(it.permissions) } ?: false
+    // The tested helper says whether this scope asks at all; the two flags remember what was
+    // already confirmed, so the whole-app lock asks once and a root extension asks once.
+    val needsLock = lockRequired(settings.appLock, usesRoot = rootExtension) &&
+        when (settings.appLock) {
+            AppLockScope.OFF -> false
+            AppLockScope.APP -> !unlockedApp
+            AppLockScope.ROOT_EXTENSIONS -> unlockedExtensionId != lockedExtension?.id
+        }
     if (needsLock) {
         LockGate(onUnlocked = {
             if (settings.appLock == AppLockScope.APP) {

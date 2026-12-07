@@ -183,6 +183,11 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
 
 ## LOG
 
+### 2026-12-07 — review — App lock: the tested check is the one that runs
+- Changed: `lockRequired` had tests but was never called; the gate in `HubApp` decided the same thing again on its own. The gate now asks `lockRequired` first and only then adds the two "already unlocked this session" flags, so the tested rule is the code that runs and the duplicate check is gone. Behaviour is unchanged.
+- Test result: `:app:testDebugUnitTest` passed (full unit suite, including `AppLockTest`).
+- Untested on a phone: the same as the entry below.
+
 ### 2026-12-07 — feature/app-lock — App lock
 - Changed: Settings → Extensions and security → "Lock Hub" offers Off, Whole app, and Extensions that use root. The check is Android's own confirm-device-credential screen, so the phone's PIN, pattern, password or biometrics are used and Hub stores no secret of its own. The whole-app lock asks once per Hub session; the narrower one asks each time a root extension is opened. If the phone has no screen lock, Hub says so instead of pretending it is protected. New `AppLockScope`, `lockRequired` and `usesRootPermission` helpers with tests; no new dependency.
 - Test result: `:app:testDebugUnitTest` passed (full unit suite, including the new `AppLockTest`).
