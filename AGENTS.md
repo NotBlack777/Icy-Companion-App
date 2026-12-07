@@ -127,7 +127,7 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
   DONE WHEN: Home shows an "updates available" badge and one tap updates every extension through the signature and permission checks.
   NOT TO TOUCH: signature and permission checks.
 
-- [ ] TASK: Share and install from link
+- [x] TASK: Share and install from link (feature/share-install-link, 2026-12-07)
   BRANCH: feature/share-install-link
   WHAT: A "Share" button creates a link to an extension or theme, and a paste-link box installs from one.
   DONE WHEN: A Share button creates a link to an extension or theme, and pasting a link in the box installs from it.
@@ -182,6 +182,12 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
 - Root first-use consent (once per extension), diagnostics on/off switch, GitHub token health check, encrypted backup and restore, offline store catalog, accessibility pass.
 
 ## LOG
+
+### 2026-12-07 — feature/share-install-link — Share and install from link
+- Changed: extensions and store entries now have a Share action that opens Android's share sheet with `hub://extension/owner/repo` and a short sentence. The Add extension box accepts that link (and still accepts a GitHub URL or `owner/repo`), gained a Paste button that reads the clipboard, and the installer strips the scheme before parsing. New `ShareLinks` helper with tests; bundled samples (no repository) are not shareable.
+- Test result: `:app:testDebugUnitTest` passed (full unit suite, including the new `ShareLinksTest`).
+- Untested on a phone: the real share sheet, a share into another app and back, and the clipboard Paste button.
+- NEEDS REVIEW: theme links are not part of this change because Themes (task 2) lives on its own branch and is not in `main` yet; when Themes is merged, the same `ShareLinks` helper can gain a theme link type. A shared link installs the repository's latest release through the normal signature and permission preview.
 
 ### 2026-12-07 — feature/update-all — Update all button
 - Changed: Home shows an "Update all (N)" button when any installed extension has an update waiting. One tap runs the same update path as the automatic updater: every release is prepared and signature-checked by `ExtensionInstaller`, so unsigned releases, a changed publisher key or new permissions are reported as "needs review" instead of being installed, and replaced code drops its cached session. `AutoUpdater.updateAll()` ignores the auto-update switch and cooldown; `updateAllMessage()` builds the snackbar text (tested).
