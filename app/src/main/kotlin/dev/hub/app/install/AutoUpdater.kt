@@ -59,7 +59,20 @@ class AutoUpdater(
         // Record the attempt before hitting the network: an offline launch must not make every
         // following start retry the whole list.
         settings.setLastAutoUpdate(now)
+        checkAll()
+    }
 
+    /**
+     * Home's "Update all" button: checks and applies every pending update now, ignoring the
+     * auto-update switch and the cooldown. Signature and permission checks are exactly the same
+     * as the automatic run, so an update that needs review is still left for the user.
+     */
+    suspend fun updateAll(): Summary = withContext(Dispatchers.IO) {
+        settings.setLastAutoUpdate(System.currentTimeMillis())
+        checkAll()
+    }
+
+    private suspend fun checkAll(): Summary {
         val updated = mutableListOf<String>()
         val updatedIds = mutableListOf<String>()
         val needsReview = mutableListOf<String>()
@@ -110,13 +123,24 @@ class AutoUpdater(
             }
         }
 
-        Summary(updated = updated, updatedIds = updatedIds, needsReview = needsReview, failures = failures)
+        return Summary(updated = updated, updatedIds = updatedIds, needsReview = needsReview, failures = failures)
     }
 
     companion object {
         /** Six hours: long enough that opening Hub a few times a day stays cheap. */
         const val CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000L
     }
+}
+
+/** What Home's snackbar says after the "Update all" tap. */
+internal fun updateAllMessage(summary: AutoUpdater.Summary): String = when {
+    summary.updated.isNotEmpty() && summary.needsReview.isNotEmpty() ->
+        "Updated ${summary.updated.joinToString()}; ${summary.needsReview.joinToString()} needs review"
+    summary.updated.isNotEmpty() -> "Updated ${summary.updated.joinToString()}"
+    summary.needsReview.isNotEmpty() ->
+        "${summary.needsReview.joinToString()} has an update that needs review"
+    summary.failures > 0 -> "Could not update ${summary.failures} extension(s). Try again."
+    else -> "Everything is up to date."
 }
 
 /**
