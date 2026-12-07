@@ -46,14 +46,14 @@ data class HubSettings(
      */
     val autoUpdate: Boolean = true,
     /**
-     * Off by default. Allows first installs of unsigned local builds; never allows an unsigned
-     * update over a signed extension, because a pinned publisher key still wins.
-     */
-    /**
      * Off by default. Shows the Advanced page and the power-user switches that are hidden from the
      * normal Settings pages otherwise. Turning it off only hides them; saved values stay.
      */
     val advancedMode: Boolean = false,
+    /**
+     * Off by default. Allows first installs of unsigned local builds; never allows an unsigned
+     * update over a signed extension, because a pinned publisher key still wins.
+     */
     val developerMode: Boolean = false,
     /** When on, Hub picks the cache limit from the device's free memory. */
     val cacheAuto: Boolean = true,

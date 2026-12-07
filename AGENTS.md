@@ -183,6 +183,11 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
 
 ## LOG
 
+### 2026-12-07 — review — Advanced mode: removed a stray comment
+- Changed: the `advancedMode` field had been inserted between `developerMode`'s description and `developerMode` itself, so that description was attached to the wrong field. The two descriptions now sit above their own fields. No behaviour change.
+- Test result: `:app:testDebugUnitTest` passed (full unit suite, including `AdvancedModeTest`).
+- Untested on a phone: the same as the entry below.
+
 ### 2026-12-07 — feature/advanced-mode — Advanced mode switch
 - Changed: Settings → About has an "Advanced mode" switch. Turning it on reveals a new Advanced page that collects every power-user card in one place (developer mode, store URL, GitHub token, memory allocation, per-extension cache behavior, root audit log, FPS counter, share diagnostics), and those cards leave their normal pages and search results while it is off. Turning it off only hides them: every saved value stays, because the switch changes visibility, not the settings themselves.
 - Test result: `:app:testDebugUnitTest` passed (full unit suite, including the new `AdvancedModeTest`; the catalog relevance tests now ask for advanced results explicitly).
