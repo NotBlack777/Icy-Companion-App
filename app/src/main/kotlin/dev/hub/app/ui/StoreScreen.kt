@@ -3,6 +3,7 @@ package dev.hub.app.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,20 +16,30 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -36,8 +47,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.hub.app.data.InstalledExtension
+import dev.hub.app.data.StoreCatalog
 import dev.hub.app.data.StoreEntry
 import dev.hub.app.data.StoreInstallMatch
+import dev.hub.app.data.StoreSort
 import dev.hub.app.store.StoreTrust
 import dev.hub.app.store.keyDiffersFromPinned
 import dev.hub.app.store.shortReleaseDate
@@ -52,6 +65,14 @@ fun StoreScreen(
     onInstall: (StoreEntry) -> Unit,
 ) {
     LaunchedEffect(Unit) { onLoad() }
+    var query by rememberSaveable { mutableStateOf("") }
+    var sortId by rememberSaveable { mutableStateOf(StoreSort.NAME.name) }
+    val sort = StoreSort.fromId(sortId)
+    val entries = state.index?.extensions.orEmpty()
+    val releaseDates = state.trust.mapValues { it.value.publishedAt }
+    val visible = remember(entries, query, sort, releaseDates) {
+        StoreCatalog.arrange(entries, query, sort, releaseDates)
+    }
 
     Column(
         modifier = Modifier
@@ -74,6 +95,37 @@ fun StoreScreen(
         }
 
         Spacer(Modifier.height(12.dp))
+
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Search the store") },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { query = "" }) {
+                        Icon(Icons.Default.Close, contentDescription = "Clear search")
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+        )
+
+        Spacer(Modifier.height(8.dp))
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            StoreSort.entries.forEach { option ->
+                FilterChip(
+                    selected = sort == option,
+                    onClick = { sortId = option.name },
+                    label = { Text(option.label, fontSize = 12.sp) },
+                )
+            }
+        }
 
         when {
             state.loading -> Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.Center) {
@@ -106,6 +158,14 @@ fun StoreScreen(
                 )
             }
 
+            visible.isEmpty() -> Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    text = "Nothing in the store matches \"${query.trim()}\".",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 13.sp,
+                )
+            }
+
             else -> LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -113,7 +173,7 @@ fun StoreScreen(
             ) {
                 // The key includes the position because `store.json` is edited by hand: a
                 // repository listed twice used to crash the list with "key was already used".
-                itemsIndexed(state.index?.extensions.orEmpty(), key = { index, entry -> "$index:${entry.repo}" }) { _, entry ->
+                itemsIndexed(visible, key = { index, entry -> "$index:${entry.repo}" }) { _, entry ->
                     val installed = StoreInstallMatch.installedFor(entry, extensions)
                     StoreCard(
                         entry = entry,
@@ -170,6 +230,26 @@ private fun StoreCard(
             if (entry.description.isNotBlank()) {
                 Spacer(Modifier.height(6.dp))
                 Text(entry.description, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
+            }
+
+            // The release notes GitHub holds, collapsed until asked for.
+            val changelog = trust?.changelog
+            if (changelog != null) {
+                var showChangelog by remember { mutableStateOf(false) }
+                Spacer(Modifier.height(2.dp))
+                TextButton(
+                    onClick = { showChangelog = !showChangelog },
+                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp),
+                ) {
+                    Text(if (showChangelog) "Hide what's new" else "What's new", fontSize = 11.sp)
+                }
+                if (showChangelog) {
+                    Text(
+                        text = changelog,
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
 
             Spacer(Modifier.height(8.dp))

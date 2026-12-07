@@ -25,6 +25,8 @@ data class StoreTrust(
     val fingerprint: String? = null,
     val permissions: List<String> = emptyList(),
     val publishedAt: String? = null,
+    /** The release notes as GitHub sends them, shown by the card's "What's new". */
+    val changelog: String? = null,
     val error: String? = null,
 ) {
     val signed: Boolean get() = signatureState == SignatureState.SIGNED
@@ -74,6 +76,7 @@ class StoreTrustLoader(
                 fingerprint = key?.let { ExtensionSignature.fingerprint(it) },
                 permissions = manifest.permissionIds,
                 publishedAt = release.publishedAt,
+                changelog = release.body.trim().takeIf { it.isNotEmpty() },
             )
         } catch (e: HubException) {
             StoreTrust(error = e.message)

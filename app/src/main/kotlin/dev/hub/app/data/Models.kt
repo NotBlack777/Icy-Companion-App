@@ -88,6 +88,8 @@ data class StoreEntry(
     val icon: String = "🧩",
     val author: String = "",
     val description: String = "",
+    /** Optional ISO-8601 date this entry was added, used by the Store's "Newest" sort. */
+    val addedAt: String = "",
 )
 
 /** The document behind the Store tab: `{ "extensions": [ ... ] }`. */
