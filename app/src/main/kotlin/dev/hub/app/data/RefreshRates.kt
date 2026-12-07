@@ -17,6 +17,16 @@ enum class RefreshRateMode {
     }
 }
 
+/**
+ * The rate Hub asks the window for right now: the open extension's own choice when it has one,
+ * otherwise the global setting. Nothing open means the global setting.
+ */
+fun effectiveRefreshRate(
+    global: RefreshRateMode,
+    overrides: Map<String, RefreshRateMode>,
+    openExtensionId: String?,
+): RefreshRateMode = openExtensionId?.let { overrides[it] } ?: global
+
 /** One display mode as reported by the platform: its id plus its refresh rate in Hz. */
 data class DisplayMode(val id: Int, val hz: Float)
 

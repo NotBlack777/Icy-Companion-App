@@ -3,7 +3,9 @@ package dev.hub.app.plugin
 import dev.hub.app.data.InstalledExtension
 import dev.hub.app.data.SessionFootprint
 import dev.hub.sdk.HubPermission
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Owns the plugin sessions Hub keeps loaded after the user leaves their screen.
@@ -19,9 +21,20 @@ class ExtensionCache(
 
     private val store = CacheStore<PluginSession>(limitBytes)
 
+    private var activeSession: PluginSession? = null
+
+    private val _activeId = MutableStateFlow<String?>(null)
+
+    /** The id of the extension on screen, used for its refresh-rate override. */
+    val activeId: StateFlow<String?> = _activeId.asStateFlow()
+
     /** The session currently on screen, if any. */
-    var active: PluginSession? = null
-        private set
+    var active: PluginSession?
+        get() = activeSession
+        private set(value) {
+            activeSession = value
+            _activeId.value = value?.extensionId
+        }
 
     val snapshot: StateFlow<CacheSnapshot> = store.snapshot
 
