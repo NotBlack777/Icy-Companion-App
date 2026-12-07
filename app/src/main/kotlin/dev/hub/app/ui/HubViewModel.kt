@@ -13,6 +13,7 @@ import dev.hub.app.data.CacheLimits
 import dev.hub.app.data.HubPalette
 import dev.hub.app.data.HubSettings
 import dev.hub.app.data.InstalledExtension
+import dev.hub.app.data.ShareLinks
 import dev.hub.app.data.PermissionUsageEvent
 import dev.hub.app.data.StoreEntry
 import dev.hub.app.data.StoreIndex
@@ -180,8 +181,11 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         install = InstallState(phase = InstallState.Phase.LOADING)
         viewModelScope.launch {
             try {
-                val repo = RepoRef.parse(input) ?: throw HubException(
-                    "That is not a GitHub repository.\n\nPaste a link such as https://github.com/owner/repo, or just owner/repo.",
+                // A Hub share link is turned back into its repository first, so a pasted
+                // `hub://extension/owner/repo` installs exactly like the plain repository.
+                val repo = RepoRef.parse(ShareLinks.installInput(input)) ?: throw HubException(
+                    "That is not a GitHub repository or Hub link.\n\nPaste a link such as " +
+                        "https://github.com/owner/repo, hub://extension/owner/repo, or just owner/repo.",
                 )
                 val pending = container.installer.prepare(repo, updating)
                 install = InstallState(phase = InstallState.Phase.PREVIEW, pending = pending)

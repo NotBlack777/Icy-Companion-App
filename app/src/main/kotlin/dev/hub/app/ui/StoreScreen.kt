@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -31,11 +32,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.hub.app.data.InstalledExtension
+import dev.hub.app.data.ShareLinks
 import dev.hub.app.data.StoreEntry
 import dev.hub.app.data.StoreInstallMatch
 import dev.hub.app.store.StoreTrust
@@ -160,6 +163,18 @@ private fun StoreCard(
                     )
                 }
                 Spacer(Modifier.size(8.dp))
+                val context = LocalContext.current
+                val shareText = ShareLinks.shareText(entry.name, entry.repo)
+                if (shareText != null) {
+                    IconButton(onClick = { shareLink(context, shareText, entry.name) }) {
+                        Icon(
+                            Icons.Default.Share,
+                            contentDescription = "Share ${entry.name}",
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 if (installed != null) {
                     OutlinedButton(onClick = onInstall) { Text("Reinstall") }
                 } else {
