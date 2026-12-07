@@ -925,6 +925,11 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    fun setAdvancedMode(enabled: Boolean) = launchSetting {
+        container.settings.setAdvancedMode(enabled)
+        message = if (enabled) "Advanced mode is on: power-user switches are shown." else "Advanced mode is off."
+    }
+
     fun setDeveloperMode(enabled: Boolean) = launchSetting {
         container.settings.setDeveloperMode(enabled)
         message = if (enabled) {

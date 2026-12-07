@@ -43,4 +43,6 @@ class SettingsActions(
     val uninstall: (InstalledExtension) -> Unit,
     val open: (InstalledExtension) -> Unit,
     val refreshStorage: () -> Unit,
+    /** Reveals or hides the Advanced page and the power-user switches. */
+    val advancedMode: (Boolean) -> Unit,
 )

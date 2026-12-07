@@ -49,6 +49,11 @@ data class HubSettings(
      * Off by default. Allows first installs of unsigned local builds; never allows an unsigned
      * update over a signed extension, because a pinned publisher key still wins.
      */
+    /**
+     * Off by default. Shows the Advanced page and the power-user switches that are hidden from the
+     * normal Settings pages otherwise. Turning it off only hides them; saved values stay.
+     */
+    val advancedMode: Boolean = false,
     val developerMode: Boolean = false,
     /** When on, Hub picks the cache limit from the device's free memory. */
     val cacheAuto: Boolean = true,
@@ -97,6 +102,7 @@ class SettingsRepository(
                     ?: secureTokenStore.read(),
                 allowRoot = prefs[HubKeys.ALLOW_ROOT] ?: false,
                 autoUpdate = prefs[HubKeys.AUTO_UPDATE] ?: true,
+                advancedMode = prefs[HubKeys.ADVANCED_MODE] ?: false,
                 developerMode = prefs[HubKeys.DEVELOPER_MODE] ?: false,
                 cacheAuto = prefs[HubKeys.CACHE_AUTO] ?: true,
                 cacheLimitMb = CacheLimits.clampMb(prefs[HubKeys.CACHE_LIMIT_MB] ?: CacheLimits.DEFAULT_MB),
@@ -170,6 +176,8 @@ class SettingsRepository(
     suspend fun setAutoUpdate(enabled: Boolean) = store.edit { it[HubKeys.AUTO_UPDATE] = enabled }
 
     suspend fun setDeveloperMode(enabled: Boolean) = store.edit { it[HubKeys.DEVELOPER_MODE] = enabled }
+
+    suspend fun setAdvancedMode(enabled: Boolean) = store.edit { it[HubKeys.ADVANCED_MODE] = enabled }
 
     suspend fun setCacheAuto(enabled: Boolean) = store.edit { it[HubKeys.CACHE_AUTO] = enabled }
 

@@ -11,6 +11,7 @@ enum class SettingsCategory(val title: String, val subtitle: String) {
     NETWORK("Network and storage", "Store URL, GitHub token, storage"),
     EXTENSIONS("Extensions and security", "Installed, updates, safe mode, root"),
     PERMISSIONS("Permissions", "Grant or revoke what each extension can use"),
+    ADVANCED("Advanced", "Power-user switches, all in one place"),
     UPDATER("Updater", "Current version, automatic checks, notifications"),
     ABOUT("About", "Version, plugin SDK, how plugins run"),
     ;
@@ -27,6 +28,8 @@ data class SettingEntry(
     val title: String,
     /** Extra words the search should match ("hz", "memory", "token"), never shown. */
     val keywords: String = "",
+    /** Hidden unless Advanced mode is on; the Advanced page collects all of these. */
+    val advanced: Boolean = false,
 )
 
 /**
@@ -44,15 +47,15 @@ object SettingsCatalog {
         SettingEntry("appearance.backdrop", SettingsCategory.APPEARANCE, "Ambient background", "glow battery effects"),
 
         SettingEntry("display.refresh", SettingsCategory.DISPLAY, "Refresh rate", "hz 60 90 120 smooth frames"),
-        SettingEntry("display.fps", SettingsCategory.DISPLAY, "Show FPS counter", "frames overlay diagnostics"),
+        SettingEntry("display.fps", SettingsCategory.DISPLAY, "Show FPS counter", "frames overlay diagnostics", advanced = true),
 
         SettingEntry("cache.auto", SettingsCategory.CACHE, "Automatic cache limit", "auto memory free ram"),
-        SettingEntry("cache.limit", SettingsCategory.CACHE, "Memory allocation", "cache size limit memory mb slider"),
+        SettingEntry("cache.limit", SettingsCategory.CACHE, "Memory allocation", "cache size limit memory mb slider", advanced = true),
         SettingEntry("cache.entries", SettingsCategory.CACHE, "Cached extensions", "memory remove clear all"),
-        SettingEntry("cache.behavior", SettingsCategory.CACHE, "Cache behavior per extension", "ask always never keep"),
+        SettingEntry("cache.behavior", SettingsCategory.CACHE, "Cache behavior per extension", "ask always never keep", advanced = true),
 
-        SettingEntry("network.store-url", SettingsCategory.NETWORK, "Store URL", "store json link network"),
-        SettingEntry("network.token", SettingsCategory.NETWORK, "GitHub token", "token requests api rate limit"),
+        SettingEntry("network.store-url", SettingsCategory.NETWORK, "Store URL", "store json link network", advanced = true),
+        SettingEntry("network.token", SettingsCategory.NETWORK, "GitHub token", "token requests api rate limit", advanced = true),
         SettingEntry("network.storage", SettingsCategory.NETWORK, "Storage used", "disk space clear cache"),
 
         SettingEntry("extensions.autoupdate", SettingsCategory.EXTENSIONS, "Auto-update extensions", "updates github start"),
@@ -61,8 +64,8 @@ object SettingsCatalog {
         SettingEntry("security.safe-mode", SettingsCategory.EXTENSIONS, "Safe mode", "stop extensions broken"),
         SettingEntry("security.root", SettingsCategory.EXTENSIONS, "Allow extensions to use root", "superuser su permission"),
         SettingEntry("security.root-status", SettingsCategory.EXTENSIONS, "Root status", "su check recheck"),
-        SettingEntry("security.root-log", SettingsCategory.EXTENSIONS, "Root audit log", "commands history"),
-        SettingEntry("security.developer", SettingsCategory.EXTENSIONS, "Developer mode", "unsigned local installs testing"),
+        SettingEntry("security.root-log", SettingsCategory.EXTENSIONS, "Root audit log", "commands history", advanced = true),
+        SettingEntry("security.developer", SettingsCategory.EXTENSIONS, "Developer mode", "unsigned local installs testing", advanced = true),
 
         SettingEntry("permissions.manage", SettingsCategory.PERMISSIONS, "Extension permissions", "grant allow revoke camera microphone location notifications sensors root access"),
 
@@ -73,20 +76,34 @@ object SettingsCatalog {
 
         SettingEntry("about.version", SettingsCategory.ABOUT, "Hub version", "version sdk api level about"),
         SettingEntry("about.plugins", SettingsCategory.ABOUT, "How plugins run", "dexclassloader sandbox security"),
-        SettingEntry("about.diagnostics", SettingsCategory.ABOUT, "Share diagnostics", "crash logs export share save file"),
+        SettingEntry("about.diagnostics", SettingsCategory.ABOUT, "Share diagnostics", "crash logs export share save file", advanced = true),
+        SettingEntry("advanced.mode", SettingsCategory.ABOUT, "Advanced mode", "power user developer options unhide"),
     )
 
-    fun inCategory(category: SettingsCategory): List<SettingEntry> =
-        entries.filter { it.category == category }
+    /** The categories the Settings tab lists. Advanced is hidden until Advanced mode is on. */
+    fun visibleCategories(advancedMode: Boolean): List<SettingsCategory> =
+        SettingsCategory.entries.filter { it != SettingsCategory.ADVANCED || advancedMode }
+
+    /**
+     * The cards one page draws. The Advanced page collects every advanced entry from every
+     * category; the other pages hide those entries unless Advanced mode is on.
+     */
+    fun inCategory(category: SettingsCategory, advancedMode: Boolean = false): List<SettingEntry> =
+        if (category == SettingsCategory.ADVANCED) {
+            entries.filter { it.advanced }
+        } else {
+            entries.filter { it.category == category && (!it.advanced || advancedMode) }
+        }
 
     /**
      * Settings matching every word of [query], best matches first. An empty query matches
      * nothing: that is when the category list is shown instead.
      */
-    fun search(query: String, limit: Int = 15): List<SettingEntry> {
+    fun search(query: String, limit: Int = 15, advancedMode: Boolean = false): List<SettingEntry> {
         val words = query.trim().lowercase().split(' ').filter { it.isNotEmpty() }
         if (words.isEmpty()) return emptyList()
         return entries
+            .filter { advancedMode || !it.advanced }
             .mapNotNull { entry ->
                 val title = entry.title.lowercase()
                 val haystack = "$title ${entry.category.title.lowercase()} ${entry.keywords.lowercase()}"

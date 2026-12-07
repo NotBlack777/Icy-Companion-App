@@ -319,6 +319,7 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                                 uninstall = vm::uninstall,
                                 open = { route = Route.Open(it) },
                                 refreshStorage = vm::refreshStorageSize,
+                                advancedMode = vm::setAdvancedMode,
                             )
                         },
                     )
