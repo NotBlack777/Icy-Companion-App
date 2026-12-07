@@ -212,10 +212,31 @@ class ExtensionStorage private constructor(
         cacheRoot.mkdirs()
     }
 
-    fun installedBytes(): Long {
-        fun sizeOf(dir: File): Long = dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
-        return sizeOf(root) + sizeOf(dataRoot)
+    fun installedBytes(): Long = sizeOf(root) + sizeOf(dataRoot)
+
+    /** Saved data one extension owns (HubContext.filesDir), which "Clear data" deletes. */
+    fun dataBytes(id: String): Long = sizeOf(File(dataRoot, id))
+
+    /** Clearable files one extension left behind: its cache folder and compiled dex. */
+    fun extensionCacheBytes(id: String): Long =
+        sizeOf(File(cacheRoot, id)) + sizeOf(File(codeCacheRoot, id))
+
+    /**
+     * Deletes the extension's own files and cache. Its code, permissions and settings stay, so it
+     * starts again like a fresh install.
+     */
+    fun clearData(id: String) {
+        File(dataRoot, id).deleteRecursively()
+        File(cacheRoot, id).deleteRecursively()
     }
+
+    /** Deletes only cached files; nothing the extension saved is touched. */
+    fun clearExtensionCache(id: String) {
+        File(cacheRoot, id).deleteRecursively()
+        File(codeCacheRoot, id).deleteRecursively()
+    }
+
+    private fun sizeOf(dir: File): Long = dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
 
     companion object {
         const val APK_NAME = "plugin.apk"

@@ -102,7 +102,9 @@ import dev.hub.app.data.HubSettings
 import dev.hub.app.data.InstalledExtension
 import dev.hub.app.data.RefreshRateMode
 import dev.hub.app.data.RefreshRates
+import dev.hub.app.data.StorageUsage
 import dev.hub.app.data.ThemeMode
+import dev.hub.app.data.storageRows
 import dev.hub.app.display.DisplayTuning
 import dev.hub.app.display.findActivity
 import dev.hub.app.install.AppUpdate
@@ -139,6 +141,7 @@ fun SettingsScreen(
     rootChecking: Boolean,
     rootLog: List<RootAuditEntry>,
     installedBytes: Long,
+    storageUsage: Map<String, StorageUsage> = emptyMap(),
     appUpdate: AppUpdateState,
     appDownload: AppDownloadState,
     actions: SettingsActions,
@@ -207,6 +210,7 @@ fun SettingsScreen(
                 rootChecking = rootChecking,
                 rootLog = rootLog,
                 installedBytes = installedBytes,
+                storageUsage = storageUsage,
                 appUpdate = appUpdate,
                 appDownload = appDownload,
                 displayModes = displayModes,
@@ -481,6 +485,7 @@ private class SettingsPage(
     val rootChecking: Boolean,
     val rootLog: List<RootAuditEntry>,
     val installedBytes: Long,
+    val storageUsage: Map<String, StorageUsage>,
     val appUpdate: AppUpdateState,
     val appDownload: AppDownloadState,
     val displayModes: List<DisplayMode>,
@@ -622,12 +627,7 @@ private fun EntryContent(entry: SettingEntry, page: SettingsPage) {
             TextButton(onClick = page.onEditToken) { Text("Edit") }
         }
 
-        "network.storage" -> SettingRow(
-            title = "Storage used",
-            subtitle = formatBytes(page.installedBytes),
-        ) {
-            TextButton(onClick = page.actions.clearCache) { Text("Clear cache") }
-        }
+        "network.storage" -> StorageUsageEntry(page)
 
         "extensions.autoupdate" -> SwitchRow(
             title = "Auto-update extensions",
@@ -996,6 +996,67 @@ private fun InstalledListEntry(page: SettingsPage) {
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Disk used per extension, with one button for its cache and one for its saved data. The totals
+ * come from the view model's last reading; the page refreshes them when it opens and after every
+ * clear.
+ */
+@Composable
+private fun StorageUsageEntry(page: SettingsPage) {
+    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Storage used", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text(
+                    text = "Installed code and data: ${formatBytes(page.installedBytes)} in total.",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(onClick = page.actions.clearCache) { Text("Clear caches") }
+        }
+        if (page.extensions.isEmpty()) {
+            Text(
+                "Nothing installed",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 6.dp),
+            )
+            return@Column
+        }
+        val records = page.extensions.associateBy { it.id }
+        val rows = storageRows(
+            page.extensions.associate { it.id to (page.storageUsage[it.id] ?: StorageUsage()) },
+        )
+        rows.forEach { (id, usage) ->
+            val extension = records[id] ?: return@forEach
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(extension.icon, fontSize = 20.sp)
+                Spacer(Modifier.size(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(extension.name, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        text = "data ${formatBytes(usage.dataBytes)} · cache ${formatBytes(usage.cacheBytes)}",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TextButton(
+                    onClick = { page.actions.clearExtensionCache(extension) },
+                    contentPadding = PaddingValues(horizontal = 6.dp),
+                ) { Text("Clear cache", fontSize = 11.sp) }
+                TextButton(
+                    onClick = { page.actions.clearExtensionData(extension) },
+                    contentPadding = PaddingValues(horizontal = 6.dp),
+                ) { Text("Clear data", fontSize = 11.sp) }
             }
         }
     }

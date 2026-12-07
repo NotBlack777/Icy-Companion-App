@@ -16,6 +16,7 @@ import dev.hub.app.data.InstalledExtension
 import dev.hub.app.data.PermissionUsageEvent
 import dev.hub.app.data.StoreEntry
 import dev.hub.app.data.StoreIndex
+import dev.hub.app.data.StorageUsage
 import dev.hub.app.data.StoreInstallMatch
 import dev.hub.app.data.ThemeMode
 import dev.hub.app.data.compareVersions
@@ -981,6 +982,47 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
 
     fun refreshStorageSize() {
         viewModelScope.launch { installedBytes = storageSize() }
+    }
+
+    /** Per-extension disk use, for the storage page. Unknown ids simply show nothing yet. */
+    var storageUsage by mutableStateOf<Map<String, StorageUsage>>(emptyMap())
+        private set
+
+    fun refreshStorageUsage() {
+        viewModelScope.launch {
+            val usage = withContext(Dispatchers.IO) {
+                extensions.value.associate { extension ->
+                    extension.id to StorageUsage(
+                        dataBytes = container.storage.dataBytes(extension.id),
+                        cacheBytes = container.storage.extensionCacheBytes(extension.id),
+                    )
+                }
+            }
+            storageUsage = usage
+        }
+    }
+
+    /** Deletes one extension's saved data and cache. The extension itself stays installed. */
+    fun clearExtensionData(extension: InstalledExtension) {
+        viewModelScope.launch {
+            // A loaded session would keep writing into the folders being deleted.
+            container.cache.drop(extension.id)
+            withContext(Dispatchers.IO) { container.storage.clearData(extension.id) }
+            installedBytes = storageSize()
+            refreshStorageUsage()
+            message = "${extension.name} data cleared"
+        }
+    }
+
+    /** Deletes only one extension's cached files; its saved data is kept. */
+    fun clearExtensionCacheFiles(extension: InstalledExtension) {
+        viewModelScope.launch {
+            container.cache.drop(extension.id)
+            withContext(Dispatchers.IO) { container.storage.clearExtensionCache(extension.id) }
+            installedBytes = storageSize()
+            refreshStorageUsage()
+            message = "${extension.name} cache cleared"
+        }
     }
 
     /** Walking the install tree touches the filesystem, so it never runs on the main thread. */

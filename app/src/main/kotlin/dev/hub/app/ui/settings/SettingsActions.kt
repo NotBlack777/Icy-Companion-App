@@ -43,4 +43,8 @@ class SettingsActions(
     val uninstall: (InstalledExtension) -> Unit,
     val open: (InstalledExtension) -> Unit,
     val refreshStorage: () -> Unit,
+    /** Deletes one extension's saved data and cache; the extension stays installed. */
+    val clearExtensionData: (InstalledExtension) -> Unit,
+    /** Deletes only one extension's cached files. */
+    val clearExtensionCache: (InstalledExtension) -> Unit,
 )

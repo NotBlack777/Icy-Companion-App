@@ -279,6 +279,7 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                         rootChecking = vm.rootChecking,
                         rootLog = rootLog,
                         installedBytes = vm.installedBytes,
+                        storageUsage = vm.storageUsage,
                         appUpdate = vm.appUpdate,
                         appDownload = vm.appDownload,
                         // Built once per view model: the category pages read it on every settings
@@ -318,7 +319,12 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                                 },
                                 uninstall = vm::uninstall,
                                 open = { route = Route.Open(it) },
-                                refreshStorage = vm::refreshStorageSize,
+                                refreshStorage = {
+                                    vm.refreshStorageSize()
+                                    vm.refreshStorageUsage()
+                                },
+                                clearExtensionData = vm::clearExtensionData,
+                                clearExtensionCache = vm::clearExtensionCacheFiles,
                             )
                         },
                     )
