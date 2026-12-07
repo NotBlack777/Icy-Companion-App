@@ -38,6 +38,10 @@ object HubKeys {
     val CACHE_AUTO = booleanPreferencesKey("cache_auto")
     val CACHE_LIMIT_MB = intPreferencesKey("cache_limit_mb")
     val CACHE_CHOICES = stringPreferencesKey("cache_choices")
+    /** Ids pinned to the top of Home, in pin order. */
+    val HOME_PINNED = stringPreferencesKey("home_pinned")
+    /** The order the user dragged Home tiles into. */
+    val HOME_ORDER = stringPreferencesKey("home_order")
     val REFRESH_RATE = stringPreferencesKey("refresh_rate")
     val SHOW_FPS = booleanPreferencesKey("show_fps")
     val ROOT_LOG = stringPreferencesKey("root_log")

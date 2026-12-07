@@ -335,6 +335,23 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    /** Pins an extension to the top of Home, or removes it from the pinned group. */
+    fun setPinned(extension: InstalledExtension, pinned: Boolean) {
+        viewModelScope.launch {
+            container.settings.setHomePinned(extension.id, pinned)
+            message = if (pinned) {
+                "${extension.name} pinned to the top"
+            } else {
+                "${extension.name} unpinned"
+            }
+        }
+    }
+
+    /** Saves the order the user dragged Home tiles into. */
+    fun setHomeOrder(ids: List<String>) {
+        viewModelScope.launch { container.settings.setHomeOrder(ids) }
+    }
+
     fun setEnabled(extension: InstalledExtension, enabled: Boolean) {
         viewModelScope.launch {
             // A disabled extension must not keep a paused session in memory.
