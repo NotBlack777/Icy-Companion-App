@@ -644,6 +644,17 @@ private fun EntryContent(entry: SettingEntry, page: SettingsPage) {
             TextButton(onClick = page.actions.restoreSamples) { Text("Restore") }
         }
 
+        // One tap that closes and denies everything, without uninstalling a thing.
+        "security.panic" -> SettingRow(
+            title = "Disable all permissions & drop cache",
+            subtitle = "Closes every cached extension, revokes every extension permission and turns off " +
+                "Allow root. Nothing is uninstalled.",
+        ) {
+            TextButton(onClick = page.actions.panicSwitch) {
+                Text("Disable all", color = MaterialTheme.colorScheme.error)
+            }
+        }
+
         "security.safe-mode" -> SwitchRow(
             title = "Safe mode",
             subtitle = "Extensions do not load. Use this when a plugin misbehaves.",
@@ -1427,6 +1438,7 @@ private fun SettingsCategory.icon(): ImageVector = when (this) {
     SettingsCategory.NETWORK -> Icons.Default.Lock
     SettingsCategory.EXTENSIONS -> Icons.Default.Warning
     SettingsCategory.PERMISSIONS -> Icons.Default.CheckCircle
+    SettingsCategory.SECURITY -> Icons.Default.Lock
     SettingsCategory.UPDATER -> Icons.Default.Refresh
     SettingsCategory.ABOUT -> Icons.Default.Info
 }

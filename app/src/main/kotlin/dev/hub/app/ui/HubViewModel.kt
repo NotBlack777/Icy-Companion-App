@@ -14,6 +14,7 @@ import dev.hub.app.data.HubPalette
 import dev.hub.app.data.HubSettings
 import dev.hub.app.data.InstalledExtension
 import dev.hub.app.data.PermissionUsageEvent
+import dev.hub.app.data.panicMessage
 import dev.hub.app.data.StoreEntry
 import dev.hub.app.data.StoreIndex
 import dev.hub.app.data.StoreInstallMatch
@@ -1042,6 +1043,25 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
 
     fun clearRootLog() {
         viewModelScope.launch { container.rootAudit.clear() }
+    }
+
+    /**
+     * The panic switch. Closes every cached extension, turns off Allow root and revokes every
+     * extension permission in one tap. Nothing is uninstalled: the extensions keep their code and
+     * data, and access can be granted again later.
+     */
+    fun panicSwitch() {
+        viewModelScope.launch {
+            // A loaded plugin must not keep a permission it was given when it opened.
+            container.cache.clear()
+            val rootWasOn = container.currentSettings.allowRoot
+            val records = extensions.value
+            withContext(Dispatchers.IO) {
+                records.forEach { container.registry.setPermissions(it.id, emptyList()) }
+            }
+            container.settings.setAllowRoot(false)
+            message = panicMessage(records.size, rootWasOn)
+        }
     }
 
     fun consumeMessage() {

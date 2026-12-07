@@ -43,4 +43,9 @@ class SettingsActions(
     val uninstall: (InstalledExtension) -> Unit,
     val open: (InstalledExtension) -> Unit,
     val refreshStorage: () -> Unit,
+    /**
+     * The panic switch: closes every cached session, turns off Allow root and revokes every
+     * extension permission, without uninstalling anything.
+     */
+    val panicSwitch: () -> Unit,
 )

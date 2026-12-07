@@ -11,6 +11,7 @@ enum class SettingsCategory(val title: String, val subtitle: String) {
     NETWORK("Network and storage", "Store URL, GitHub token, storage"),
     EXTENSIONS("Extensions and security", "Installed, updates, safe mode, root"),
     PERMISSIONS("Permissions", "Grant or revoke what each extension can use"),
+    SECURITY("Security", "Panic switch: drop access and cached sessions at once"),
     UPDATER("Updater", "Current version, automatic checks, notifications"),
     ABOUT("About", "Version, plugin SDK, how plugins run"),
     ;
@@ -58,6 +59,8 @@ object SettingsCatalog {
         SettingEntry("extensions.autoupdate", SettingsCategory.EXTENSIONS, "Auto-update extensions", "updates github start"),
         SettingEntry("extensions.installed", SettingsCategory.EXTENSIONS, "Installed extensions", "uninstall open enable disable"),
         SettingEntry("extensions.restore", SettingsCategory.EXTENSIONS, "Restore bundled samples", "compass 2048 reinstall"),
+        SettingEntry("security.panic", SettingsCategory.SECURITY, "Panic switch", "disable all permissions root drop cache emergency"),
+
         SettingEntry("security.safe-mode", SettingsCategory.EXTENSIONS, "Safe mode", "stop extensions broken"),
         SettingEntry("security.root", SettingsCategory.EXTENSIONS, "Allow extensions to use root", "superuser su permission"),
         SettingEntry("security.root-status", SettingsCategory.EXTENSIONS, "Root status", "su check recheck"),
