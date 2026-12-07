@@ -73,6 +73,15 @@ class ExtensionFilterTest {
     }
 
     @Test
+    fun `the root filter keeps only extensions with root approved`() {
+        val rooty = extension("rooty", name = "Rooty").copy(permissions = listOf("ROOT"))
+        val declaredOnly = extension("plain", name = "Plain").copy(permissions = listOf("files"))
+        val list = listOf(rooty, declaredOnly)
+        assertEquals(listOf(rooty), ExtensionFilter.apply(list, "", ExtensionFilter.ROOT, emptySet()))
+        assertEquals(1, ExtensionFilter.count(list, ExtensionFilter.ROOT, emptySet()))
+    }
+
+    @Test
     fun `a stored filter that is no longer known falls back to all`() {
         assertEquals(ExtensionFilter.ALL, ExtensionFilter.fromId(null))
         assertEquals(ExtensionFilter.ALL, ExtensionFilter.fromId("STALE"))
