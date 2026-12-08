@@ -95,6 +95,8 @@ data class StoreEntry(
     val type: String = TYPE_EXTENSION,
     /** HTTPS link to the theme JSON. Empty for extensions. */
     val url: String = "",
+    /** Optional ISO-8601 date this entry was added, used by the Store's "Newest" sort. */
+    val addedAt: String = "",
 ) {
     val themeEntry: Boolean get() = type.trim().equals(TYPE_THEME, ignoreCase = true)
 
