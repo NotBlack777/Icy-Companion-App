@@ -1,0 +1,22 @@
+{
+  "name": "Neon Terminal",
+  "author": "NotBlack777",
+  "version": "1.0.0",
+  "dark": true,
+  "colors": {
+    "background": "#050805",
+    "surface": "#0A120A",
+    "card": "#0F1A0F",
+    "text": "#C8FFC8",
+    "textSecondary": "#7BD97B",
+    "accent": "#39FF14",
+    "onAccent": "#04140A"
+  },
+  "shape": {
+    "cardRadius": 4,
+    "buttonRadius": 4
+  },
+  "border": {
+    "width": 2
+  }
+}

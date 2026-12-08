@@ -120,10 +120,13 @@ import dev.hub.app.root.canAskAgain
 import dev.hub.app.root.followUp
 import dev.hub.app.root.headline
 import dev.hub.app.root.rootCheckDetailsText
+import dev.hub.app.theme.ThemePack
+import dev.hub.app.theme.themeColor
 import dev.hub.app.ui.settings.SettingEntry
 import dev.hub.app.ui.settings.SettingsActions
 import dev.hub.app.ui.settings.SettingsCatalog
 import dev.hub.app.ui.settings.SettingsCategory
+import dev.hub.app.ui.theme.LocalHubCardShape
 import dev.hub.sdk.HubPermission
 import dev.hub.sdk.HubSdk
 import kotlinx.coroutines.delay
@@ -558,9 +561,10 @@ private fun CategoryPane(
 
 @Composable
 private fun SettingsCard(highlighted: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    val shape = LocalHubCardShape.current
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth().hubCardBorder(shape),
+        shape = shape,
         colors = CardDefaults.cardColors(
             containerColor = if (highlighted) {
                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
@@ -579,6 +583,7 @@ private fun EntryContent(entry: SettingEntry, page: SettingsPage) {
     when (entry.id) {
         "appearance.theme" -> ThemeEntry(page)
         "appearance.palette" -> PaletteEntry(page)
+        "appearance.theme-packs" -> ThemePacksEntry(page)
         "appearance.backdrop" -> SwitchRow(
             title = "Ambient background",
             subtitle = "Slow palette-colored glows behind the screens. Turn off to save battery.",
@@ -782,6 +787,113 @@ private fun PaletteEntry(page: SettingsPage) {
                     },
                 )
             }
+        }
+    }
+}
+
+/**
+ * Theme packs live next to the palettes: each one is shown with its own colors and can be applied
+ * or removed here. Removing the applied pack goes back to the built-in palette.
+ */
+@Composable
+private fun ThemePacksEntry(page: SettingsPage) {
+    val packs = page.settings.themePacks
+    val active = page.settings.activeThemePackId
+    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Theme packs", fontSize = 14.sp)
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = { page.actions.themePack("") }, enabled = active.isNotBlank()) {
+                Text("Use palette")
+            }
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            "Installed from the Store. A theme pack overrides the palette while it is applied.",
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        if (packs.isEmpty()) {
+            Text(
+                "No theme packs installed. Open the Store tab and choose Themes.",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            return@Column
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            packs.forEach { (id, pack) ->
+                ThemePackRow(
+                    pack = pack,
+                    applied = id == active,
+                    onApply = { page.actions.themePack(id) },
+                    onRemove = { page.actions.removeThemePack(id) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemePackRow(
+    pack: ThemePack,
+    applied: Boolean,
+    onApply: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val shape = RoundedCornerShape(pack.shape.cardRadius.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(themeColor(pack.colors.background), shape)
+            .padding(start = 12.dp, top = 10.dp, end = 4.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = pack.name,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = themeColor(pack.colors.text),
+            )
+            Text(
+                text = listOfNotNull(pack.author.takeIf { it.isNotBlank() }, "v${pack.version}").joinToString(" · "),
+                fontSize = 10.sp,
+                color = themeColor(pack.colors.textSecondary),
+            )
+            Spacer(Modifier.height(6.dp))
+            // A live preview in the pack's own colors, not a separate styling system.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .background(themeColor(pack.colors.accent), RoundedCornerShape(pack.shape.buttonRadius.dp))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text("Aa", fontSize = 11.sp, color = themeColor(pack.colors.onAccent))
+                }
+                Spacer(Modifier.size(8.dp))
+                Text(
+                    text = pack.name,
+                    fontSize = 11.sp,
+                    color = themeColor(pack.colors.text),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (applied) {
+            Text("Applied", fontSize = 11.sp, color = themeColor(pack.colors.textSecondary))
+        } else {
+            TextButton(onClick = onApply) { Text("Apply", color = themeColor(pack.colors.accent)) }
+        }
+        IconButton(onClick = onRemove) {
+            Icon(
+                Icons.Default.Delete,
+                contentDescription = "Remove ${pack.name}",
+                tint = themeColor(pack.colors.textSecondary),
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }

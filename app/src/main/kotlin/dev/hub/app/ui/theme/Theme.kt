@@ -1,16 +1,28 @@
 package dev.hub.app.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import dev.hub.app.data.HubPalette
 import dev.hub.app.data.ThemeMode
 import dev.hub.app.display.findActivity
+import dev.hub.app.theme.ThemePack
+import dev.hub.app.theme.themeColorScheme
+
+/** Card outline width from the applied theme pack; zero means no outline. */
+val LocalHubBorderWidth = staticCompositionLocalOf { 0.dp }
+
+/** Corner shape for Hub's cards. Matches the old hardcoded 16 dp until a pack changes it. */
+val LocalHubCardShape = staticCompositionLocalOf { RoundedCornerShape(16.dp) }
 
 /** True when the current mode resolves to dark, which the backdrop and bars need to know. */
 @Composable
@@ -21,9 +33,29 @@ fun isHubDarkTheme(mode: ThemeMode): Boolean = when (mode) {
 }
 
 @Composable
-fun HubTheme(mode: ThemeMode, palette: HubPalette, content: @Composable () -> Unit) {
-    val dark = isHubDarkTheme(mode)
-    val scheme = hubColorScheme(palette, dark)
+fun HubTheme(
+    mode: ThemeMode,
+    palette: HubPalette,
+    themePack: ThemePack? = null,
+    content: @Composable () -> Unit,
+) {
+    // A theme pack declares its own light/dark base; without one the user's mode decides.
+    val dark = themePack?.dark ?: isHubDarkTheme(mode)
+    val scheme = if (themePack != null) themeColorScheme(themePack) else hubColorScheme(palette, dark)
+    val cardShape = RoundedCornerShape((themePack?.shape?.cardRadius ?: 16).dp)
+    val buttonShape = RoundedCornerShape((themePack?.shape?.buttonRadius ?: 12).dp)
+    // No pack keeps Material's own shapes exactly as they were before themes existed.
+    val shapes = if (themePack == null) {
+        Shapes()
+    } else {
+        Shapes(
+            extraSmall = buttonShape,
+            small = buttonShape,
+            medium = cardShape,
+            large = cardShape,
+            extraLarge = cardShape,
+        )
+    }
 
     // enableEdgeToEdge() only picks the bar icons once. Re-apply them from the resolved theme so
     // switching light/dark (or palette) in Settings keeps the icons readable.
@@ -40,7 +72,11 @@ fun HubTheme(mode: ThemeMode, palette: HubPalette, content: @Composable () -> Un
     // Compose's default content color is black, so a Text without its own color used to render
     // black on a dark background (the extension names on the home cards, for one). The screens sit
     // on the background, so this is the color they inherit.
-    CompositionLocalProvider(LocalContentColor provides scheme.onBackground) {
-        MaterialTheme(colorScheme = scheme, content = content)
+    CompositionLocalProvider(
+        LocalContentColor provides scheme.onBackground,
+        LocalHubBorderWidth provides (themePack?.border?.width ?: 0).dp,
+        LocalHubCardShape provides cardShape,
+    ) {
+        MaterialTheme(colorScheme = scheme, shapes = shapes, content = content)
     }
 }

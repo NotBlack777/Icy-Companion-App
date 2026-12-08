@@ -31,6 +31,7 @@ import dev.hub.app.root.RootAuditLog
 import dev.hub.app.root.RootManager
 import dev.hub.app.store.StoreRepository
 import dev.hub.app.store.StoreTrustLoader
+import dev.hub.app.store.ThemePackRepository
 import dev.hub.sdk.HubPermission
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -94,6 +95,7 @@ class AppContainer(app: Application) {
     val rollback = ExtensionRollback(registry, storage, json)
     val store = StoreRepository(github, settings, json)
     val storeTrust = StoreTrustLoader(github, json)
+    val themePacks = ThemePackRepository(github)
     val runtime = PluginRuntime(app, storage, permissions, root, json, usageLog)
     val cache = ExtensionCache(runtime) { cacheLimitBytes() }
     val sessionMarker = PluginSessionMarker(File(storage.root, ".session"))

@@ -19,6 +19,8 @@ import dev.hub.app.data.StoreEntry
 import dev.hub.app.data.StoreIndex
 import dev.hub.app.data.StoreInstallMatch
 import dev.hub.app.data.ThemeMode
+import dev.hub.app.theme.ThemePack
+import dev.hub.app.theme.ThemePacks
 import dev.hub.app.data.compareVersions
 import dev.hub.app.github.HubException
 import dev.hub.app.github.RepoRef
@@ -63,6 +65,11 @@ data class StoreState(
     /** Release facts per repository (`owner/repo`), filled in after the index loads. */
     val trust: Map<String, dev.hub.app.store.StoreTrust> = emptyMap(),
     val trustLoading: Set<String> = emptySet(),
+    /** Parsed theme packs per theme URL, so theme cards can show their colors and version. */
+    val themes: Map<String, ThemePack> = emptyMap(),
+    val themeErrors: Map<String, String> = emptyMap(),
+    /** The theme URL whose Install button is working, if any. */
+    val themeBusy: String? = null,
 )
 
 /**
@@ -663,6 +670,7 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
                 if (request == storeRequest) {
                     store = StoreState(loading = false, index = index)
                     loadStoreTrust(request, index)
+                    loadStoreThemes(request, index)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -708,6 +716,33 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     /**
+     * Reads and validates the theme JSON for each theme entry, one URL at a time, so a broken pack
+     * is reported on its own card and the colors are available before anything is installed.
+     */
+    private fun loadStoreThemes(request: Int, index: StoreIndex) {
+        val urls = index.extensions
+            .filter { it.themeEntry }
+            .map { it.url.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+        urls.forEach { url ->
+            viewModelScope.launch {
+                val result = runCatching { container.themePacks.load(url) }
+                if (request != storeRequest) return@launch
+                val failure = result.exceptionOrNull()
+                store = store.copy(
+                    themes = result.getOrNull()?.let { store.themes + (url to it) } ?: store.themes,
+                    themeErrors = if (failure != null) {
+                        store.themeErrors + (url to (failure.message ?: "Could not read this theme."))
+                    } else {
+                        store.themeErrors
+                    },
+                )
+            }
+        }
+    }
+
+    /**
      * Store "Reinstall" passes the installed record so the install is treated as an update. The id
      * is optional in store.json, so an entry without one is matched by its repository; otherwise
      * the preview would refuse an already-installed extension with "uninstall it first".
@@ -715,11 +750,48 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
     fun installFromStore(entry: StoreEntry) =
         fetchPreview(entry.repo, updating = StoreInstallMatch.installedFor(entry, extensions.value))
 
+    /** Downloads, validates and applies a Store theme. Themes are data, so there is no APK path. */
+    fun installTheme(entry: StoreEntry) {
+        if (store.themeBusy != null) return
+        val url = entry.url.trim()
+        if (url.isEmpty()) {
+            message = "This theme entry has no link to download."
+            return
+        }
+        store = store.copy(themeBusy = url)
+        viewModelScope.launch {
+            try {
+                val pack = container.themePacks.load(url)
+                container.settings.installThemePack(ThemePacks.id(pack.name, entry.id), pack)
+                message = "${pack.name} is installed and applied."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: HubException) {
+                message = e.message
+            } catch (e: Exception) {
+                message = "Could not install that theme: ${e.message ?: e::class.java.simpleName}"
+            } finally {
+                store = store.copy(themeBusy = null)
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- settings
 
     fun setTheme(mode: ThemeMode) = launchSetting { container.settings.setTheme(mode) }
 
     fun setPalette(palette: HubPalette) = launchSetting { container.settings.setPalette(palette) }
+
+    /** Applies an installed pack; blank goes back to the built-in palette. */
+    fun setThemePack(id: String) = launchSetting {
+        container.settings.setActiveThemePack(id)
+        message = if (id.isBlank()) "Back to your palette." else "Theme applied."
+    }
+
+    fun removeThemePack(id: String) = launchSetting {
+        container.settings.removeThemePack(id)
+        message = "Theme removed."
+    }
 
     fun setBackgroundEffects(enabled: Boolean) = launchSetting {
         container.settings.setBackgroundEffects(enabled)

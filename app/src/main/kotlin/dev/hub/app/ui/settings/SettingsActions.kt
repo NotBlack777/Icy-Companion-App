@@ -13,6 +13,9 @@ import dev.hub.app.data.ThemeMode
 class SettingsActions(
     val theme: (ThemeMode) -> Unit,
     val palette: (HubPalette) -> Unit,
+    /** Applies an installed theme pack by id; blank goes back to the built-in palette. */
+    val themePack: (String) -> Unit,
+    val removeThemePack: (String) -> Unit,
     val backgroundEffects: (Boolean) -> Unit,
     val autoUpdate: (Boolean) -> Unit,
     val appAutoCheck: (Boolean) -> Unit,

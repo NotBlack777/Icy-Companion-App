@@ -64,7 +64,7 @@ fun HubApp(container: AppContainer) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val startupComplete by container.startupComplete.collectAsStateWithLifecycle()
 
-    HubTheme(settings.theme, settings.palette) {
+    HubTheme(settings.theme, settings.palette, settings.activeThemePack) {
         Box(Modifier.fillMaxSize()) {
             // The ambient layer sits behind every screen; the screens themselves stay transparent.
             HubBackdrop(enabled = settings.backgroundEffects)
@@ -262,12 +262,16 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                     Route.Store -> StoreScreen(
                         state = vm.store,
                         extensions = extensions,
+                        installedThemes = settings.themePacks,
+                        activeThemeId = settings.activeThemePackId,
                         onLoad = { vm.loadStore() },
                         onRefresh = { vm.loadStore(force = true) },
                         onInstall = { entry ->
                             vm.installFromStore(entry)
                             route = Route.Add
                         },
+                        onInstallTheme = vm::installTheme,
+                        onApplyTheme = vm::setThemePack,
                     )
 
                     Route.Settings -> SettingsScreen(
@@ -288,6 +292,8 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                             SettingsActions(
                                 theme = vm::setTheme,
                                 palette = vm::setPalette,
+                                themePack = vm::setThemePack,
+                                removeThemePack = vm::removeThemePack,
                                 backgroundEffects = vm::setBackgroundEffects,
                                 autoUpdate = vm::setAutoUpdate,
                                 appAutoCheck = vm::setAppAutoCheck,
