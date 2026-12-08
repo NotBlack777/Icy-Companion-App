@@ -175,7 +175,7 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
   DONE WHEN: Home shows an "updates available" badge and one tap updates every extension through the signature and permission checks.
   NOT TO TOUCH: signature and permission checks.
 
-- [ ] TASK: Share and install from link
+- [x] TASK: Share and install from link (feature/share-install-link, 2026-12-07)
   BRANCH: feature/share-install-link
   WHAT: A "Share" button creates a link to an extension or theme, and a paste-link box installs from one.
   DONE WHEN: A Share button creates a link to an extension or theme, and pasting a link in the box installs from it.
@@ -309,3 +309,9 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
 - Test result: `:app:testDebugUnitTest` passed (full unit suite, including the new `SecurityPanicTest`).
 - Untested on a phone: the tap on a device with several extensions and an open extension.
 - NEEDS REVIEW: the action runs immediately with no confirmation dialog, as the task asked for one tap. There is no undo; permissions must be granted again by hand.
+
+### 2026-12-07 — feature/share-install-link — Share and install from link
+- Changed: extensions and store entries now have a Share action that opens Android's share sheet with `hub://extension/owner/repo` and a short sentence. The Add extension box accepts that link (and still accepts a GitHub URL or `owner/repo`), gained a Paste button that reads the clipboard, and the installer strips the scheme before parsing. New `ShareLinks` helper with tests; bundled samples (no repository) are not shareable.
+- Test result: `:app:testDebugUnitTest` passed (full unit suite, including the new `ShareLinksTest`).
+- Untested on a phone: the real share sheet, a share into another app and back, and the clipboard Paste button.
+- NEEDS REVIEW: theme links are not part of this change because Themes (task 2) lives on its own branch and is not in `main` yet; when Themes is merged, the same `ShareLinks` helper can gain a theme link type. A shared link installs the repository's latest release through the normal signature and permission preview.

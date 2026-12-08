@@ -11,11 +11,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import dev.hub.app.data.DisplayMode
-import dev.hub.app.data.HubSettings
 import dev.hub.app.data.RefreshRateMode
+import dev.hub.app.data.effectiveRefreshRate
 import dev.hub.app.display.DisplayTuning
 import dev.hub.app.plugin.PermissionLauncher
 import dev.hub.app.ui.HubApp
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity(), PermissionLauncher {
@@ -41,24 +43,29 @@ class MainActivity : ComponentActivity(), PermissionLauncher {
         setContent {
             HubApp(container)
         }
-        // Applied on start and whenever the setting changes; the first emission is the choice
-        // saved last time.
+        // Applied on start and whenever the choice changes. The open extension's own override wins
+        // while it is on screen, and leaving it falls back to the global setting because the cache
+        // publishes a null id again.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                container.settings.settings.collect { settings -> applyRefreshRate(settings) }
+                combine(container.settings.settings, container.cache.activeId) { settings, openId ->
+                    effectiveRefreshRate(settings.refreshRate, settings.extensionRefreshRates, openId)
+                }
+                    .distinctUntilChanged()
+                    .collect { mode -> applyRefreshRate(mode) }
             }
         }
     }
 
     /**
-     * Requests the saved refresh rate. Re-applying the same value is skipped so a settings write
-     * for another switch cannot reset the display mid-animation.
+     * Requests a refresh rate. Re-applying the same value is skipped so a settings write for
+     * another switch cannot reset the display mid-animation.
      */
-    private fun applyRefreshRate(settings: HubSettings) {
+    private fun applyRefreshRate(mode: RefreshRateMode) {
         if (displayModes.isEmpty()) displayModes = DisplayTuning.modes(this)
-        if (appliedRate == settings.refreshRate) return
-        appliedRate = settings.refreshRate
-        DisplayTuning.apply(this, settings.refreshRate, displayModes)
+        if (appliedRate == mode) return
+        appliedRate = mode
+        DisplayTuning.apply(this, mode, displayModes)
     }
 
     override fun launch(permissions: List<String>) {

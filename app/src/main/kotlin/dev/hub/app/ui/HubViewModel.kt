@@ -663,6 +663,17 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setShowFps(enabled: Boolean) = launchSetting { container.settings.setShowFps(enabled) }
 
+    /** Gives one extension its own refresh rate, or removes the override when [mode] is null. */
+    fun setExtensionRefreshRate(extension: InstalledExtension, mode: dev.hub.app.data.RefreshRateMode?) =
+        launchSetting {
+            container.settings.setExtensionRefreshRate(extension.id, mode)
+            message = if (mode == null) {
+                "${extension.name} follows the global refresh rate again."
+            } else {
+                "Refresh rate saved for ${extension.name}"
+            }
+        }
+
     fun setCacheChoice(extensionId: String, behavior: CacheBehavior) = launchSetting {
         container.settings.setCacheChoice(extensionId, behavior)
     }

@@ -263,6 +263,8 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                         onUpdateAll = vm::updateAllExtensions,
                         onSetPinned = vm::setPinned,
                         onSetHomeOrder = vm::setHomeOrder,
+                        refreshRates = settings.extensionRefreshRates,
+                        onSetRefreshRate = vm::setExtensionRefreshRate,
                     )
 
                     Route.Store -> StoreScreen(

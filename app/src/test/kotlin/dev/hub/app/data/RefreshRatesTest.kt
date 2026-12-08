@@ -16,6 +16,23 @@ class RefreshRatesTest {
     private val sixtyOnly = listOf(DisplayMode(0, 60f), DisplayMode(1, 59.94f))
 
     @Test
+    fun `an open extension with its own rate overrides the global one`() {
+        val overrides = mapOf("game" to RefreshRateMode.HZ90)
+        assertEquals(
+            RefreshRateMode.HZ90,
+            effectiveRefreshRate(RefreshRateMode.MAX, overrides, "game"),
+        )
+        assertEquals(
+            RefreshRateMode.MAX,
+            effectiveRefreshRate(RefreshRateMode.MAX, overrides, "other"),
+        )
+        assertEquals(
+            RefreshRateMode.MAX,
+            effectiveRefreshRate(RefreshRateMode.MAX, overrides, null),
+        )
+    }
+
+    @Test
     fun `distinct rates are rounded and sorted`() {
         // 59.94 Hz is a 60 Hz panel, not a 59 Hz one, and duplicates collapse.
         assertEquals(listOf(60, 90), RefreshRates.supportedRates(sixtyOnly + DisplayMode(2, 90f)))

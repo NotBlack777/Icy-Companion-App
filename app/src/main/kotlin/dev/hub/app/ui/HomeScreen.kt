@@ -84,6 +84,8 @@ import dev.hub.app.data.CacheBehavior
 import dev.hub.app.data.ExtensionFilter
 import dev.hub.app.data.HomeOrder
 import dev.hub.app.data.InstalledExtension
+import dev.hub.app.data.RefreshRateMode
+import dev.hub.app.data.RefreshRates
 import dev.hub.app.data.ShareLinks
 import dev.hub.app.plugin.CrashDetails
 import dev.hub.sdk.HubPermission
@@ -114,6 +116,8 @@ fun HomeScreen(
     homeOrder: List<String> = emptyList(),
     onSetPinned: (InstalledExtension, Boolean) -> Unit = { _, _ -> },
     onSetHomeOrder: (List<String>) -> Unit = {},
+    refreshRates: Map<String, RefreshRateMode> = emptyMap(),
+    onSetRefreshRate: (InstalledExtension, RefreshRateMode?) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
     var query by rememberSaveable { mutableStateOf("") }
@@ -518,6 +522,30 @@ fun HomeScreen(
                             selected = chosen == behavior,
                             onClick = { onCacheChoice(extension.id, behavior) },
                             label = { Text(behavior.label) },
+                        )
+                    }
+                }
+                Text(
+                    text = "Refresh rate while open",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 20.dp, top = 10.dp, bottom = 2.dp),
+                )
+                FlowRow(
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val chosenRate = refreshRates[extension.id]
+                    FilterChip(
+                        selected = chosenRate == null,
+                        onClick = { onSetRefreshRate(extension, null) },
+                        label = { Text("Global") },
+                    )
+                    RefreshRateMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = chosenRate == mode,
+                            onClick = { onSetRefreshRate(extension, mode) },
+                            label = { Text(RefreshRates.label(mode, emptyList())) },
                         )
                     }
                 }

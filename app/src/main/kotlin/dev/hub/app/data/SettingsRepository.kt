@@ -71,6 +71,8 @@ data class HubSettings(
     val homeOrder: List<String> = emptyList(),
     /** The screen refresh rate Hub asks the window for. Max by default. */
     val refreshRate: RefreshRateMode = RefreshRateMode.MAX,
+    /** Per-extension refresh-rate overrides. An id that is missing uses [refreshRate]. */
+    val extensionRefreshRates: Map<String, RefreshRateMode> = emptyMap(),
     /** The small frames-per-second pill. Off by default. */
     val showFps: Boolean = false,
     /** Checks GitHub for a newer Hub release at most once a day when Hub starts. */
@@ -124,6 +126,7 @@ class SettingsRepository(
                 pinnedIds = decodeIds(prefs[HubKeys.HOME_PINNED]),
                 homeOrder = decodeIds(prefs[HubKeys.HOME_ORDER]),
                 refreshRate = RefreshRateMode.fromId(prefs[HubKeys.REFRESH_RATE]),
+                extensionRefreshRates = decodeRates(prefs[HubKeys.EXTENSION_REFRESH_RATES]),
                 showFps = prefs[HubKeys.SHOW_FPS] ?: false,
                 appAutoCheck = prefs[HubKeys.APP_AUTO_CHECK] ?: true,
                 appUpdateNotifications = prefs[HubKeys.APP_UPDATE_NOTIFICATIONS] ?: true,
@@ -233,6 +236,23 @@ class SettingsRepository(
 
     suspend fun setShowFps(enabled: Boolean) = store.edit { it[HubKeys.SHOW_FPS] = enabled }
 
+    /**
+     * Saves one extension's own refresh rate, or removes the override when [mode] is null so the
+     * extension follows the global setting again.
+     */
+    suspend fun setExtensionRefreshRate(extensionId: String, mode: RefreshRateMode?) = store.edit { prefs ->
+        val rates = decodeRates(prefs[HubKeys.EXTENSION_REFRESH_RATES]).toMutableMap()
+        if (mode == null) rates.remove(extensionId) else rates[extensionId] = mode
+        if (rates.isEmpty()) {
+            prefs.remove(HubKeys.EXTENSION_REFRESH_RATES)
+        } else {
+            prefs[HubKeys.EXTENSION_REFRESH_RATES] = json.encodeToString(
+                choicesSerializer,
+                rates.mapValues { it.value.name },
+            )
+        }
+    }
+
     suspend fun setCacheLimitMb(mb: Int) =
         store.edit { it[HubKeys.CACHE_LIMIT_MB] = CacheLimits.clampMb(mb) }
 
@@ -303,6 +323,16 @@ class SettingsRepository(
             json.decodeFromString(idsSerializer, raw).filter { it.isNotBlank() }.distinct()
         } catch (_: Exception) {
             emptyList() // A broken saved order must never stop Hub from starting.
+        }
+    }
+
+    private fun decodeRates(raw: String?): Map<String, RefreshRateMode> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return try {
+            json.decodeFromString(choicesSerializer, raw)
+                .mapValues { RefreshRateMode.fromId(it.value) }
+        } catch (_: Exception) {
+            emptyMap() // A broken value must never stop Hub from starting.
         }
     }
 
