@@ -58,4 +58,6 @@ class SettingsActions(
      * extension permission, without uninstalling anything.
      */
     val panicSwitch: () -> Unit,
+    /** Reveals or hides the Advanced page and the power-user switches. */
+    val advancedMode: (Boolean) -> Unit,
 )

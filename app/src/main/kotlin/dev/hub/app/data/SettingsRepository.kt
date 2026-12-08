@@ -55,6 +55,11 @@ data class HubSettings(
      */
     val autoUpdate: Boolean = true,
     /**
+     * Off by default. Shows the Advanced page and the power-user switches that are hidden from the
+     * normal Settings pages otherwise. Turning it off only hides them; saved values stay.
+     */
+    val advancedMode: Boolean = false,
+    /**
      * Off by default. Allows first installs of unsigned local builds; never allows an unsigned
      * update over a signed extension, because a pinned publisher key still wins.
      */
@@ -121,6 +126,7 @@ class SettingsRepository(
                     ?: secureTokenStore.read(),
                 allowRoot = prefs[HubKeys.ALLOW_ROOT] ?: false,
                 autoUpdate = prefs[HubKeys.AUTO_UPDATE] ?: true,
+                advancedMode = prefs[HubKeys.ADVANCED_MODE] ?: false,
                 developerMode = prefs[HubKeys.DEVELOPER_MODE] ?: false,
                 appLock = AppLockScope.fromId(prefs[HubKeys.APP_LOCK]),
                 cacheAuto = prefs[HubKeys.CACHE_AUTO] ?: true,
@@ -233,6 +239,8 @@ class SettingsRepository(
     suspend fun setDeveloperMode(enabled: Boolean) = store.edit { it[HubKeys.DEVELOPER_MODE] = enabled }
 
     suspend fun setAppLock(scope: AppLockScope) = store.edit { it[HubKeys.APP_LOCK] = scope.name }
+
+    suspend fun setAdvancedMode(enabled: Boolean) = store.edit { it[HubKeys.ADVANCED_MODE] = enabled }
 
     suspend fun setCacheAuto(enabled: Boolean) = store.edit { it[HubKeys.CACHE_AUTO] = enabled }
 

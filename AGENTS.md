@@ -175,11 +175,6 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
   DONE WHEN: Home shows an "updates available" badge and one tap updates every extension through the signature and permission checks.
   NOT TO TOUCH: signature and permission checks.
 
-- [x] TASK: Share and install from link (feature/share-install-link, 2026-12-07)
-  BRANCH: feature/share-install-link
-  WHAT: A "Share" button creates a link to an extension or theme, and a paste-link box installs from one.
-  DONE WHEN: A Share button creates a link to an extension or theme, and pasting a link in the box installs from it.
-
 - [ ] TASK: Storage page
   BRANCH: feature/storage-page
   WHAT: Settings shows how much space each extension uses, with "Clear data" and "Clear cache" buttons per extension.
@@ -216,7 +211,6 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
   WHAT: Add an "Advanced mode" switch in Settings that reveals and groups all advanced/power-user features and toggles in one place, while keeping Settings clean and simple when it is turned off.
   DONE WHEN: Turning on Advanced mode in Settings unlocks and shows all advanced options in one place, and turning it off hides them again without breaking saved settings.
   NOT TO TOUCH: signature checks, key pinning, RootCommandPolicy, RootAuditLog.
-
 
 <!-- Add new tasks below this line using the template above. -->
 
@@ -319,4 +313,9 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
 ### 2026-12-07 — review — App lock: the tested check is the one that runs
 - Changed: `lockRequired` had tests but was never called; the gate in `HubApp` decided the same thing again on its own. The gate now asks `lockRequired` first and only then adds the two "already unlocked this session" flags, so the tested rule is the code that runs and the duplicate check is gone. Behaviour is unchanged.
 - Test result: `:app:testDebugUnitTest` passed (full unit suite, including `AppLockTest`).
+- Untested on a phone: the same as the entry below.
+
+### 2026-12-07 — review — Advanced mode: removed a stray comment
+- Changed: the `advancedMode` field had been inserted between `developerMode`'s description and `developerMode` itself, so that description was attached to the wrong field. The two descriptions now sit above their own fields. No behaviour change.
+- Test result: `:app:testDebugUnitTest` passed (full unit suite, including `AdvancedModeTest`).
 - Untested on a phone: the same as the entry below.

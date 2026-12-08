@@ -6,7 +6,10 @@ import org.junit.Test
 
 class SettingsCatalogTest {
 
-    private fun ids(query: String) = SettingsCatalog.search(query).map { it.id }
+    // These tests are about relevance; Advanced mode is switched on so the power-user entries
+    // are part of the set being ranked.
+    private fun ids(query: String, advanced: Boolean = true) =
+        SettingsCatalog.search(query, advancedMode = advanced).map { it.id }
 
     @Test
     fun `every entry has a category and unique id`() {
@@ -17,7 +20,7 @@ class SettingsCatalogTest {
     @Test
     fun `every category has at least one setting`() {
         SettingsCategory.entries.forEach { category ->
-            assertTrue("$category is empty", SettingsCatalog.inCategory(category).isNotEmpty())
+            assertTrue("$category is empty", SettingsCatalog.inCategory(category, advancedMode = true).isNotEmpty())
         }
     }
 
@@ -43,6 +46,7 @@ class SettingsCatalogTest {
     fun `an empty query matches nothing so the list is shown`() {
         assertTrue(SettingsCatalog.search("").isEmpty())
         assertTrue(SettingsCatalog.search("   ").isEmpty())
+        assertTrue(SettingsCatalog.search("", advancedMode = true).isEmpty())
     }
 
     @Test

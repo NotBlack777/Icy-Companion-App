@@ -198,6 +198,7 @@ fun SettingsScreen(
         if (category == null) {
             CategoryListPane(
                 query = query,
+                advancedMode = settings.advancedMode,
                 onQueryChange = { query = it },
                 onOpenCategory = { chosen ->
                     query = ""
@@ -342,10 +343,11 @@ fun SettingsScreen(
 private fun CategoryListPane(
     query: String,
     onQueryChange: (String) -> Unit,
+    advancedMode: Boolean,
     onOpenCategory: (SettingsCategory) -> Unit,
     onOpenEntry: (SettingEntry) -> Unit,
 ) {
-    val results = remember(query) { SettingsCatalog.search(query) }
+    val results = remember(query, advancedMode) { SettingsCatalog.search(query, advancedMode = advancedMode) }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(10.dp))
@@ -375,7 +377,11 @@ private fun CategoryListPane(
                 contentPadding = PaddingValues(bottom = 120.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(SettingsCategory.entries, key = { it.name }, contentType = { "category" }) { category ->
+                items(
+                    SettingsCatalog.visibleCategories(advancedMode),
+                    key = { it.name },
+                    contentType = { "category" },
+                ) { category ->
                     CategoryRow(category = category, onClick = { onOpenCategory(category) })
                 }
             }
@@ -516,7 +522,9 @@ private fun CategoryPane(
     onBack: () -> Unit,
     onFocusShown: () -> Unit,
 ) {
-    val entries = remember(category) { SettingsCatalog.inCategory(category) }
+    val entries = remember(category, page.settings.advancedMode) {
+        SettingsCatalog.inCategory(category, page.settings.advancedMode)
+    }
     val listState = rememberLazyListState()
 
     // A search result jumps here: scroll to the card, let the tint fade, then forget the focus so
@@ -757,6 +765,14 @@ private fun EntryContent(entry: SettingEntry, page: SettingsPage) {
             title = "${stringResource(R.string.app_name)} ${BuildConfig.VERSION_NAME}",
             subtitle = "Plugin SDK ${HubSdk.VERSION} · API level ${HubSdk.API_LEVEL}",
         ) {}
+
+        "advanced.mode" -> SwitchRow(
+            title = "Advanced mode",
+            subtitle = "Shows the Advanced page and the power-user switches. Turning it off only hides " +
+                "them; nothing you saved is changed.",
+            checked = page.settings.advancedMode,
+            onCheckedChange = page.actions.advancedMode,
+        )
 
         "about.diagnostics" -> DiagnosticsEntry(page)
 
@@ -1729,6 +1745,7 @@ private fun SettingsCategory.icon(): ImageVector = when (this) {
     SettingsCategory.EXTENSIONS -> Icons.Default.Warning
     SettingsCategory.PERMISSIONS -> Icons.Default.CheckCircle
     SettingsCategory.SECURITY -> Icons.Default.Lock
+    SettingsCategory.ADVANCED -> Icons.Default.List
     SettingsCategory.UPDATER -> Icons.Default.Refresh
     SettingsCategory.ABOUT -> Icons.Default.Info
 }

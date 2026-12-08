@@ -50,6 +50,7 @@ object HubKeys {
     val SHOW_FPS = booleanPreferencesKey("show_fps")
     val EXTENSION_REFRESH_RATES = stringPreferencesKey("extension_refresh_rates")
     val APP_LOCK = stringPreferencesKey("app_lock")
+    val ADVANCED_MODE = booleanPreferencesKey("advanced_mode")
     val ROOT_LOG = stringPreferencesKey("root_log")
     val PERMISSION_USAGE = stringPreferencesKey("permission_usage")
 }
