@@ -1,5 +1,6 @@
 package dev.hub.app.ui.settings
 
+import dev.hub.app.data.AppLockScope
 import dev.hub.app.data.CacheBehavior
 import dev.hub.app.data.HubPalette
 import dev.hub.app.data.InstalledExtension
@@ -50,4 +51,6 @@ class SettingsActions(
     val clearExtensionData: (InstalledExtension) -> Unit,
     /** Deletes only one extension's cached files. */
     val clearExtensionCache: (InstalledExtension) -> Unit,
+    /** Chooses when Hub asks for the phone's lock. */
+    val appLock: (AppLockScope) -> Unit,
 )

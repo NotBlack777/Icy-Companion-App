@@ -97,6 +97,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import dev.hub.app.BuildConfig
 import dev.hub.app.R
+import dev.hub.app.data.AppLockScope
 import dev.hub.app.data.CacheBehavior
 import dev.hub.app.data.DiagnosticsReport
 import dev.hub.app.data.DisplayMode
@@ -655,6 +656,35 @@ private fun EntryContent(entry: SettingEntry, page: SettingsPage) {
             subtitle = "Reinstall Compass and 2048 if you removed them.",
         ) {
             TextButton(onClick = page.actions.restoreSamples) { Text("Restore") }
+        }
+
+        // Off / whole app / only root extensions. Android's own lock screen does the checking.
+        "security.lock" -> Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Text("Lock Hub", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = page.settings.appLock.description,
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppLockScope.entries.forEach { scope ->
+                    FilterChip(
+                        selected = page.settings.appLock == scope,
+                        onClick = { page.actions.appLock(scope) },
+                        label = { Text(scope.label) },
+                    )
+                }
+            }
+            if (page.settings.appLock != AppLockScope.OFF) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Hub uses your phone's own lock screen, so no PIN is stored in Hub.",
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
 
         "security.safe-mode" -> SwitchRow(

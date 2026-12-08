@@ -315,3 +315,8 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
 - Test result: `:app:testDebugUnitTest` passed (full unit suite, including the new `ShareLinksTest`).
 - Untested on a phone: the real share sheet, a share into another app and back, and the clipboard Paste button.
 - NEEDS REVIEW: theme links are not part of this change because Themes (task 2) lives on its own branch and is not in `main` yet; when Themes is merged, the same `ShareLinks` helper can gain a theme link type. A shared link installs the repository's latest release through the normal signature and permission preview.
+
+### 2026-12-07 — review — App lock: the tested check is the one that runs
+- Changed: `lockRequired` had tests but was never called; the gate in `HubApp` decided the same thing again on its own. The gate now asks `lockRequired` first and only then adds the two "already unlocked this session" flags, so the tested rule is the code that runs and the duplicate check is gone. Behaviour is unchanged.
+- Test result: `:app:testDebugUnitTest` passed (full unit suite, including `AppLockTest`).
+- Untested on a phone: the same as the entry below.

@@ -64,6 +64,7 @@ object SettingsCatalog {
         SettingEntry("security.root-status", SettingsCategory.EXTENSIONS, "Root status", "su check recheck"),
         SettingEntry("security.root-log", SettingsCategory.EXTENSIONS, "Root audit log", "commands history"),
         SettingEntry("security.developer", SettingsCategory.EXTENSIONS, "Developer mode", "unsigned local installs testing"),
+        SettingEntry("security.lock", SettingsCategory.EXTENSIONS, "Lock Hub", "pin biometric lock screen security privacy"),
 
         SettingEntry("permissions.manage", SettingsCategory.PERMISSIONS, "Extension permissions", "grant allow revoke camera microphone location notifications sensors root access"),
 
