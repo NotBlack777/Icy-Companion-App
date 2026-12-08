@@ -1,5 +1,6 @@
 package dev.hub.app.root
 
+import dev.hub.app.data.HubSettings
 import dev.hub.app.root.RootManager.Status
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -15,9 +16,37 @@ import org.junit.Test
 class RootCheckTest {
 
     @Test
-    fun `no su binary means root is not available`() {
-        assertEquals(RootState.NOT_AVAILABLE, passiveRootState(suPresent = false, managerInstalled = false))
-        assertEquals(RootState.NOT_AVAILABLE, passiveRootState(suPresent = false, managerInstalled = true))
+    fun `a passive check never claims root is missing`() {
+        // KernelSU, KernelSU Next, SukiSU, APatch and a hidden Magisk keep su out of PATH,
+        // so a file Hub cannot see proves nothing about the device.
+        assertEquals(RootState.NOT_ALLOWED, passiveRootState(suPresent = false, managerInstalled = false))
+        assertEquals(RootState.NOT_ALLOWED, passiveRootState(suPresent = false, managerInstalled = true))
+    }
+
+    @Test
+    fun `a passive reason still points at Check root`() {
+        assertTrue(
+            passiveRootReason(suPresent = false, managerName = null)
+                .contains("Tap Check root to try anyway"),
+        )
+        assertTrue(passiveRootReason(suPresent = false, managerName = "KernelSU").contains("KernelSU"))
+        assertTrue(
+            passiveRootReason(suPresent = true, managerName = "Magisk")
+                .contains("su binary is present"),
+        )
+    }
+
+    @Test
+    fun `only a real failed launch reports root as unavailable`() {
+        // NOT_AVAILABLE is reserved for a launch that really failed, never a passive guess.
+        assertEquals(
+            RootState.NOT_AVAILABLE,
+            rootStateFromProbe(started = false, exitCode = -1, stdout = "", stderr = "").state,
+        )
+        assertNotEquals(
+            RootState.NOT_AVAILABLE,
+            passiveRootState(suPresent = false, managerInstalled = false),
+        )
     }
 
     @Test
@@ -106,10 +135,81 @@ class RootCheckTest {
     }
 
     @Test
+    fun `a check carries details that can be copied`() {
+        val details = RootCheckDetails(
+            launcher = "/system/bin/su",
+            command = "id",
+            exitCode = 1,
+            timedOut = false,
+            manager = KNOWN_ROOT_MANAGERS.first { it.name == "KernelSU" },
+            error = "permission denied",
+        )
+        val text = rootCheckDetailsText(details)
+        assertTrue(text.contains("/system/bin/su"))
+        assertTrue(text.contains("id"))
+        assertTrue(text.contains("exit code: 1"))
+        assertTrue(text.contains("timed out: no"))
+        assertTrue(text.contains("KernelSU"))
+        assertTrue(text.contains("permission denied"))
+    }
+
+    @Test
+    fun `copied details stay short even with a long error`() {
+        val details = RootCheckDetails(
+            launcher = "su",
+            command = "id",
+            exitCode = -1,
+            timedOut = true,
+            manager = null,
+            error = "e".repeat(5_000),
+        )
+        val text = rootCheckDetailsText(details)
+        assertTrue(text.length <= ROOT_DETAILS_MAX_CHARS)
+        assertTrue(text.contains("timed out: yes"))
+        assertTrue(text.contains("none detected"))
+    }
+
+    @Test
+    fun `every known root manager has a name and a package`() {
+        assertEquals(8, KNOWN_ROOT_MANAGERS.size)
+        assertEquals(KNOWN_ROOT_MANAGERS.size, KNOWN_ROOT_MANAGERS.map { it.packageName }.distinct().size)
+        KNOWN_ROOT_MANAGERS.forEach { manager ->
+            assertTrue(manager.name.isNotBlank())
+            assertTrue(manager.packageName.contains('.'))
+        }
+        // KernelSU, KernelSU Next, SukiSU and APatch usually show no popup of their own.
+        listOf("KernelSU", "KernelSU Next", "SukiSU", "APatch").forEach { name ->
+            assertFalse(KNOWN_ROOT_MANAGERS.first { it.name == name }.prompts)
+        }
+    }
+
+    @Test
     fun `states that can be retried offer the button`() {
         assertTrue(RootState.NOT_ALLOWED.canAskAgain())
         assertTrue(RootState.DENIED.canAskAgain())
         assertTrue(RootState.CHECK_FAILED.canAskAgain())
         assertFalse(RootState.WAITING.canAskAgain())
+    }
+
+    @Test
+    fun `check root always launches su even when no su file is visible`() {
+        // KernelSU, APatch and a hidden Magisk keep su out of PATH. The button must still try, so
+        // a missing path falls back to plain `su` instead of returning before the launch.
+        val plan = rootRequestPlan(foundSuPath = null)
+        assertEquals("su", plan.launcher)
+        assertEquals("id", plan.command)
+        // A visible binary is launched by its path, with the same command.
+        assertEquals("/system/bin/su", rootRequestPlan("/system/bin/su").launcher)
+    }
+
+    @Test
+    fun `check root still launches su with the allow root switch off`() {
+        val settings = HubSettings(allowRoot = false)
+        // The switch still gates the automatic probe and extension commands...
+        assertFalse(RootManager.mayProbe(settings))
+        // ...but Check root is the user's own request, so it always launches su.
+        val plan = rootRequestPlan(foundSuPath = null)
+        assertEquals("su", plan.launcher)
+        assertEquals("id", plan.command)
     }
 }
