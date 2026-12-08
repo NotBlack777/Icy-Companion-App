@@ -97,6 +97,8 @@ fun HomeScreen(
     onSetAutoUpdate: (InstalledExtension, Boolean) -> Unit,
     onRemoveFromCache: (String, String) -> Unit,
     onCacheChoice: (String, CacheBehavior) -> Unit,
+    updatingAll: Boolean = false,
+    onUpdateAll: () -> Unit = {},
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var filterId by rememberSaveable { mutableStateOf(ExtensionFilter.ALL.name) }
@@ -107,6 +109,8 @@ fun HomeScreen(
 
     val filter = ExtensionFilter.fromId(filterId)
     val cachedIds = cachedBytes.keys
+    // One tap updates everything the badges already advertise.
+    val updatesAvailable = extensions.count { it.updateAvailable }
     // Search and filter are combined once, so the grid, the empty message and the counts agree.
     val filtered = remember(extensions, query, filter, cachedIds) {
         ExtensionFilter.apply(extensions, query, filter, cachedIds)
@@ -143,6 +147,20 @@ fun HomeScreen(
                     label = { Text("Safe mode") },
                     leadingIcon = { Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.size(16.dp)) },
                 )
+            }
+        }
+
+        if (updatesAvailable > 0) {
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = onUpdateAll,
+                enabled = !updatingAll,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(if (updatingAll) "Updating…" else "Update all ($updatesAvailable)")
             }
         }
 

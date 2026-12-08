@@ -169,8 +169,6 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
   DONE WHEN: Turning on Advanced mode in Settings unlocks and shows all advanced options in one place, and turning it off hides them again without breaking saved settings.
   NOT TO TOUCH: signature checks, key pinning, RootCommandPolicy, RootAuditLog.
 
-
-
 <!-- Add new tasks below this line using the template above. -->
 
 ---

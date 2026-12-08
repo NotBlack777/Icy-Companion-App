@@ -29,6 +29,7 @@ import dev.hub.app.install.PendingInstall
 import dev.hub.app.install.downloadFailureMessage
 import dev.hub.app.install.hubDownloadFailureMessage
 import dev.hub.app.install.shouldCheckForAppUpdate
+import dev.hub.app.install.updateAllMessage
 import dev.hub.app.plugin.CacheSnapshot
 import dev.hub.app.plugin.PluginSession
 import dev.hub.sdk.HubPermission
@@ -817,6 +818,35 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
                 // Review can be triggered by new permissions, a new publisher key or a signature
                 // Hub could not verify; the badge and preview screen explain which.
                 else -> "${summary.needsReview.joinToString()} has an update that needs review"
+            }
+        }
+    }
+
+    /** True while Home's "Update all" button is working through the list. */
+    var updatingAll by mutableStateOf(false)
+        private set
+
+    /**
+     * Home's "Update all" tap. Every update still goes through the installer's normal checks: a
+     * release that is unsigned, signed by a new key or asks for new permissions is left with its
+     * UPDATE badge for the review screen instead of being applied silently.
+     */
+    fun updateAllExtensions() {
+        if (updatingAll) return
+        updatingAll = true
+        viewModelScope.launch {
+            try {
+                val summary = container.autoUpdater.updateAll()
+                // Replaced code must never leave a cached session behind.
+                summary.updatedIds.forEach { container.cache.drop(it) }
+                installedBytes = storageSize()
+                message = updateAllMessage(summary)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                message = "Update all failed: ${e.message ?: e::class.java.simpleName}"
+            } finally {
+                updatingAll = false
             }
         }
     }

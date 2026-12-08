@@ -257,6 +257,8 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                         cacheChoices = settings.cacheChoices,
                         onRemoveFromCache = vm::removeFromCache,
                         onCacheChoice = vm::setCacheChoice,
+                        updatingAll = vm.updatingAll,
+                        onUpdateAll = vm::updateAllExtensions,
                     )
 
                     Route.Store -> StoreScreen(
