@@ -8,6 +8,7 @@ enum class ExtensionFilter(val label: String, val emptyMessage: String) {
     ALL("All", "No extensions yet."),
     CACHED("Cached", "Nothing is cached. Leaving an extension with a cache choice of Always keeps it here."),
     UPDATES("Updates", "No updates are waiting."),
+    ROOT("Root", "No extension has root access. Approve it on the extension's permissions page."),
     DISABLED("Disabled", "No extension is disabled.");
 
     /** True when [extension] belongs in this filter. */
@@ -15,6 +16,8 @@ enum class ExtensionFilter(val label: String, val emptyMessage: String) {
         ALL -> true
         CACHED -> extension.id in cachedIds
         UPDATES -> extension.updateAvailable
+        // Approved, not merely declared: the chip shows what can really run as root now.
+        ROOT -> extension.permissions.any { it.trim().equals("root", ignoreCase = true) }
         DISABLED -> !extension.enabled
     }
 

@@ -116,23 +116,23 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
   WHAT: A file picker in Add extension, plus a developer-mode toggle, to install a local APK file so I can test extensions built on my phone without cutting a release.
   DONE WHEN: I can pick a local APK file in Add extension with the developer-mode toggle and install it without cutting a release.
 
-- [ ] TASK: Pin and reorder extensions on Home
+- [x] TASK: Pin and reorder extensions on Home (feature/home-pin-reorder, 2026-12-07)
   BRANCH: feature/home-pin-reorder
   WHAT: Pin and reorder extensions on Home. Favorites go to the top, and you long-press to drag them into your order.
   DONE WHEN: Favorites go to the top and I can long-press to drag extensions into my order on Home.
 
-- [ ] TASK: Update all button
+- [x] TASK: Update all button (feature/update-all, 2026-12-07)
   BRANCH: feature/update-all
   WHAT: Home shows an "updates available" badge, and one tap updates every extension. Each update still goes through the signature and permission checks.
   DONE WHEN: Home shows an "updates available" badge and one tap updates every extension through the signature and permission checks.
   NOT TO TOUCH: signature and permission checks.
 
-- [ ] TASK: Share and install from link
+- [x] TASK: Share and install from link (feature/share-install-link, 2026-12-07)
   BRANCH: feature/share-install-link
   WHAT: A "Share" button creates a link to an extension or theme, and a paste-link box installs from one.
   DONE WHEN: A Share button creates a link to an extension or theme, and pasting a link in the box installs from it.
 
-- [ ] TASK: Storage page
+- [x] TASK: Storage page (feature/storage-page, 2026-12-07)
   BRANCH: feature/storage-page
   WHAT: Settings shows how much space each extension uses, with "Clear data" and "Clear cache" buttons per extension.
   DONE WHEN: Settings shows how much space each extension uses, with working "Clear data" and "Clear cache" buttons per extension.
@@ -153,7 +153,7 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
   DONE WHEN: Tapping the button in Settings → Security drops all cached extension sessions, turns off Allow root and all granted extension permissions, and shows a confirmation message.
   NOT TO TOUCH: signature checks, key pinning, RootCommandPolicy, RootAuditLog.
 
-- [ ] TASK: Home filter chips
+- [x] TASK: Home filter chips (feature/home-filter-chips, 2026-12-07)
   BRANCH: feature/home-filter-chips
   WHAT: Add quick filter chips at the top of the Home screen (such as All, Cached, Root, and Disabled) so I can filter installed extensions quickly.
   DONE WHEN: Selecting a filter chip on Home filters the extension grid to matching extensions, and "All" shows everything.
@@ -182,6 +182,36 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
 - Root first-use consent (once per extension), diagnostics on/off switch, GitHub token health check, encrypted backup and restore, offline store catalog, accessibility pass.
 
 ## LOG
+
+### 2026-12-07 — feature/home-filter-chips — Home filter chips
+- Changed: Home's chips (All, Cached, Updates, Disabled) gained a Root chip that keeps only extensions whose root permission is approved right now. Chips already carried live counts and combined with the search box; All still shows everything.
+- Test result: `:app:testDebugUnitTest` passed (full unit suite, including the new root-filter case in `ExtensionFilterTest`).
+- Untested on a phone: the five chips fitting on a narrow screen with a large font (they wrap in a FlowRow).
+- NEEDS REVIEW: none.
+
+### 2026-12-07 — feature/storage-page — Storage page
+- Changed: Settings → Network → Storage used now lists every installed extension with its data and cache size (biggest first) and two buttons per row: "Clear cache" deletes only cached files and compiled code, "Clear data" deletes the extension's saved files too. Both close a loaded session first so nothing keeps writing into a deleted folder; code, permissions and settings are untouched, and the totals refresh after every clear. New `ExtensionStorage.dataBytes/extensionCacheBytes/clearData/clearExtensionCache`, `StorageUsage` + `storageRows` with tests.
+- Test result: `:app:testDebugUnitTest` passed (full unit suite, including the new `StorageUsageTest`).
+- Untested on a phone: real sizes on disk, and clearing data while an extension is open.
+- NEEDS REVIEW: sizes are read when the page opens and after a clear, not live. "Clear data" does not ask for confirmation yet.
+
+### 2026-12-07 — feature/share-install-link — Share and install from link
+- Changed: extensions and store entries now have a Share action that opens Android's share sheet with `hub://extension/owner/repo` and a short sentence. The Add extension box accepts that link (and still accepts a GitHub URL or `owner/repo`), gained a Paste button that reads the clipboard, and the installer strips the scheme before parsing. New `ShareLinks` helper with tests; bundled samples (no repository) are not shareable.
+- Test result: `:app:testDebugUnitTest` passed (full unit suite, including the new `ShareLinksTest`).
+- Untested on a phone: the real share sheet, a share into another app and back, and the clipboard Paste button.
+- NEEDS REVIEW: theme links are not part of this change because Themes (task 2) lives on its own branch and is not in `main` yet; when Themes is merged, the same `ShareLinks` helper can gain a theme link type. A shared link installs the repository's latest release through the normal signature and permission preview.
+
+### 2026-12-07 — feature/update-all — Update all button
+- Changed: Home shows an "Update all (N)" button when any installed extension has an update waiting. One tap runs the same update path as the automatic updater: every release is prepared and signature-checked by `ExtensionInstaller`, so unsigned releases, a changed publisher key or new permissions are reported as "needs review" instead of being installed, and replaced code drops its cached session. `AutoUpdater.updateAll()` ignores the auto-update switch and cooldown; `updateAllMessage()` builds the snackbar text (tested).
+- Test result: `:app:testDebugUnitTest` passed (full unit suite, including the new `UpdateAllMessageTest`).
+- Untested on a phone: the button with real updates available and the progress feel while several extensions update.
+- NEEDS REVIEW: an update that needs review still opens from its own tile menu; "Update all" only reports it.
+
+### 2026-12-07 — feature/home-pin-reorder — Pin and reorder extensions on Home
+- Changed: Home tiles can be pinned from the tile menu ("Pin to top" / "Remove from top"); pinned tiles show a star and always sit first, in pin order. With no search and the All chip, a long press drags a tile into a new order (drag swaps with the tile under the finger, pinned and unpinned tiles stay in their own section), and the order is saved as the drag ends. Search, caching and filtering are unchanged and applied on top of the saved order. New `HomeOrder` helper (arrange/move/togglePin) plus `HomeOrderTest` (7 tests).
+- Test result: `:app:testDebugUnitTest` passed (full unit suite).
+- Untested on a phone: the long-press drag gesture, its feel, and the star badge on a real screen.
+- NEEDS REVIEW: while dragging is available a long press starts a drag instead of opening the actions sheet; the dots button still opens the sheet. Dragging is disabled while searching or filtering.
 
 <!-- The builder adds one entry per finished task: date, branch, what changed, test result, untested items, NEEDS REVIEW. -->
 
