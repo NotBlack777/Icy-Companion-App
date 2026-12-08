@@ -1,0 +1,22 @@
+{
+  "name": "Mono Contrast",
+  "author": "NotBlack777",
+  "version": "1.0.0",
+  "dark": true,
+  "colors": {
+    "background": "#000000",
+    "surface": "#0D0D0D",
+    "card": "#1A1A1A",
+    "text": "#FFFFFF",
+    "textSecondary": "#C9C9C9",
+    "accent": "#FFD400",
+    "onAccent": "#000000"
+  },
+  "shape": {
+    "cardRadius": 0,
+    "buttonRadius": 0
+  },
+  "border": {
+    "width": 2
+  }
+}

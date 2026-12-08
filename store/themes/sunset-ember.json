@@ -1,0 +1,22 @@
+{
+  "name": "Sunset Ember",
+  "author": "NotBlack777",
+  "version": "1.0.0",
+  "dark": true,
+  "colors": {
+    "background": "#1A1010",
+    "surface": "#241614",
+    "card": "#2E1C18",
+    "text": "#FBE9E3",
+    "textSecondary": "#C9A091",
+    "accent": "#FF7043",
+    "onAccent": "#1A0A05"
+  },
+  "shape": {
+    "cardRadius": 18,
+    "buttonRadius": 14
+  },
+  "border": {
+    "width": 0
+  }
+}

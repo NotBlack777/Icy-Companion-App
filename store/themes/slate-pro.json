@@ -1,0 +1,22 @@
+{
+  "name": "Slate Pro",
+  "author": "NotBlack777",
+  "version": "1.0.0",
+  "dark": true,
+  "colors": {
+    "background": "#121417",
+    "surface": "#191C21",
+    "card": "#22262D",
+    "text": "#E7EAEE",
+    "textSecondary": "#9BA3AE",
+    "accent": "#4F8CFF",
+    "onAccent": "#06101F"
+  },
+  "shape": {
+    "cardRadius": 10,
+    "buttonRadius": 8
+  },
+  "border": {
+    "width": 0
+  }
+}

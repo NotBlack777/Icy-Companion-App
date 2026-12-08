@@ -1,0 +1,22 @@
+{
+  "name": "Cherry Soda",
+  "author": "NotBlack777",
+  "version": "1.0.0",
+  "dark": false,
+  "colors": {
+    "background": "#FFF5F7",
+    "surface": "#FFFFFF",
+    "card": "#FFE4EA",
+    "text": "#3A0713",
+    "textSecondary": "#7A4550",
+    "accent": "#D81B60",
+    "onAccent": "#FFFFFF"
+  },
+  "shape": {
+    "cardRadius": 24,
+    "buttonRadius": 20
+  },
+  "border": {
+    "width": 0
+  }
+}

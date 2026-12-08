@@ -1,0 +1,22 @@
+{
+  "name": "Forest Pine",
+  "author": "NotBlack777",
+  "version": "1.0.0",
+  "dark": true,
+  "colors": {
+    "background": "#0F1A14",
+    "surface": "#17251D",
+    "card": "#1F3127",
+    "text": "#E3F0E6",
+    "textSecondary": "#A6C4AF",
+    "accent": "#7BD88F",
+    "onAccent": "#0B1A10"
+  },
+  "shape": {
+    "cardRadius": 16,
+    "buttonRadius": 12
+  },
+  "border": {
+    "width": 1
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "name": "Tokyo Night",
+  "author": "NotBlack777",
+  "version": "1.0.0",
+  "dark": true,
+  "colors": {
+    "background": "#1A1B26",
+    "surface": "#1F2335",
+    "card": "#292E42",
+    "text": "#C0CAF5",
+    "textSecondary": "#9AA5CE",
+    "accent": "#7AA2F7",
+    "onAccent": "#0B1020"
+  },
+  "shape": {
+    "cardRadius": 16,
+    "buttonRadius": 12
+  },
+  "border": {
+    "width": 1
+  }
+}

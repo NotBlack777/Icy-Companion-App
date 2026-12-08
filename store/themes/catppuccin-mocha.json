@@ -1,0 +1,22 @@
+{
+  "name": "Catppuccin Mocha",
+  "author": "NotBlack777",
+  "version": "1.0.0",
+  "dark": true,
+  "colors": {
+    "background": "#1E1E2E",
+    "surface": "#181825",
+    "card": "#313244",
+    "text": "#CDD6F4",
+    "textSecondary": "#A6ADC8",
+    "accent": "#89B4FA",
+    "onAccent": "#11111B"
+  },
+  "shape": {
+    "cardRadius": 20,
+    "buttonRadius": 16
+  },
+  "border": {
+    "width": 0
+  }
+}

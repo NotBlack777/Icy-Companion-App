@@ -1,0 +1,22 @@
+{
+  "name": "Vaporwave",
+  "author": "NotBlack777",
+  "version": "1.0.0",
+  "dark": true,
+  "colors": {
+    "background": "#14082B",
+    "surface": "#1D0F3A",
+    "card": "#26144A",
+    "text": "#F2E9FF",
+    "textSecondary": "#BCA8D9",
+    "accent": "#FF5EDB",
+    "onAccent": "#2B0722"
+  },
+  "shape": {
+    "cardRadius": 4,
+    "buttonRadius": 4
+  },
+  "border": {
+    "width": 1
+  }
+}

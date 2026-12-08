@@ -272,6 +272,12 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
 - Test result: `:app:testDebugUnitTest` passed (full unit suite, including `AppLockTest`).
 - Untested on a phone: the same as the entry below.
 
+### 2026-12-08 — feature/store-more-themes — A bigger theme catalog
+- Changed: the Store's Themes tab now lists 23 packs instead of 3. Added 20 data-only packs (Nord Frost, Gruvbox Camp, Dracula Night, Tokyo Night, Catppuccin Mocha, Solarized Daylight, Ocean Depth, Cherry Soda, Mint Leaf, Cyber Yellow, Coffee House, Sakura Dusk, Slate Pro, Aurora Pine, Desert Sand, Mono Contrast, Forest Pine, Sunset Ember, Ice Glacier, Vaporwave) under `store/themes/`, each with `id`, icon and `addedAt`, and rewrote `store/store.json` alphabetically. Every pack keeps the format v1 rules: seven `#RRGGBB` colors, text/background contrast checked with the same WCAG math (lowest is 10.59:1, well over 4.5:1), radii inside 0–32 and border inside 0–4, so the existing `the starter packs in the store are valid and readable` test covers them. No app code, install code, SDK or workflow was touched.
+- Test result: not run in this environment (no JDK/SDK here). Checked instead with a script that repeats Hub's validator: 23/23 packs parse, no duplicate ids or names, every `store.json` URL has its file, all contrast ratios 10.59:1–21:1. The Gradle unit test above is the one that will confirm it in CI.
+- Untested on a phone: how the new cards look in the Store and how each pack reads on a real screen (dark/light and contrast are the parts to eyeball).
+- NEEDS REVIEW: none of the new packs has been looked at on a device yet. The Extensions tab is still empty: it can only list repositories that publish a real Hub extension release (`manifest.json` + signed APK), and no extension repository exists yet.
+
 ### 2026-12-07 — review — Advanced mode: removed a stray comment
 - Changed: the `advancedMode` field had been inserted between `developerMode`'s description and `developerMode` itself, so that description was attached to the wrong field. The two descriptions now sit above their own fields. No behaviour change.
 - Test result: `:app:testDebugUnitTest` passed (full unit suite, including `AdvancedModeTest`).

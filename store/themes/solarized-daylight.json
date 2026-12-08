@@ -1,0 +1,22 @@
+{
+  "name": "Solarized Daylight",
+  "author": "NotBlack777",
+  "version": "1.0.0",
+  "dark": false,
+  "colors": {
+    "background": "#FDF6E3",
+    "surface": "#FFFBF0",
+    "card": "#EEE8D5",
+    "text": "#073642",
+    "textSecondary": "#586E75",
+    "accent": "#268BD2",
+    "onAccent": "#FFFFFF"
+  },
+  "shape": {
+    "cardRadius": 12,
+    "buttonRadius": 10
+  },
+  "border": {
+    "width": 0
+  }
+}
