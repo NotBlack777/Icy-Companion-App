@@ -52,6 +52,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -169,7 +170,7 @@ private fun Intro(
     Text("Add from GitHub", fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
     Spacer(Modifier.height(6.dp))
     Text(
-        text = "Paste the repository that publishes this extension. Hub downloads the latest release.",
+        text = "Paste the repository, or a Hub share link, for this extension. Hub downloads the latest release.",
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         fontSize = 13.sp,
     )
@@ -178,10 +179,16 @@ private fun Intro(
         value = url,
         onValueChange = onUrlChange,
         modifier = Modifier.fillMaxWidth(),
-        label = { Text("Repository URL") },
+        label = { Text("Repository or Hub link") },
         placeholder = { Text("https://github.com/owner/hub-extension") },
         singleLine = true,
         shape = RoundedCornerShape(14.dp),
+        trailingIcon = {
+            val clipboard = LocalClipboardManager.current
+            TextButton(onClick = {
+                clipboard.getText()?.text?.trim()?.takeIf { it.isNotEmpty() }?.let(onUrlChange)
+            }) { Text("Paste") }
+        },
     )
     Spacer(Modifier.height(16.dp))
     Button(

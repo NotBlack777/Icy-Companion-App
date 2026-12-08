@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -74,6 +75,7 @@ import dev.hub.app.R
 import dev.hub.app.data.CacheBehavior
 import dev.hub.app.data.ExtensionFilter
 import dev.hub.app.data.InstalledExtension
+import dev.hub.app.data.ShareLinks
 import dev.hub.app.plugin.CrashDetails
 import dev.hub.sdk.HubPermission
 
@@ -100,6 +102,7 @@ fun HomeScreen(
     updatingAll: Boolean = false,
     onUpdateAll: () -> Unit = {},
 ) {
+    val context = LocalContext.current
     var query by rememberSaveable { mutableStateOf("") }
     var filterId by rememberSaveable { mutableStateOf(ExtensionFilter.ALL.name) }
     var actionsFor by remember { mutableStateOf<InstalledExtension?>(null) }
@@ -283,6 +286,13 @@ fun HomeScreen(
                 SheetAction("Info", Icons.Default.Info) {
                     actionsFor = null
                     infoForId = extension.id
+                }
+                val shareText = ShareLinks.shareText(extension.name, extension.repo)
+                if (shareText != null) {
+                    SheetAction("Share link", Icons.Default.Share) {
+                        actionsFor = null
+                        shareLink(context, shareText, extension.name)
+                    }
                 }
                 if (extension.repo != null) {
                     SheetAction("Check for update", Icons.Default.Refresh) {
