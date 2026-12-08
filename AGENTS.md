@@ -169,49 +169,6 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
   DONE WHEN: Turning on Advanced mode in Settings unlocks and shows all advanced options in one place, and turning it off hides them again without breaking saved settings.
   NOT TO TOUCH: signature checks, key pinning, RootCommandPolicy, RootAuditLog.
 
-- [ ] TASK: Update all button
-  BRANCH: feature/update-all
-  WHAT: Home shows an "updates available" badge, and one tap updates every extension. Each update still goes through the signature and permission checks.
-  DONE WHEN: Home shows an "updates available" badge and one tap updates every extension through the signature and permission checks.
-  NOT TO TOUCH: signature and permission checks.
-
-- [ ] TASK: Storage page
-  BRANCH: feature/storage-page
-  WHAT: Settings shows how much space each extension uses, with "Clear data" and "Clear cache" buttons per extension.
-  DONE WHEN: Settings shows how much space each extension uses, with working "Clear data" and "Clear cache" buttons per extension.
-
-- [ ] TASK: Store search and sort
-  BRANCH: feature/store-search-sort
-  WHAT: A search bar in Store, plus sort by name, newest and recently updated, plus a changelog view on each card.
-  DONE WHEN: I can search the Store, sort by name, newest, and recently updated, and view a changelog on each card.
-
-- [ ] TASK: App lock
-  BRANCH: feature/app-lock
-  WHAT: An optional biometric or PIN lock for Hub, or for just the extensions that use root.
-  DONE WHEN: I can enable an optional biometric or PIN lock for Hub or for just extensions that use root.
-
-- [ ] TASK: Security panic switch
-  BRANCH: feature/security-panic-switch
-  WHAT: Add a single "Disable all permissions & drop cache" button in Settings → Security that immediately closes all cached extensions and turns off all extension permissions and root access in one tap without uninstalling anything.
-  DONE WHEN: Tapping the button in Settings → Security drops all cached extension sessions, turns off Allow root and all granted extension permissions, and shows a confirmation message.
-  NOT TO TOUCH: signature checks, key pinning, RootCommandPolicy, RootAuditLog.
-
-- [ ] TASK: Home filter chips
-  BRANCH: feature/home-filter-chips
-  WHAT: Add quick filter chips at the top of the Home screen (such as All, Cached, Root, and Disabled) so I can filter installed extensions quickly.
-  DONE WHEN: Selecting a filter chip on Home filters the extension grid to matching extensions, and "All" shows everything.
-
-- [ ] TASK: Per-extension refresh rate
-  BRANCH: feature/per-extension-refresh-rate
-  WHAT: Add a per-extension refresh rate override so each extension can use Hub's global setting or its own chosen rate when opened, then restore the global rate when closed.
-  DONE WHEN: I can pick a refresh rate for an extension, see it apply when opening that extension, and see it return to the global setting when I leave.
-
-- [ ] TASK: Advanced mode switch
-  BRANCH: feature/advanced-mode
-  WHAT: Add an "Advanced mode" switch in Settings that reveals and groups all advanced/power-user features and toggles in one place, while keeping Settings clean and simple when it is turned off.
-  DONE WHEN: Turning on Advanced mode in Settings unlocks and shows all advanced options in one place, and turning it off hides them again without breaking saved settings.
-  NOT TO TOUCH: signature checks, key pinning, RootCommandPolicy, RootAuditLog.
-
 <!-- Add new tasks below this line using the template above. -->
 
 ---
