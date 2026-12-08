@@ -105,13 +105,13 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
   DONE WHEN: tapping Check root runs `su`; on Magisk a popup shows; on KernelSU/APatch the status explains where to allow Hub and the Open manager button works; Details shows what happened.
   NOT TO TOUCH: extension ROOT permission, RootCommandPolicy, RootAuditLog.
 
-- [ ] TASK: Themes in the Store
+- [x] TASK: Themes in the Store (feature/store-themes, 2026-12-06)
   BRANCH: feature/store-themes
   WHAT: The Store shows both Extensions and Themes, with filter chips (All, Extensions, Themes). Themes are data-only JSON packs (no code). Format v1 (docs/THEMES.md): name, author, version, dark, colors (background, surface, card, text, textSecondary, accent, onAccent), optional shape (cardRadius 0-32, buttonRadius 0-32) and border (width 0-4). Strict validation: max 64 KB, HTTPS only, valid hex colors, numbers clamped, unknown fields ignored, reject text/background contrast below 4.5:1 with a plain reason, no scripts, URLs or file paths. `store.json` entries get an optional `type` ("extension" is the default so old entries keep working, or "theme") pointing at the theme JSON. Theme cards show a color preview strip, name, author, version and Install/Installed. Installed themes are saved in Hub's private storage and appear in Settings > Appearance next to the palettes with a live preview; support apply, update and remove. Removing the active theme falls back to the default palette; the choice survives restart; a broken saved pack never crashes the app. Feed colors and shapes into the existing color scheme and shape system (no second styling system). Add 3 starter packs to the `store/` folder and `store.json`: "Midnight" (dark, deep blue), "Paper" (light, warm off-white) and "Neon Terminal" (black with green), all passing the contrast check. Tests: parsing, validation and clamping, contrast check, oversized or malformed packs rejected, the `type` default, fallback on a broken saved pack.
   DONE WHEN: I can open the Store, switch to Themes, install Midnight, apply it, restart the app and still see it, then remove it.
   NOT TO TOUCH: extension install, signing, permissions. No code, remote images, fonts or blur effects in themes.
 
-- [ ] TASK: Install from a local APK file
+- [x] TASK: Install from a local APK file (feature/local-apk-install, 2026-12-06)
   BRANCH: feature/local-apk-install
   WHAT: A file picker in Add extension, plus a developer-mode toggle, to install a local APK file so I can test extensions built on my phone without cutting a release.
   DONE WHEN: I can pick a local APK file in Add extension with the developer-mode toggle and install it without cutting a release.
@@ -184,6 +184,18 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
 ## LOG
 
 <!-- The builder adds one entry per finished task: date, branch, what changed, test result, untested items, NEEDS REVIEW. -->
+
+### 2026-12-06 — feature/local-apk-install — Install from a local APK file
+- Changed: Add extension has an "Install a local APK" section, shown when Settings → Extensions → Developer mode is on, with pickers for the compiled `.apk` and its `manifest.json` and a "Review local install" button. The picked files go through the same checks as a release: manifest validation, 40 MB APK and 512 KB manifest limits, compatibility, entry class and the signature policy (unsigned only, never over a signed install). The Developer mode gate is enforced in `ExtensionInstaller`, not only on the screen. Installed records now remember that they came from a local file, so Home shows "Installed from a file" and the auto-updater skips them.
+- Test result: `:app:testDebugUnitTest` passed (full unit suite, including the new `LocalInstallFilesTest`). No release build and no device run.
+- Untested on a phone: the system file picker on a real device, picking an APK built on the phone, and the install/update flow from a local file.
+- NEEDS REVIEW: a local build may update an earlier unsigned local install of the same id (same version or newer), which is the point of testing. A signed install still refuses an unsigned local build. Local APKs have no `extension.sig`, so nothing is verified beyond Developer mode.
+
+### 2026-12-06 — feature/store-themes — Themes in the Store
+- Changed: Store entries now have an optional `type` (`extension` by default, `theme`) and a `url`. Added a data-only theme pack format v1 (`app/src/main/kotlin/dev/hub/app/theme/ThemePack.kt`) with strict validation (HTTPS, 64 KB limit, `#RRGGBB` colors, radii 0–32, border 0–4, 4.5:1 text/background contrast, no links/scripts/paths, unknown fields ignored). Packs are saved in Hub's private DataStore; broken saved packs are dropped and fall back to the palette. Store shows All/Extensions/Themes chips and theme cards with a color strip and Install/Installed, and Settings → Appearance → Theme packs applies, previews and removes packs. Choosing a palette clears an applied pack, so the tap always changes the look. Pack colors and radii feed the existing Material color scheme and shapes. Added Midnight, Paper and Neon Terminal under `store/themes/` plus `docs/THEMES.md`.
+- Test result: `:app:testDebugUnitTest` passed (full unit suite, including the new `ThemePackTest`). No release build and no device run.
+- Untested on a phone: the Store cards against the real raw.githubusercontent.com files, installing/applying a pack on a device, and the restart/remove flow.
+- NEEDS REVIEW: theme packs override `ThemeMode` with their own `dark` flag while applied; when a pack is removed the saved light/dark mode takes over again. Home screen cards keep their fixed 16 dp corners; Store and Settings cards follow the pack's shape.
 
 ### 2026-12-06 — fix/root-request — Root check that really shows a request
 - Changed: `RootManager.requestAccess()` has no passive preflight any more and always runs `su -c id`, so a hidden su file cannot stop the request; `run()` launches `findSuBinary() ?: "su"` and only a real failed launch reports NOT_AVAILABLE. The passive check now says NOT_ALLOWED with a plain reason (naming the manager when Hub sees one). Added a `<queries>` block for the 8 root manager packages (no QUERY_ALL_PACKAGES), a detected manager name with "Open <manager>" and Magisk/KernelSU wording, and a collapsed Details section with Copy details (stderr redacted with SecretRedactor, max 500 chars). Tests updated in `RootCheckTest`, new `RootManifestQueriesTest`.

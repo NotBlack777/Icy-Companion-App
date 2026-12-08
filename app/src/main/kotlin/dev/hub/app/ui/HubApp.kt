@@ -326,7 +326,9 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
 
                     Route.Add -> AddExtensionScreen(
                         state = vm.install,
+                        developerMode = settings.developerMode,
                         onFetch = { vm.fetchPreview(it) },
+                        onPrepareLocal = vm::prepareLocalInstall,
                         onInstall = vm::confirmInstall,
                         onDismiss = vm::dismissInstall,
                         onOpenInstalled = { installed ->
