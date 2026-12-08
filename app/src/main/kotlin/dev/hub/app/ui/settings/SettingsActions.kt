@@ -53,4 +53,9 @@ class SettingsActions(
     val clearExtensionCache: (InstalledExtension) -> Unit,
     /** Chooses when Hub asks for the phone's lock. */
     val appLock: (AppLockScope) -> Unit,
+    /**
+     * The panic switch: closes every cached session, turns off Allow root and revokes every
+     * extension permission, without uninstalling anything.
+     */
+    val panicSwitch: () -> Unit,
 )

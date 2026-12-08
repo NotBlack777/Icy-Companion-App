@@ -370,6 +370,7 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                                 clearExtensionData = vm::clearExtensionData,
                                 clearExtensionCache = vm::clearExtensionCacheFiles,
                                 appLock = vm::setAppLock,
+                                panicSwitch = vm::panicSwitch,
                             )
                         },
                     )
