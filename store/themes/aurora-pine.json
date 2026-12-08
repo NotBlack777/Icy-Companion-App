@@ -1,0 +1,22 @@
+{
+  "name": "Aurora Pine",
+  "author": "NotBlack777",
+  "version": "1.0.0",
+  "dark": true,
+  "colors": {
+    "background": "#0B1220",
+    "surface": "#121A2B",
+    "card": "#182338",
+    "text": "#E4ECF8",
+    "textSecondary": "#9DB0CA",
+    "accent": "#5EE0C0",
+    "onAccent": "#062A22"
+  },
+  "shape": {
+    "cardRadius": 16,
+    "buttonRadius": 12
+  },
+  "border": {
+    "width": 0
+  }
+}

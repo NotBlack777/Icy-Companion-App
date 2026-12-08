@@ -1,0 +1,22 @@
+{
+  "name": "Coffee House",
+  "author": "NotBlack777",
+  "version": "1.0.0",
+  "dark": true,
+  "colors": {
+    "background": "#1B1410",
+    "surface": "#241B15",
+    "card": "#2E2319",
+    "text": "#F0E2D0",
+    "textSecondary": "#BFA88F",
+    "accent": "#C08457",
+    "onAccent": "#1B1410"
+  },
+  "shape": {
+    "cardRadius": 14,
+    "buttonRadius": 10
+  },
+  "border": {
+    "width": 1
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "name": "Desert Sand",
+  "author": "NotBlack777",
+  "version": "1.0.0",
+  "dark": false,
+  "colors": {
+    "background": "#FBF3E4",
+    "surface": "#FFF9EF",
+    "card": "#EFE1C8",
+    "text": "#2B2113",
+    "textSecondary": "#6B5A3E",
+    "accent": "#B45309",
+    "onAccent": "#FFFFFF"
+  },
+  "shape": {
+    "cardRadius": 10,
+    "buttonRadius": 8
+  },
+  "border": {
+    "width": 0
+  }
+}

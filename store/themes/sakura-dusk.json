@@ -1,0 +1,22 @@
+{
+  "name": "Sakura Dusk",
+  "author": "NotBlack777",
+  "version": "1.0.0",
+  "dark": true,
+  "colors": {
+    "background": "#1A1017",
+    "surface": "#241521",
+    "card": "#2F1B2A",
+    "text": "#F7E7F0",
+    "textSecondary": "#C09BB2",
+    "accent": "#FF7EB6",
+    "onAccent": "#2A0A19"
+  },
+  "shape": {
+    "cardRadius": 20,
+    "buttonRadius": 16
+  },
+  "border": {
+    "width": 0
+  }
+}

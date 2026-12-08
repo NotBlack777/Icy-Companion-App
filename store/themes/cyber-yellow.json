@@ -1,0 +1,22 @@
+{
+  "name": "Cyber Yellow",
+  "author": "NotBlack777",
+  "version": "1.0.0",
+  "dark": true,
+  "colors": {
+    "background": "#0B0B0F",
+    "surface": "#141420",
+    "card": "#1C1C2B",
+    "text": "#F5F5E8",
+    "textSecondary": "#A0A0B0",
+    "accent": "#FFE600",
+    "onAccent": "#1A1400"
+  },
+  "shape": {
+    "cardRadius": 2,
+    "buttonRadius": 2
+  },
+  "border": {
+    "width": 2
+  }
+}

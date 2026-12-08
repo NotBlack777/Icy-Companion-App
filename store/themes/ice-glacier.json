@@ -1,0 +1,22 @@
+{
+  "name": "Ice Glacier",
+  "author": "NotBlack777",
+  "version": "1.0.0",
+  "dark": false,
+  "colors": {
+    "background": "#F2F8FD",
+    "surface": "#FFFFFF",
+    "card": "#E1EEF9",
+    "text": "#0B2233",
+    "textSecondary": "#46647A",
+    "accent": "#0277BD",
+    "onAccent": "#FFFFFF"
+  },
+  "shape": {
+    "cardRadius": 16,
+    "buttonRadius": 12
+  },
+  "border": {
+    "width": 0
+  }
+}

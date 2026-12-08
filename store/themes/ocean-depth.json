@@ -1,0 +1,22 @@
+{
+  "name": "Ocean Depth",
+  "author": "NotBlack777",
+  "version": "1.0.0",
+  "dark": true,
+  "colors": {
+    "background": "#04202C",
+    "surface": "#06303F",
+    "card": "#0B3C4D",
+    "text": "#D9F2F5",
+    "textSecondary": "#8FC9D1",
+    "accent": "#2EC4B6",
+    "onAccent": "#04231F"
+  },
+  "shape": {
+    "cardRadius": 22,
+    "buttonRadius": 18
+  },
+  "border": {
+    "width": 0
+  }
+}

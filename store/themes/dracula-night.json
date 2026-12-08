@@ -1,0 +1,22 @@
+{
+  "name": "Dracula Night",
+  "author": "NotBlack777",
+  "version": "1.0.0",
+  "dark": true,
+  "colors": {
+    "background": "#282A36",
+    "surface": "#343746",
+    "card": "#44475A",
+    "text": "#F8F8F2",
+    "textSecondary": "#A9ACBE",
+    "accent": "#BD93F9",
+    "onAccent": "#1B1526"
+  },
+  "shape": {
+    "cardRadius": 18,
+    "buttonRadius": 14
+  },
+  "border": {
+    "width": 0
+  }
+}

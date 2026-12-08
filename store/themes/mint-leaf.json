@@ -1,0 +1,22 @@
+{
+  "name": "Mint Leaf",
+  "author": "NotBlack777",
+  "version": "1.0.0",
+  "dark": false,
+  "colors": {
+    "background": "#F2FBF7",
+    "surface": "#FFFFFF",
+    "card": "#DFF3E9",
+    "text": "#10241C",
+    "textSecondary": "#4C6B5D",
+    "accent": "#0E9F6E",
+    "onAccent": "#FFFFFF"
+  },
+  "shape": {
+    "cardRadius": 18,
+    "buttonRadius": 14
+  },
+  "border": {
+    "width": 0
+  }
+}

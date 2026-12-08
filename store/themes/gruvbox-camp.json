@@ -1,0 +1,22 @@
+{
+  "name": "Gruvbox Camp",
+  "author": "NotBlack777",
+  "version": "1.0.0",
+  "dark": true,
+  "colors": {
+    "background": "#1D2021",
+    "surface": "#282828",
+    "card": "#32302F",
+    "text": "#EBDBB2",
+    "textSecondary": "#BDAE93",
+    "accent": "#FABD2F",
+    "onAccent": "#2B2411"
+  },
+  "shape": {
+    "cardRadius": 8,
+    "buttonRadius": 8
+  },
+  "border": {
+    "width": 1
+  }
+}

@@ -2,25 +2,234 @@
   "title": "Hub Store",
   "extensions": [
     {
+      "name": "Aurora Pine",
+      "author": "NotBlack777",
+      "type": "theme",
+      "id": "aurora-pine",
+      "icon": "🌌",
+      "description": "Night sky with a green aurora accent.",
+      "addedAt": "2026-12-08",
+      "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/aurora-pine.json"
+    },
+    {
+      "name": "Catppuccin Mocha",
+      "author": "NotBlack777",
+      "type": "theme",
+      "id": "catppuccin-mocha",
+      "icon": "☕",
+      "description": "Soft pastel code editor colors, easy on the eyes.",
+      "addedAt": "2026-12-08",
+      "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/catppuccin-mocha.json"
+    },
+    {
+      "name": "Cherry Soda",
+      "author": "NotBlack777",
+      "type": "theme",
+      "id": "cherry-soda",
+      "icon": "🍒",
+      "description": "Bright pink and white with a cherry accent.",
+      "addedAt": "2026-12-08",
+      "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/cherry-soda.json"
+    },
+    {
+      "name": "Coffee House",
+      "author": "NotBlack777",
+      "type": "theme",
+      "id": "coffee-house",
+      "icon": "☕",
+      "description": "Dark roast browns with a caramel accent.",
+      "addedAt": "2026-12-08",
+      "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/coffee-house.json"
+    },
+    {
+      "name": "Cyber Yellow",
+      "author": "NotBlack777",
+      "type": "theme",
+      "id": "cyber-yellow",
+      "icon": "⚡",
+      "description": "Black panels with a loud yellow accent.",
+      "addedAt": "2026-12-08",
+      "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/cyber-yellow.json"
+    },
+    {
+      "name": "Desert Sand",
+      "author": "NotBlack777",
+      "type": "theme",
+      "id": "desert-sand",
+      "icon": "🏜",
+      "description": "Sun-bleached sand with a burnt orange accent.",
+      "addedAt": "2026-12-08",
+      "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/desert-sand.json"
+    },
+    {
+      "name": "Dracula Night",
+      "author": "NotBlack777",
+      "type": "theme",
+      "id": "dracula-night",
+      "icon": "🦇",
+      "description": "Purple dusk with soft lilac highlights.",
+      "addedAt": "2026-12-08",
+      "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/dracula-night.json"
+    },
+    {
+      "name": "Forest Pine",
+      "author": "NotBlack777",
+      "type": "theme",
+      "id": "forest-pine",
+      "icon": "🌲",
+      "description": "Deep forest green with a fresh leaf accent.",
+      "addedAt": "2026-12-08",
+      "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/forest-pine.json"
+    },
+    {
+      "name": "Gruvbox Camp",
+      "author": "NotBlack777",
+      "type": "theme",
+      "id": "gruvbox-camp",
+      "icon": "🏕",
+      "description": "Warm retro browns with a mustard accent.",
+      "addedAt": "2026-12-08",
+      "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/gruvbox-camp.json"
+    },
+    {
+      "name": "Ice Glacier",
+      "author": "NotBlack777",
+      "type": "theme",
+      "id": "ice-glacier",
+      "icon": "🧊",
+      "description": "Crisp icy blue and white, very clean.",
+      "addedAt": "2026-12-08",
+      "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/ice-glacier.json"
+    },
+    {
       "name": "Midnight",
       "author": "NotBlack777",
       "type": "theme",
+      "id": "midnight",
+      "icon": "🌙",
       "description": "Deep blue night colors with a soft blue accent.",
+      "addedAt": "2026-12-06",
       "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/midnight.json"
     },
     {
-      "name": "Paper",
+      "name": "Mint Leaf",
       "author": "NotBlack777",
       "type": "theme",
-      "description": "Warm off-white pages with a brown ink accent.",
-      "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/paper.json"
+      "id": "mint-leaf",
+      "icon": "🌿",
+      "description": "Fresh mint background with a green accent.",
+      "addedAt": "2026-12-08",
+      "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/mint-leaf.json"
+    },
+    {
+      "name": "Mono Contrast",
+      "author": "NotBlack777",
+      "type": "theme",
+      "id": "mono-contrast",
+      "icon": "◐",
+      "description": "Pure black and white with square corners for reading.",
+      "addedAt": "2026-12-08",
+      "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/mono-contrast.json"
     },
     {
       "name": "Neon Terminal",
       "author": "NotBlack777",
       "type": "theme",
+      "id": "neon-terminal",
+      "icon": "🖥",
       "description": "Black and green, like an old terminal.",
+      "addedAt": "2026-12-06",
       "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/neon-terminal.json"
+    },
+    {
+      "name": "Nord Frost",
+      "author": "NotBlack777",
+      "type": "theme",
+      "id": "nord-frost",
+      "icon": "❄",
+      "description": "Cool arctic blues and soft grey text.",
+      "addedAt": "2026-12-08",
+      "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/nord-frost.json"
+    },
+    {
+      "name": "Ocean Depth",
+      "author": "NotBlack777",
+      "type": "theme",
+      "id": "ocean-depth",
+      "icon": "🌊",
+      "description": "Deep sea teal with a bright turquoise accent.",
+      "addedAt": "2026-12-08",
+      "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/ocean-depth.json"
+    },
+    {
+      "name": "Paper",
+      "author": "NotBlack777",
+      "type": "theme",
+      "id": "paper",
+      "icon": "📄",
+      "description": "Warm off-white pages with a brown ink accent.",
+      "addedAt": "2026-12-06",
+      "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/paper.json"
+    },
+    {
+      "name": "Sakura Dusk",
+      "author": "NotBlack777",
+      "type": "theme",
+      "id": "sakura-dusk",
+      "icon": "🌸",
+      "description": "Plum night with soft pink blossom light.",
+      "addedAt": "2026-12-08",
+      "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/sakura-dusk.json"
+    },
+    {
+      "name": "Slate Pro",
+      "author": "NotBlack777",
+      "type": "theme",
+      "id": "slate-pro",
+      "icon": "🖱",
+      "description": "Quiet graphite grey with one blue accent.",
+      "addedAt": "2026-12-08",
+      "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/slate-pro.json"
+    },
+    {
+      "name": "Solarized Daylight",
+      "author": "NotBlack777",
+      "type": "theme",
+      "id": "solarized-daylight",
+      "icon": "🌞",
+      "description": "Classic warm paper tones with a blue accent.",
+      "addedAt": "2026-12-08",
+      "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/solarized-daylight.json"
+    },
+    {
+      "name": "Sunset Ember",
+      "author": "NotBlack777",
+      "type": "theme",
+      "id": "sunset-ember",
+      "icon": "🌅",
+      "description": "Warm dark red with an ember orange accent.",
+      "addedAt": "2026-12-08",
+      "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/sunset-ember.json"
+    },
+    {
+      "name": "Tokyo Night",
+      "author": "NotBlack777",
+      "type": "theme",
+      "id": "tokyo-night",
+      "icon": "🌃",
+      "description": "Midnight blue city glow with a calm blue accent.",
+      "addedAt": "2026-12-08",
+      "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/tokyo-night.json"
+    },
+    {
+      "name": "Vaporwave",
+      "author": "NotBlack777",
+      "type": "theme",
+      "id": "vaporwave",
+      "icon": "🌆",
+      "description": "Deep purple with a hot pink neon accent.",
+      "addedAt": "2026-12-08",
+      "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/vaporwave.json"
     }
   ]
 }
