@@ -3,6 +3,7 @@ package dev.hub.app.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,6 +35,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -56,6 +59,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import android.content.ClipData
@@ -63,6 +67,9 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -71,9 +78,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import dev.hub.app.R
 import dev.hub.app.data.CacheBehavior
 import dev.hub.app.data.ExtensionFilter
+import dev.hub.app.data.HomeOrder
 import dev.hub.app.data.InstalledExtension
 import dev.hub.app.data.ShareLinks
 import dev.hub.app.plugin.CrashDetails
@@ -101,6 +110,10 @@ fun HomeScreen(
     onCacheChoice: (String, CacheBehavior) -> Unit,
     updatingAll: Boolean = false,
     onUpdateAll: () -> Unit = {},
+    pinnedIds: List<String> = emptyList(),
+    homeOrder: List<String> = emptyList(),
+    onSetPinned: (InstalledExtension, Boolean) -> Unit = { _, _ -> },
+    onSetHomeOrder: (List<String>) -> Unit = {},
 ) {
     val context = LocalContext.current
     var query by rememberSaveable { mutableStateOf("") }
@@ -114,9 +127,32 @@ fun HomeScreen(
     val cachedIds = cachedBytes.keys
     // One tap updates everything the badges already advertise.
     val updatesAvailable = extensions.count { it.updateAvailable }
-    // Search and filter are combined once, so the grid, the empty message and the counts agree.
-    val filtered = remember(extensions, query, filter, cachedIds) {
-        ExtensionFilter.apply(extensions, query, filter, cachedIds)
+    val gridState = rememberLazyGridState()
+    // Live order while a tile is being dragged; null means "use the saved order".
+    var dragOrder by remember { mutableStateOf<List<String>?>(null) }
+    var draggingId by remember { mutableStateOf<String?>(null) }
+    var dragOffset by remember { mutableStateOf(Offset.Zero) }
+    LaunchedEffect(homeOrder) { dragOrder = null }
+
+    // Pinned first, then the dragged order, then names. Search and filter are applied on top, so
+    // the grid, the empty message and the counts always agree.
+    val arranged = remember(extensions, pinnedIds, homeOrder, dragOrder) {
+        HomeOrder.arrange(extensions, pinnedIds, dragOrder ?: homeOrder)
+    }
+    val filtered = remember(arranged, query, filter, cachedIds) {
+        ExtensionFilter.apply(arranged, query, filter, cachedIds)
+    }
+    val pinnedSet = pinnedIds.toHashSet()
+    // Dragging needs a stable list: only with no search, no filter and more than one tile. The
+    // pointer handler reads the newest list through this state instead of restarting mid-drag.
+    val canDrag = query.isBlank() && filter == ExtensionFilter.ALL && filtered.size > 1
+    val visibleState = rememberUpdatedState(filtered)
+    val pinnedState = rememberUpdatedState(pinnedSet)
+    val finishDrag = {
+        dragOrder?.let(onSetHomeOrder)
+        draggingId = null
+        dragOffset = Offset.Zero
+        dragOrder = null
     }
 
     Column(
@@ -208,6 +244,15 @@ fun HomeScreen(
             }
         }
 
+        if (canDrag && draggingId == null) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "Long-press a tile to drag it into your order.",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
         Spacer(Modifier.height(14.dp))
 
         when {
@@ -237,18 +282,91 @@ fun HomeScreen(
             }
             else -> LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
+                state = gridState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 120.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(filtered, key = { it.id }) { extension ->
+                    val dragging = draggingId == extension.id
                     ExtensionTile(
                         extension = extension,
+                        pinned = extension.id in pinnedSet,
                         busy = extension.id in busyIds,
                         cached = extension.id in cachedBytes,
+                        modifier = if (canDrag) {
+                            Modifier
+                                .zIndex(if (dragging) 1f else 0f)
+                                .graphicsLayer {
+                                    if (dragging) {
+                                        translationX = dragOffset.x
+                                        translationY = dragOffset.y
+                                        scaleX = 1.04f
+                                        scaleY = 1.04f
+                                        shadowElevation = 12.dp.toPx()
+                                    }
+                                }
+                                .pointerInput(extension.id) {
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = {
+                                            draggingId = extension.id
+                                            dragOffset = Offset.Zero
+                                            dragOrder = visibleState.value.map { it.id }
+                                        },
+                                        onDrag = { change, amount ->
+                                            change.consume()
+                                            dragOffset += amount
+                                            // The tile's centre decides which tile it is over. Both
+                                            // must sit in the same section: pinned with pinned, the
+                                            // rest with the rest.
+                                            val info = gridState.layoutInfo.visibleItemsInfo
+                                                .firstOrNull { it.key == extension.id }
+                                            if (info != null) {
+                                                val center = Offset(
+                                                    info.offset.x + info.size.width / 2f + dragOffset.x,
+                                                    info.offset.y + info.size.height / 2f + dragOffset.y,
+                                                )
+                                                val target = gridState.layoutInfo.visibleItemsInfo
+                                                    .firstOrNull { other ->
+                                                        other.key != extension.id &&
+                                                            center.x >= other.offset.x &&
+                                                            center.x <= other.offset.x + other.size.width &&
+                                                            center.y >= other.offset.y &&
+                                                            center.y <= other.offset.y + other.size.height
+                                                    }
+                                                val targetId = target?.key as? String
+                                                val targetPinned = targetId != null && targetId in pinnedState.value
+                                                if (targetId != null && (extension.id in pinnedState.value) == targetPinned) {
+                                                    val ids = dragOrder
+                                                        ?: visibleState.value.map { it.id }
+                                                    val moved = HomeOrder.move(
+                                                        ids,
+                                                        ids.indexOf(extension.id),
+                                                        ids.indexOf(targetId),
+                                                    )
+                                                    if (moved != ids) {
+                                                        // Compensate so the tile stays under the finger
+                                                        // after it lands in the other tile's slot.
+                                                        dragOffset += Offset(
+                                                            (info.offset.x - target.offset.x).toFloat(),
+                                                            (info.offset.y - target.offset.y).toFloat(),
+                                                        )
+                                                        dragOrder = moved
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        onDragEnd = { finishDrag() },
+                                        onDragCancel = { finishDrag() },
+                                    )
+                                }
+                        } else {
+                            Modifier
+                        },
                         onClick = { onOpen(extension) },
-                        onLongClick = { actionsFor = extension },
+                        // With dragging on, a long press is a drag; the dots still open the sheet.
+                        onLongClick = if (canDrag) null else ({ actionsFor = extension }),
                         onMenu = { actionsFor = extension },
                     )
                 }
@@ -293,6 +411,14 @@ fun HomeScreen(
                         actionsFor = null
                         shareLink(context, shareText, extension.name)
                     }
+                }
+                val isPinned = extension.id in pinnedIds
+                SheetAction(
+                    if (isPinned) "Remove from top" else "Pin to top",
+                    Icons.Default.Star,
+                ) {
+                    actionsFor = null
+                    onSetPinned(extension, !isPinned)
                 }
                 if (extension.repo != null) {
                     SheetAction("Check for update", Icons.Default.Refresh) {
@@ -462,14 +588,16 @@ fun HomeScreen(
 @Composable
 private fun ExtensionTile(
     extension: InstalledExtension,
+    pinned: Boolean,
     busy: Boolean,
     cached: Boolean,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
     onMenu: () -> Unit,
 ) {
     Card(
-        modifier = Modifier
+        modifier = modifier
             .aspectRatio(0.94f)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         shape = RoundedCornerShape(18.dp),
@@ -499,6 +627,14 @@ private fun ExtensionTile(
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
+                    if (pinned) {
+                        Icon(
+                            Icons.Default.Star,
+                            contentDescription = "Pinned to the top",
+                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                     when {
                         busy -> Text(
                             "…",

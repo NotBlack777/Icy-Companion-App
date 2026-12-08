@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -64,6 +65,10 @@ data class HubSettings(
     val cacheLimitMb: Int = CacheLimits.DEFAULT_MB,
     /** What to do when leaving each extension. Missing ids mean [CacheBehavior.ASK]. */
     val cacheChoices: Map<String, CacheBehavior> = emptyMap(),
+    /** Ids pinned to the top of Home, in pin order. */
+    val pinnedIds: List<String> = emptyList(),
+    /** The order the user dragged Home tiles into. Missing ids fall back to their name. */
+    val homeOrder: List<String> = emptyList(),
     /** The screen refresh rate Hub asks the window for. Max by default. */
     val refreshRate: RefreshRateMode = RefreshRateMode.MAX,
     /** The small frames-per-second pill. Off by default. */
@@ -91,6 +96,7 @@ class SettingsRepository(
 ) {
 
     private val choicesSerializer = MapSerializer(String.serializer(), String.serializer())
+    private val idsSerializer = ListSerializer(String.serializer())
 
     private val tokenMutex = Mutex()
 
@@ -115,6 +121,8 @@ class SettingsRepository(
                 cacheAuto = prefs[HubKeys.CACHE_AUTO] ?: true,
                 cacheLimitMb = CacheLimits.clampMb(prefs[HubKeys.CACHE_LIMIT_MB] ?: CacheLimits.DEFAULT_MB),
                 cacheChoices = decodeChoices(prefs[HubKeys.CACHE_CHOICES]),
+                pinnedIds = decodeIds(prefs[HubKeys.HOME_PINNED]),
+                homeOrder = decodeIds(prefs[HubKeys.HOME_ORDER]),
                 refreshRate = RefreshRateMode.fromId(prefs[HubKeys.REFRESH_RATE]),
                 showFps = prefs[HubKeys.SHOW_FPS] ?: false,
                 appAutoCheck = prefs[HubKeys.APP_AUTO_CHECK] ?: true,
@@ -245,6 +253,25 @@ class SettingsRepository(
         }
     }
 
+    /** Pins or unpins one extension without disturbing the rest of the pin list. */
+    suspend fun setHomePinned(extensionId: String, pinned: Boolean) = store.edit { prefs ->
+        val ids = HomeOrder.togglePin(decodeIds(prefs[HubKeys.HOME_PINNED]), extensionId, pinned)
+        if (ids.isEmpty()) {
+            prefs.remove(HubKeys.HOME_PINNED)
+        } else {
+            prefs[HubKeys.HOME_PINNED] = json.encodeToString(idsSerializer, ids)
+        }
+    }
+
+    /** Saves the Home tile order. An empty list removes the key and falls back to names. */
+    suspend fun setHomeOrder(ids: List<String>) = store.edit { prefs ->
+        if (ids.isEmpty()) {
+            prefs.remove(HubKeys.HOME_ORDER)
+        } else {
+            prefs[HubKeys.HOME_ORDER] = json.encodeToString(idsSerializer, ids)
+        }
+    }
+
     /** When the last automatic update check finished, `0` when it never ran. */
     suspend fun lastAutoUpdate(): Long = store.data.first()[HubKeys.AUTO_UPDATE_AT] ?: 0L
 
@@ -269,6 +296,15 @@ class SettingsRepository(
     suspend fun isBundledSeeded(): Boolean = store.data.first()[HubKeys.BUNDLED_SEEDED] ?: false
 
     suspend fun setBundledSeeded(seeded: Boolean) = store.edit { it[HubKeys.BUNDLED_SEEDED] = seeded }
+
+    private fun decodeIds(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return try {
+            json.decodeFromString(idsSerializer, raw).filter { it.isNotBlank() }.distinct()
+        } catch (_: Exception) {
+            emptyList() // A broken saved order must never stop Hub from starting.
+        }
+    }
 
     private fun decodeChoices(raw: String?): Map<String, CacheBehavior> {
         if (raw.isNullOrBlank()) return emptyMap()

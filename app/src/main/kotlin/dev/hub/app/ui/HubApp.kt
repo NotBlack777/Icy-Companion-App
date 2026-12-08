@@ -238,6 +238,8 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                 when (current) {
                     Route.Home -> HomeScreen(
                         extensions = extensions,
+                        pinnedIds = settings.pinnedIds,
+                        homeOrder = settings.homeOrder,
                         busyIds = vm.busyIds,
                         safeMode = settings.safeMode,
                         onOpen = { route = Route.Open(it) },
@@ -259,6 +261,8 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                         onCacheChoice = vm::setCacheChoice,
                         updatingAll = vm.updatingAll,
                         onUpdateAll = vm::updateAllExtensions,
+                        onSetPinned = vm::setPinned,
+                        onSetHomeOrder = vm::setHomeOrder,
                     )
 
                     Route.Store -> StoreScreen(
