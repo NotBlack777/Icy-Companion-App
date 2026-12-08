@@ -17,6 +17,16 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # Fail here rather than after a five-minute Android build.
+      - name: Check the signing key exists
+        env:
+          EXT_SIGNING_KEY: ${{ secrets.EXT_SIGNING_KEY }}
+        run: |
+          if [ -z "$EXT_SIGNING_KEY" ]; then
+            echo "::error::EXT_SIGNING_KEY is not set. Generate a key (README, \"Signing your extension\") and add it as a repository secret."
+            exit 1
+          fi
+
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
@@ -35,7 +45,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       # A plugin APK is never installed by Android, so it needs no APK keystore: Hub reads
-      # classes.dex out of it. The Ed25519 signature Hub does require is made in the next step.
+      # classes.dex out of it. The Ed25519 signature Hub does require is made in a later step.
       - name: Build plugin APK
         run: |
           chmod +x gradlew
@@ -44,9 +54,27 @@ jobs:
       - name: Collect release assets
         run: |
           mkdir -p out
-          cp plugin/build/outputs/apk/release/*.apk out/plugin.apk
+          apk="$(find plugin/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n 1)"
+          if [ -z "$apk" ]; then
+            echo "::error::the build produced no APK in plugin/build/outputs/apk/release"
+            exit 1
+          fi
+          cp "$apk" out/plugin.apk
           cp manifest.json out/manifest.json
           ls -lh out
+
+      # The tag is the version. Publishing v1.2.0 with a manifest that still says 1.1.0 would make
+      # Hub offer an update that never arrives, so stop before anything is signed or uploaded.
+      - name: Check the manifest version matches the tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          tag_version="${GITHUB_REF_NAME#v}"
+          manifest_version="$(python3 -c 'import json; print(json.load(open("out/manifest.json"))["version"])')"
+          if [ "$tag_version" != "$manifest_version" ]; then
+            echo "::error::manifest.json says version $manifest_version but the tag is $GITHUB_REF_NAME. Bump \"version\" in manifest.json, commit, and push a new tag."
+            exit 1
+          fi
+          echo "manifest version $manifest_version matches tag $GITHUB_REF_NAME"
 
       # Hub refuses unsigned releases. The key is a base64 Ed25519 private key in the
       # EXT_SIGNING_KEY repository secret; see "Signing your extension" in the README.
@@ -54,16 +82,18 @@ jobs:
         env:
           EXT_SIGNING_KEY: ${{ secrets.EXT_SIGNING_KEY }}
         run: |
-          if [ -z "$EXT_SIGNING_KEY" ]; then
-            echo "::error::EXT_SIGNING_KEY is not set. Generate a key (README) and add it as a repository secret."
-            exit 1
-          fi
           key="$RUNNER_TEMP/ext-signing.pem"
           printf '%s' "$EXT_SIGNING_KEY" | tr -d '\r\n ' | base64 --decode > "$key"
           chmod 600 "$key"
           chmod +x scripts/sign-extension.sh
           scripts/sign-extension.sh out/plugin.apk out/manifest.json "$key" out/extension.sig
           rm -f "$key"
+
+      # Same check Hub runs at install time, over the exact bytes that are about to be uploaded.
+      - name: Verify the signature
+        run: |
+          chmod +x scripts/verify-extension.sh
+          scripts/verify-extension.sh out/plugin.apk out/manifest.json out/extension.sig
 
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')

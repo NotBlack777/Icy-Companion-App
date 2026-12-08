@@ -13,6 +13,7 @@ is exactly what Hub's **Add extension** screen downloads.
 │       ├── AndroidManifest.xml       intentionally empty of components
 │       └── kotlin/dev/hub/template/TemplateExtension.kt
 ├── scripts/sign-extension.sh         Ed25519-signs the APK and writes extension.sig
+├── scripts/verify-extension.sh       checks a signature the same way Hub does
 ├── gradle/libs.versions.toml         pinned toolchain, same Compose as Hub
 └── .github/workflows/release.yml     tag → build → sign → attach apk + manifest + signature
 ```
@@ -24,34 +25,18 @@ is exactly what Hub's **Add extension** screen downloads.
 2. **Point at the SDK.** `gradle.properties` has a single line:
 
    ```properties
-   hubSdk=com.github.NotBlack777.Icy-Companion-App:hub-sdk:v1.0.0
+   hubSdk=com.github.NotBlack777.Icy-Companion-App:hub-sdk:v1.2.2
    ```
 
-   The trailing segment is the git tag `v1.0.0`, `v` included: JitPack publishes the tag name
+   The trailing segment is the git tag `v1.2.2`, `v` included: JitPack publishes the tag name
    verbatim, so the tag and the coordinate must match exactly. That coordinate is built by JitPack
-   from the Hub repository's `hub-sdk` module at tag `v1.0.0`.
+   from the Hub repository's `hub-sdk` module at tag `v1.2.2`. The Hub repository is public, so no
+   token is needed.
+
    If you work from a Hub fork, push a tag there first and change the owner/repository. JitPack
    builds the module the first time it is requested, so the very first CI run can fail while JitPack
-   is still compiling; re-run it.
-
-   The Hub repository is currently private. The coordinate above only downloads without a token if
-   the SDK artifacts are shared publicly from that private source, or once the repository is public.
-   If you have been given JitPack access instead, add your token once to
-   `$HOME/.gradle/gradle.properties` (never commit it) and use it as the repository username:
-
-   ```properties
-   authToken=AUTHENTICATION_TOKEN
-   ```
-
-   ```kotlin
-   maven {
-       url = uri("https://jitpack.io")
-       credentials { username = providers.gradleProperty("authToken").get() }
-   }
-   ```
-
-   Otherwise CI fails with `401` (no token) or `403` (token cannot see the repository). The Hub
-   repository's `docs/SDK.md` explains all three options.
+   is still compiling; re-run it. If your fork stays private, `docs/SDK.md` in the Hub repository
+   has the token options (`401` means no token, `403` means the token cannot see the repository).
 3. **Rename the extension.** Change `applicationId` and `namespace` in `plugin/build.gradle.kts`, the
    package of `TemplateExtension.kt`, and in `manifest.json` the `id`, `name`, `entryClass` and
    `description`. The `id` is the identity Hub stores; changing it later makes Hub treat the plugin
@@ -65,13 +50,41 @@ is exactly what Hub's **Add extension** screen downloads.
    git push origin v1.0.1
    ```
 
-   The workflow runs `:plugin:assembleRelease`, signs the result, and uploads `plugin.apk`,
-   `manifest.json` and `extension.sig` to the release. In Hub, paste the repository URL on the Add
-   extension screen.
+   The tag and the manifest must agree: tag `v1.0.1` needs `"version": "1.0.1"` in
+   `manifest.json`. The workflow stops before signing when they differ, so a forgotten version bump
+   cannot publish a release that Hub would treat as an update that never arrives.
+
+   The workflow runs `:plugin:assembleRelease`, signs the result, re-checks the signature against
+   the exact files it is about to upload, and attaches `plugin.apk`, `manifest.json` and
+   `extension.sig` to the release. In Hub, paste the repository URL on the Add extension screen, or
+   ask for the repository to be added to `store/store.json`.
 
 A plugin APK is never installed by Android, so it needs no APK keystore. It **does** need the
 detached Ed25519 signature below: Hub refuses to install or update an unsigned release, because the
 signature is how it knows an update comes from the same author.
+
+## Add it to the Store
+
+A pasted repository URL is enough to install your extension in Hub. To make it show up in the
+**Store** tab for everybody, add one entry to `store/store.json` in the Hub repository (see
+`store/README.md`) after the release is published:
+
+```json
+{
+  "name": "Compass",
+  "repo": "NotBlack777/hub-compass",
+  "id": "compass",
+  "icon": "🧭",
+  "author": "NotBlack777",
+  "description": "A live compass driven by the rotation vector sensor.",
+  "addedAt": "2026-12-08"
+}
+```
+
+`repo` is the only required field. Hub installs from that repository's **latest release**, so the
+newest release there must be the extension (one repository per extension). The `id` is optional: Hub
+resolves the real id from the release manifest, and it is what makes the Store show "Installed" for
+the right card.
 
 ## Signing your extension (required)
 
@@ -107,6 +120,17 @@ To sign by hand (a laptop, or a local build):
 ```bash
 scripts/sign-extension.sh out/plugin.apk out/manifest.json ext-signing.pem out/extension.sig
 ```
+
+### Check the signature before you publish
+
+```bash
+scripts/verify-extension.sh out/plugin.apk out/manifest.json out/extension.sig
+```
+
+It rebuilds the signed message from the files on disk, reads the raw key out of `extension.sig` and
+verifies it with OpenSSL, which is the same check Hub performs. `OK` with a fingerprint means Hub
+will accept the three files; any error means Hub would refuse them, usually because the APK or the
+manifest changed after signing. The release workflow runs this between signing and uploading.
 
 ### What exactly is signed
 
@@ -237,5 +261,6 @@ Settings → Developer mode in Hub and install the unsigned release as a first-t
 | `… is not signed` | The release has no `extension.sig`. Sign it with `scripts/sign-extension.sh`, or use Developer mode for a first local install. |
 | `… failed its signature check` | The APK or manifest changed after signing, the signature was made for another version, or the wrong key signed it. Re-sign the exact files you upload. |
 | `… is signed by a different publisher key` | The release uses a new key. Restore the original `ext-signing.pem`, or uninstall the extension so the new key can be approved as a first install. |
+| Workflow stops at "manifest version" | The tag says one version and `manifest.json` says another. Bump `version`, commit, push a new tag. |
 | Plugin opens then shows Hub's error screen | An exception in `onCreate`; the message includes the exception type. |
 | Hub crashed and the plugin is disabled | Two failed launches; open its info sheet and re-enable, or uninstall it. |

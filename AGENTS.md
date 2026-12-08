@@ -272,6 +272,12 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
 - Test result: `:app:testDebugUnitTest` passed (full unit suite, including `AppLockTest`).
 - Untested on a phone: the same as the entry below.
 
+### 2026-12-08 — feature/extension-publishing-kit — Extension publishing kit
+- Changed: the template in `template-extension/` is now usable as-is. Its SDK coordinate points at a tag that exists (`hub-sdk:v1.2.2` instead of the never-tagged `v1.0.0`) and the docs stop calling the Hub repository private (it is public, so JitPack needs no token). The release workflow gained three guards: it stops before the Android build when `EXT_SIGNING_KEY` is missing, fails when the tag (`v1.0.1`) and the manifest `version` disagree so a forgotten bump cannot publish, and re-verifies the signature against the exact files it uploads. New `scripts/verify-extension.sh` runs Hub's own check locally (rebuilds the signed string, reads the raw key out of `extension.sig`, verifies with OpenSSL), and the README documents it plus the `store.json` entry that makes an extension appear in the Store tab.
+- Test result: no Gradle/JDK here, so the app tests were not run and the template itself was not built. What was tested: generated an Ed25519 key with OpenSSL 3.0.13, signed a dummy APK + manifest with `sign-extension.sh`, verified it with the new `verify-extension.sh` (OK, matching fingerprint 3C71 49F1 …), then appended one byte to the APK and confirmed the verifier fails with exit 1. Both scripts pass `bash -n`, and the workflow's 12 steps and 7 run blocks pass a structural check (no empty or mis-indented blocks).
+- Untested on a phone: the first real `v*` tag in a new extension repository, and whether JitPack serves `hub-sdk:v1.2.2` (the sandbox could not reach jitpack.io; the first build may need a retry).
+- NEEDS REVIEW: the kit needs one secret (`EXT_SIGNING_KEY`) and a public repository per extension; neither can be created from code, so the Store's Extensions tab still has no entries. `docs/SDK.md` was renumbered (the old options B/C are now the private-fork options) but no security or install code was touched.
+
 ### 2026-12-07 — review — Advanced mode: removed a stray comment
 - Changed: the `advancedMode` field had been inserted between `developerMode`'s description and `developerMode` itself, so that description was attached to the wrong field. The two descriptions now sit above their own fields. No behaviour change.
 - Test result: `:app:testDebugUnitTest` passed (full unit suite, including `AdvancedModeTest`).

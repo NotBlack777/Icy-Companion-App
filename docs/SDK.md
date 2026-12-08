@@ -3,7 +3,7 @@
 An extension needs one dependency at compile time:
 
 ```kotlin
-compileOnly("com.github.NotBlack777.Icy-Companion-App:hub-sdk:v1.0.0")
+compileOnly("com.github.NotBlack777.Icy-Companion-App:hub-sdk:v1.2.2")
 ```
 
 `compileOnly` is required: the classes already exist inside Hub's process and plugins resolve them
@@ -22,35 +22,27 @@ configurations.matching { it.name.endsWith("RuntimeClasspath") }.configureEach {
 ```
 
 The coordinate is `com.github.<owner>:<repo>:<tag>` with the module after the repository name
-(`hub-sdk`). The last segment is the **git tag as written**, `v1.0.0` in this repository. JitPack
-also tolerates `1.0.0` for a `v1.0.0` tag, but matching the tag exactly is the value that always
+(`hub-sdk`). The last segment is the **git tag as written**, `v1.2.2` in this repository. JitPack
+also tolerates `1.2.2` for a `v1.2.2` tag, but matching the tag exactly is the value that always
 resolves.
 
-## The blocker: the repository is private
+## Where the SDK comes from today
 
-JitPack fetches the repository anonymously from GitHub. For a private repository it gets a 401 and
-the build fails, so `https://jitpack.io/com/github/NotBlack777/Icy-Companion-App/hub-sdk/v1.0.0/`
-does not resolve for anybody. Only the two options below fix that; neither can be done from code.
+JitPack fetches the repository anonymously from GitHub, and `NotBlack777/Icy-Companion-App` is
+public, so the coordinate resolves with no token:
 
-## Option A (recommended): make the repository public
+```
+https://jitpack.io/com/github/NotBlack777/Icy-Companion-App/hub-sdk/v1.2.2/
+```
 
-1. On the phone, in the GitHub mobile site: open the repository → **Settings** → scroll to
-   **Danger Zone** → **Change repository visibility** → **Change to public** → type the repository
-   name to confirm.
-2. Open `https://jitpack.io/#NotBlack777/Icy-Companion-App` and press **Get it** on the latest
-   release (or wait for the first extension build to trigger it).
-3. Confirm the module resolves: open
-   `https://jitpack.io/com/github/NotBlack777/Icy-Companion-App/hub-sdk/v1.0.0/` — a `200` with a
-   file listing means the SDK is consumable.
+A `200` with a file listing means the SDK is consumable. JitPack builds a tag the first time it is
+requested, so the very first download can fail or take a while while it compiles; retry it, and
+re-run the first extension build.
 
-After that the template and every extension build against the SDK with no token. This is the only
-option that keeps "copy the template, push a tag" working, which is the whole point of the
-extension flow. It also makes the SDK's `javadoc`/sources jar downloadable by anyone.
+If the repository is made private again, or you work from a private fork, the two options below
+apply instead. Neither can be done from code.
 
-I have not flipped the visibility setting, and this repository cannot do it: it is a GitHub
-account-level setting that only you can change.
-
-## Option B: keep the repository private and publish to GitHub Packages
+## Option A (private fork): publish to GitHub Packages
 
 GitHub Packages can serve a private Maven repository to anyone who has a token with `read:packages`
 on this repository. Every extension author then needs their own token, so this only makes sense for
@@ -110,13 +102,13 @@ you and people you explicitly invite.
    ```
 
    The JitPack coordinate (`com.github.…`) does not resolve for these artifacts; every extension
-   using Option B needs this line plus the credentials above.
+   using this option needs this line plus the credentials above.
 
 This works, but it moves the "just copy the template" step behind a token for every author, and
 `compileOnly` dependencies are not transitive for consumers unless the same coordinates are
-declared by hand. Prefer Option A.
+declared by hand. Prefer the public repository above.
 
-## Option C: keep it private and use JitPack's authorized access
+## Option B (private fork): JitPack's authorized access
 
 JitPack can build a private repository if you authorize it, and the artifacts then stay private:
 only people with access to the Git repository can download them.
@@ -146,9 +138,10 @@ was supplied, `403` means the token cannot see the repository.
 ### Sharing the SDK publicly while the source stays private
 
 JitPack can also publish the built artifacts publicly for a private repository, without exposing
-the source. Use that if you want `com.github.NotBlack777.Icy-Companion-App:hub-sdk:v1.0.0` to work
+the source. Use that if you want `com.github.NotBlack777.Icy-Companion-App:hub-sdk:v1.2.2` to work
 for extension authors who have no GitHub access and no token: enable the sharing option for the
-artifact on JitPack, keep the repository private, and authors consume it exactly like Option A —
+artifact on JitPack, keep the repository private, and authors consume it exactly like the public
+repository —
 no credentials in their build. Until that is enabled, a private repository means every consumer
 needs the Option C token.
 
@@ -170,7 +163,7 @@ tagged commit: after changing it, push a **new** tag, because JitPack keys build
 
 | Symptom | Cause |
 | --- | --- |
-| `401` from `jitpack.io/...` | Repository is private and JitPack is not authorized (Option A or B). |
-| `Could not find com.github.…:hub-sdk:v1.0.0` | Tag missing on GitHub, tag name differs from the coordinate, or JitPack's first build is still running. |
+| `401` from `jitpack.io/...` | A private fork and JitPack is not authorized (Option A or B below). |
+| `Could not find com.github.…:hub-sdk:v1.2.2` | Tag missing on GitHub, tag name differs from the coordinate, or JitPack's first build is still running. |
 | `Unsupported class file major version` / AGP/SDK errors | `jitpack.yml` missing or not on the tagged commit; retag after adding it. |
 | `Duplicate class dev.hub.sdk.…` in a plugin | The SDK was declared with `implementation` instead of `compileOnly`. |
