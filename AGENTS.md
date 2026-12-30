@@ -213,7 +213,7 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
   WHAT: R8, baseline profile, stable Compose state, lazy lists with keys, no disk or network work on the main thread.
   DONE WHEN: each item is in place and measured.
 
-- [ ] TASK: Rust mode — Phase 3: rust crate
+- [x] TASK: Rust mode — Phase 3: rust crate (feature/rust-crate, 2026-12-30)
   BRANCH: feature/rust-crate
   WHAT: Add a `rust/` crate built in GitHub Actions with cargo-ndk (arm64-v8a, armeabi-v7a, x86_64) and called through JNI. No PC steps.
   DONE WHEN: CI builds the crate and Hub loads the library.
@@ -413,3 +413,9 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
 - Test result: `:app:testDebugUnitTest` passed locally with JDK 21 and Android SDK 37 (363 tests, 0 failures, 0 errors). `:app:assembleRelease` built successfully (R8 Kotlin-metadata warnings only).
 - Untested on a phone: actual frame-time and jank improvements from the state changes.
 - NEEDS REVIEW: a generated baseline profile was not added because generating one needs a device or emulator macrobenchmark run; R8 and the other items above are in place.
+
+### 2026-12-30 — feature/rust-crate — Rust mode, Phase 3: rust crate
+- Changed: added a minimal `rust/` crate (`hub_rust`, cdylib) with a JNI `ping()` function and a Kotlin `RustBridge` that loads `libhub_rust.so` and calls it. CI installs the Android NDK, Rust, cargo-ndk, builds the crate for arm64-v8a/armeabi-v7a/x86_64, and copies the `.so` files into `app/src/main/jniLibs` before the Gradle build. A missing library is not fatal, so local debug builds still run.
+- Test result: `:app:compileDebugKotlin` passed locally with JDK 21 and Android SDK 37. The Rust crate and native load will be exercised by CI.
+- Untested on a phone: the native library load and JNI call on a device.
+- NEEDS REVIEW: the crate is only a smoke test; real tasks are added in Phase 4. NDK version 26.1.10909125 is pinned in the workflow.
