@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -156,7 +157,7 @@ private fun Stepper(
 
     Row(
         modifier = Modifier
-            .height(48.dp)
+            .heightIn(min = 48.dp)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (enabled) 1f else 0.5f), shape)
             .padding(horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -170,7 +171,7 @@ private fun Stepper(
         Box(
             modifier = Modifier
                 .widthIn(min = 60.dp)
-                .height(48.dp)
+                .heightIn(min = 48.dp)
                 .clickable(enabled = enabled) {
                     draft = value.toString()
                     typing = true

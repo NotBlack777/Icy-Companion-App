@@ -105,117 +105,122 @@ fun StoreScreen(
         StoreCatalog.arrange(matched, query, sort, releaseDates)
     }
 
-    Column(
+    // The whole Store is one list with the header as its first item, so on a small screen in
+    // landscape or with a large system font the cards stay reachable instead of being squeezed
+    // under a fixed header.
+    LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(bottom = 110.dp),
     ) {
-        Spacer(Modifier.height(10.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(state.index?.title ?: "Store", fontSize = 34.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    text = "Curated extensions and themes, installed from their sources",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 13.sp,
-                )
-            }
-            IconButton(onClick = onRefresh, enabled = !state.loading) {
-                Icon(Icons.Default.Refresh, contentDescription = "Refresh store")
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StoreFilter.entries.forEach { option ->
-                FilterChip(
-                    selected = option == filter,
-                    onClick = { filter = option },
-                    label = { Text(option.label) },
-                )
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Search the store") },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) {
-                        Icon(Icons.Default.Close, contentDescription = "Clear search")
+        item(key = "store-header") {
+            Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(state.index?.title ?: "Store", fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "Curated extensions and themes, installed from their sources",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 13.sp,
+                        )
+                    }
+                    IconButton(onClick = onRefresh, enabled = !state.loading) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Refresh store")
                     }
                 }
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-        )
 
-        Spacer(Modifier.height(8.dp))
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            StoreSort.entries.forEach { option ->
-                FilterChip(
-                    selected = sort == option,
-                    onClick = { sortId = option.name },
-                    label = { Text(option.label, fontSize = 12.sp) },
+                Spacer(Modifier.height(10.dp))
+
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StoreFilter.entries.forEach { option ->
+                        FilterChip(
+                            selected = option == filter,
+                            onClick = { filter = option },
+                            label = { Text(option.label) },
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("Search the store") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(Icons.Default.Close, contentDescription = "Clear search")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                 )
+
+                Spacer(Modifier.height(8.dp))
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    StoreSort.entries.forEach { option ->
+                        FilterChip(
+                            selected = sort == option,
+                            onClick = { sortId = option.name },
+                            label = { Text(option.label, fontSize = 12.sp) },
+                        )
+                    }
+                }
             }
         }
-
-        Spacer(Modifier.height(12.dp))
 
         when {
-            state.loading -> Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(26.dp))
-            }
-
-            state.error != null -> Card(
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                shape = RoundedCornerShape(16.dp),
-            ) {
-                Column(Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
-                        Spacer(Modifier.size(8.dp))
-                        Text("Store unavailable", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onErrorContainer)
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text(state.error, fontSize = 13.sp, color = MaterialTheme.colorScheme.onErrorContainer)
-                    Spacer(Modifier.height(12.dp))
-                    OutlinedButton(onClick = onRefresh) { Text("Try again") }
+            state.loading -> item(key = "store-loading") {
+                Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(26.dp))
                 }
             }
 
-            visible.isEmpty() -> Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.Center) {
-                Text(
-                    text = when {
-                        entries.isEmpty() -> "The store is empty. Add entries to store/store.json and refresh."
-                        query.isNotBlank() -> "Nothing in the store matches \"${query.trim()}\"."
-                        filter == StoreFilter.EXTENSIONS -> "No extensions in the store yet."
-                        else -> "No themes in the store yet."
-                    },
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 13.sp,
-                )
+            state.error != null -> item(key = "store-error") {
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    Column(Modifier.padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
+                            Spacer(Modifier.size(8.dp))
+                            Text("Store unavailable", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onErrorContainer)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(state.error, fontSize = 13.sp, color = MaterialTheme.colorScheme.onErrorContainer)
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedButton(onClick = onRefresh) { Text("Try again") }
+                    }
+                }
             }
 
-            else -> LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = 110.dp),
-            ) {
-                // The key includes the position because `store.json` is edited by hand: a
-                // repository listed twice used to crash the list with "key was already used".
-                itemsIndexed(visible, key = { index, entry -> "$index:${entry.repo}:${entry.url}" }) { _, entry ->
+            visible.isEmpty() -> item(key = "store-empty") {
+                Box(Modifier.fillMaxWidth().padding(top = 40.dp, start = 12.dp, end = 12.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = when {
+                            entries.isEmpty() -> "The store is empty. Add entries to store/store.json and refresh."
+                            query.isNotBlank() -> "Nothing in the store matches \"${query.trim()}\"."
+                            filter == StoreFilter.EXTENSIONS -> "No extensions in the store yet."
+                            else -> "No themes in the store yet."
+                        },
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 13.sp,
+                    )
+                }
+            }
+
+            else -> itemsIndexed(visible, key = { index, entry -> "$index:${entry.repo}:${entry.url}" }) { _, entry ->
                     if (entry.themeEntry) {
                         ThemeCard(
                             entry = entry,
@@ -238,7 +243,6 @@ fun StoreScreen(
                         )
                     }
                 }
-            }
         }
     }
 }

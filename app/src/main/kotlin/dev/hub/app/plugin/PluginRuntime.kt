@@ -211,7 +211,10 @@ class PluginSession(
         if (disposed) return Result.success(Unit)
         pause()
         disposed = true
-        return runCatching { instance.onDestroy() }
+        val result = runCatching { instance.onDestroy() }
+        // Release the host's handler, sensor streams and coroutine scope even when onDestroy throws.
+        hubContext.dispose()
+        return result
     }
 
     override fun onCached() {

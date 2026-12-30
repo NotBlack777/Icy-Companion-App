@@ -5,11 +5,14 @@ import android.app.KeyguardManager
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -60,31 +63,39 @@ fun LockGate(onUnlocked: () -> Unit) {
     // Ask straight away; the button is there for a refused or cancelled attempt.
     LaunchedEffect(Unit) { ask() }
 
-    Column(
-        modifier = Modifier.fillMaxSize().padding(28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+    // Scrollable so the lock text and button still fit on a small screen in landscape or with a
+    // large system font. The Box centers the column whenever everything fits.
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(28.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Text("🔒", fontSize = 44.sp)
-        Spacer(Modifier.height(12.dp))
-        Text("Hub is locked", fontSize = 22.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = "Use your phone's PIN, pattern or biometrics to continue.",
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
-            textAlign = TextAlign.Center,
-        )
-        problem?.let { message ->
-            Spacer(Modifier.height(10.dp))
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text("🔒", fontSize = 44.sp)
+            Spacer(Modifier.height(12.dp))
+            Text("Hub is locked", fontSize = 22.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
             Text(
-                text = message,
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.error,
+                text = "Use your phone's PIN, pattern or biometrics to continue.",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
                 textAlign = TextAlign.Center,
             )
+            problem?.let { message ->
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = message,
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            Spacer(Modifier.height(18.dp))
+            Button(onClick = { ask() }) { Text("Unlock") }
         }
-        Spacer(Modifier.height(18.dp))
-        Button(onClick = { ask() }) { Text("Unlock") }
     }
 }

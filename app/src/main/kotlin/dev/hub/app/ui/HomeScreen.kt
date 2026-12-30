@@ -11,14 +11,15 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -159,111 +160,123 @@ fun HomeScreen(
         dragOrder = null
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp),
+    // The whole screen is one grid, with the header as a full-width item. On a small screen
+    // in landscape or with a large system font the old fixed header took more height than the
+    // screen and left the tiles clipped; now the header scrolls away with the grid.
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
+        state = gridState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Spacer(Modifier.height(10.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.app_name),
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = when {
-                        extensions.isEmpty() -> "No extensions yet"
-                        filtered.size != extensions.size -> "${filtered.size} of ${extensions.size} shown"
-                        else -> "${extensions.size} installed"
-                    },
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 13.sp,
-                )
-            }
-            if (safeMode) {
-                AssistChip(
-                    onClick = {},
-                    label = { Text("Safe mode") },
-                    leadingIcon = { Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                )
-            }
-        }
-
-        if (updatesAvailable > 0) {
-            Spacer(Modifier.height(10.dp))
-            Button(
-                onClick = onUpdateAll,
-                enabled = !updatingAll,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-            ) {
-                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(if (updatingAll) "Updating…" else "Update all ($updatesAvailable)")
-            }
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Search extensions") },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) {
-                        Icon(Icons.Default.Close, contentDescription = "Clear search")
+        item(key = "home-header", span = { GridItemSpan(maxLineSpan) }) {
+            Column(Modifier.fillMaxWidth()) {
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.app_name),
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = when {
+                                extensions.isEmpty() -> "No extensions yet"
+                                filtered.size != extensions.size -> "${filtered.size} of ${extensions.size} shown"
+                                else -> "${extensions.size} installed"
+                            },
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 13.sp,
+                        )
+                    }
+                    if (safeMode) {
+                        AssistChip(
+                            onClick = {},
+                            label = { Text("Safe mode") },
+                            leadingIcon = { Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        )
                     }
                 }
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-        )
 
-        Spacer(Modifier.height(10.dp))
+                if (updatesAvailable > 0) {
+                    Spacer(Modifier.height(10.dp))
+                    Button(
+                        onClick = onUpdateAll,
+                        enabled = !updatingAll,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (updatingAll) "Updating…" else "Update all ($updatesAvailable)")
+                    }
+                }
 
-        // Filter chips: one tap narrows the grid, and each chip carries the number it will show.
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ExtensionFilter.entries.forEach { option ->
-                val count = ExtensionFilter.count(extensions, option, cachedIds)
-                FilterChip(
-                    selected = filter == option,
-                    onClick = { filterId = option.name },
-                    label = {
-                        Text(
-                            text = if (option == ExtensionFilter.ALL) option.label else "${option.label} $count",
-                            fontSize = 12.sp,
-                        )
+                Spacer(Modifier.height(12.dp))
+
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("Search extensions") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(Icons.Default.Close, contentDescription = "Clear search")
+                            }
+                        }
                     },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                 )
+
+                Spacer(Modifier.height(10.dp))
+
+                // Filter chips: one tap narrows the grid, and each chip carries the number it will show.
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ExtensionFilter.entries.forEach { option ->
+                        val count = ExtensionFilter.count(extensions, option, cachedIds)
+                        FilterChip(
+                            selected = filter == option,
+                            onClick = { filterId = option.name },
+                            label = {
+                                Text(
+                                    text = if (option == ExtensionFilter.ALL) option.label else "${option.label} $count",
+                                    fontSize = 12.sp,
+                                )
+                            },
+                        )
+                    }
+                }
+
+                if (canDrag && draggingId == null) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Long-press a tile to drag it into your order.",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                Spacer(Modifier.height(14.dp))
             }
         }
 
-        if (canDrag && draggingId == null) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "Long-press a tile to drag it into your order.",
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        Spacer(Modifier.height(14.dp))
-
         when {
-            extensions.isEmpty() -> EmptyHub(onAdd = onAdd, modifier = Modifier.fillMaxSize())
-            filtered.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            extensions.isEmpty() -> item(key = "home-empty", span = { GridItemSpan(maxLineSpan) }) {
+                EmptyHub(onAdd = onAdd)
+            }
+            filtered.isEmpty() -> item(key = "home-no-match", span = { GridItemSpan(maxLineSpan) }) {
                 Column(
-                    modifier = Modifier.padding(top = 32.dp, start = 12.dp, end = 12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 20.dp, start = 12.dp, end = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
@@ -284,15 +297,7 @@ fun HomeScreen(
                     }) { Text("Show all") }
                 }
             }
-            else -> LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                state = gridState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 120.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(filtered, key = { it.id }) { extension ->
+            else -> items(filtered, key = { it.id }) { extension ->
                     val dragging = draggingId == extension.id
                     ExtensionTile(
                         extension = extension,
@@ -374,7 +379,6 @@ fun HomeScreen(
                         onMenu = { actionsFor = extension },
                     )
                 }
-            }
         }
     }
 
@@ -625,8 +629,11 @@ private fun ExtensionTile(
     onMenu: () -> Unit,
 ) {
     Card(
+        // A minimum height instead of a fixed aspect ratio: with a large system font the fixed
+        // height was shorter than the name, version and menu button and clipped the bottom row.
         modifier = modifier
-            .aspectRatio(0.94f)
+            .fillMaxWidth()
+            .heightIn(min = 128.dp)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
@@ -643,9 +650,9 @@ private fun ExtensionTile(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
                 .padding(14.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(verticalAlignment = Alignment.Top) {
                 ExtensionGlyph(extension.icon)
@@ -722,12 +729,11 @@ private fun ExtensionTile(
 
 @Composable
 private fun EmptyHub(onAdd: () -> Unit, modifier: Modifier = Modifier) {
-    Box(modifier, contentAlignment = Alignment.TopCenter) {
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(top = 24.dp, bottom = 120.dp),
+                .padding(top = 24.dp, bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             ExtensionGlyph("🧩", size = 76.dp, fontSize = 38)
