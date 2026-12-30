@@ -248,8 +248,15 @@ class ExtensionInstaller(
         )
     }
 
-    /** Installs one of the sample plugins shipped inside Hub's assets. */
-    suspend fun installBundled(apkAssetName: String, manifestText: String): InstalledExtension =
+    /**
+     * Installs one of the sample plugins shipped inside Hub's assets, or replaces a bundled copy
+     * with a newer one when [upgrade] is true. An upgrade only keeps permissions still approved.
+     */
+    suspend fun installBundled(
+        apkAssetName: String,
+        manifestText: String,
+        upgrade: Boolean = false,
+    ): InstalledExtension =
         withContext(Dispatchers.IO) {
             val manifest = parseManifest(manifestText)
             validateOrThrow(manifest, "the bundled samples")
@@ -265,8 +272,18 @@ class ExtensionInstaller(
                 verifyEntryClass(manifest, temp)?.let { problem -> throw HubException(problem) }
 
                 // Bundled samples are inside Hub's own signed APK, so they carry no detached
-                // signature and pin nothing.
-                commit(manifest, temp, manifestText, repo = null, releaseTag = null, publisherKey = null)
+                // signature and pin nothing. An upgrade must find the bundled record still there,
+                // and it is applied like an unattended update so revoked permissions stay revoked.
+                commit(
+                    manifest,
+                    temp,
+                    manifestText,
+                    repo = null,
+                    releaseTag = null,
+                    publisherKey = null,
+                    expectedRecordPresent = upgrade,
+                    unattended = upgrade,
+                )
             } finally {
                 // commit() already deletes the copy it moved into place; this covers the failures
                 // so a fixed-name bundled temp is never left behind. Remote installs keep theirs.

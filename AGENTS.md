@@ -169,6 +169,71 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
   DONE WHEN: Turning on Advanced mode in Settings unlocks and shows all advanced options in one place, and turning it off hides them again without breaking saved settings.
   NOT TO TOUCH: signature checks, key pinning, RootCommandPolicy, RootAuditLog.
 
+- [x] TASK: Master prompt 1 — Phase 1: fixes (fix/phase1-fixes, 2026-12-30)
+  BRANCH: fix/phase1-fixes
+  WHAT: CI release job `needs: build`; bundled extensions upgrade when their manifest version is newer (only bundled copies; removed ones stay removed; revoked permissions stay revoked); auto-update asks for review only for permissions the old manifest did not request; bundle release (not debug) extension APKs; install screen says plugins are not sandboxed and can read the saved token, use Hub's granted permissions and use root if Hub is approved; root check shows the root manager's prompt or a clear reason; in-app updater has a Download button, progress and a verified install.
+  DONE WHEN: all seven points hold, with a test for every logic fix.
+  NOT TOUCH: never weaken signature checks, key pinning or revoke logic.
+
+- [ ] TASK: Master prompt 1 — Phase 2: audit
+  BRANCH: feature/audit-pass
+  WHAT: Audit every screen for crashes, lag, layout breaks (small screens, large font, landscape) and leaks. Fix them and list each in docs/audit. Default to the device's max refresh rate.
+  DONE WHEN: findings are fixed and each is listed in docs/audit.
+
+- [ ] TASK: Master prompt 1 — Phase 3: plugin isolation (design only)
+  BRANCH: docs/plugin-isolation
+  WHAT: Write docs/ISOLATION.md: how to run untrusted plugins in an isolated process (UI, HubContext over IPC, minSdk 26, effect on existing plugins), with options and costs. No code until I approve.
+  DONE WHEN: docs/ISOLATION.md lists the options and their costs.
+
+- [ ] TASK: Master prompt 1 — Phase 4: theme format v2
+  BRANCH: feature/theme-format-v2
+  WHAT: Packs stay DATA ONLY (no code, scripts or remote links); v1 packs must still load. Tokens for EVERY UI element: top bar, bottom bar, cards, buttons, FAB, chips, switches, checkboxes, sliders, text fields, dialogs, bottom sheets, menus, snackbars, progress, lists, dividers, icons, badges, typography (built-in fonts only, size scale), spacing, radius, border, elevation, opacity, press and transition animation. Route all UI through shared themed components; no hard-coded colors or sizes left in screens. Expose the tokens to extensions through hub-sdk, backward compatible. Clamp every value, keep contrast checks, add "Reset to default".
+  DONE WHEN: v1 and v2 packs load, every screen follows the tokens, and tests cover clamping and contrast.
+  NOT TOUCH: hub-sdk/ public API must stay backward compatible.
+
+- [ ] TASK: Master prompt 1 — Phase 5: background effects
+  BRANCH: feature/background-effects
+  WHAT: Add `"effects": []` (max 3 layers): gradient, aurora, particles, snow, rain, stars, bubbles, waves, matrix, grid. Parameters: color, speed, density, opacity. Effects are built into Hub; packs only pick and tune them. Draw in Canvas without recomposing, cap particle counts, pause when off screen, honor reduced motion and battery saver, add an off switch. Ship 6 new themes using them and update docs/THEMES.md.
+  DONE WHEN: 6 new themes use the effects and every limit holds.
+  NOT TOUCH: themes stay data-only.
+
+- [ ] TASK: Master prompt 1 — Phase 6: new extensions
+  BRANCH: feature/new-extensions
+  WHAT: Build from template-extension: Calculator, Unit Converter, Notes, Stopwatch and Timer, QR Scanner and Generator, Flashlight, Sound Meter, Level. Ask for the fewest permissions; follow the active theme. Do two per run. The Hub installs from a repo's latest release, so each extension needs its own repo and signed release. STOP and give me phone steps for creating them, then add each to store/store.json only after its release exists.
+  DONE WHEN: two extensions per run are built, with phone steps for their repos and releases.
+  NOT TOUCH: signature checks, key pinning.
+
+- [ ] TASK: Rust mode — Phase 1: measure first
+  BRANCH: feature/rust-benchmarks
+  WHAT: Run only after master prompt 1 is merged. Add a benchmark screen (startup, frame time and jank, store search, file hashing, effect simulation). Record Kotlin numbers from a release build.
+  DONE WHEN: the benchmark screen exists and the Kotlin numbers are recorded.
+
+- [ ] TASK: Rust mode — Phase 2: fix Kotlin performance
+  BRANCH: feature/kotlin-performance
+  WHAT: R8, baseline profile, stable Compose state, lazy lists with keys, no disk or network work on the main thread.
+  DONE WHEN: each item is in place and measured.
+
+- [ ] TASK: Rust mode — Phase 3: rust crate
+  BRANCH: feature/rust-crate
+  WHAT: Add a `rust/` crate built in GitHub Actions with cargo-ndk (arm64-v8a, armeabi-v7a, x86_64) and called through JNI. No PC steps.
+  DONE WHEN: CI builds the crate and Hub loads the library.
+
+- [ ] TASK: Rust mode — Phase 4: Kotlin and Rust versions
+  BRANCH: feature/rust-task-interfaces
+  WHAT: Define one Kotlin interface per task, with Kotlin and Rust versions: particle/effect simulation, store search and filtering, file hashing. Pass data in batches, never one JNI call per item. Signature, permission and root decisions stay in Kotlin.
+  DONE WHEN: each interface has both versions with batched JNI calls.
+
+- [ ] TASK: Rust mode — Phase 5: Rust mode toggle
+  BRANCH: feature/rust-mode-toggle
+  WHAT: Add a Settings toggle "Rust mode" (off by default). If the library fails to load or a call errors, use Kotlin and show why. After a native crash, turn Rust mode off on next launch.
+  DONE WHEN: the toggle switches engines, falls back to Kotlin with a reason, and resets after a native crash.
+
+- [ ] TASK: Rust mode — Phase 6: parity and benchmarks
+  BRANCH: feature/rust-parity-tests
+  WHAT: Test that both versions give identical results. Show both benchmarks side by side. Remove any Rust part that is not measurably faster and tell me.
+  DONE WHEN: parity tests pass, side-by-side numbers exist, and slower Rust parts are removed.
+  NOT TOUCH: signature, permission and root decisions stay in Kotlin.
+
 <!-- Add new tasks below this line using the template above. -->
 
 ---
@@ -282,3 +347,9 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
 - Changed: the `advancedMode` field had been inserted between `developerMode`'s description and `developerMode` itself, so that description was attached to the wrong field. The two descriptions now sit above their own fields. No behaviour change.
 - Test result: `:app:testDebugUnitTest` passed (full unit suite, including `AdvancedModeTest`).
 - Untested on a phone: the same as the entry below.
+
+### 2026-12-30 — fix/phase1-fixes — Master prompt 1, Phase 1: fixes
+- Changed: `release` in `.github/workflows/build.yml` now has `needs: build`, so a tag never publishes before the debug build and unit tests pass. Bundled samples are copied from `assembleRelease` outputs (`<name>-release-unsigned.apk`) instead of debug APKs. `BundledExtensionInstaller.ensureInstalled()` now runs on every launch: a missing sample is installed only before seeding (so removed ones stay removed), and an installed bundled copy is upgraded when the packed manifest version is newer, never a repo or local install with the same id; the upgrade commits like an unattended update, so revoked permissions stay revoked (new `bundledAction` / `isBundledCopy` helpers). `AutoUpdater` now reads the installed manifest's requested permissions and asks for review only when the new release requests a permission the old manifest did not (or the old manifest cannot be read); a revoked permission stays revoked without forcing review (new `updateNeedsReview`, replaced the unused `canApplyUnattendedPermissions`). The install/update preview warning now says plugins are not sandboxed and can read the saved GitHub token, use Hub's granted permissions and use root if Hub is approved (new `installWarningText`). Already fixed in `main`: Check root runs `su` and shows the manager prompt or the reason, and the in-app updater has a Download button, progress bar, cancel and verified install.
+- Test result: `:app:testDebugUnitTest` passed locally with JDK 21 and Android SDK 37 (326 tests, 0 failures, 0 errors), including the new `BundledUpgradeTest` (7 tests), `InstallWarningTest` (2 tests) and the updated `PinAndAutoUpdatePolicyTest` (13 tests). `:app:assembleDebug` passed and packed `compass-release-unsigned.apk` and `game2048-release-unsigned.apk` as `assets/bundled/*.apk`. The workflow YAML parses, and the release job has `needs: build`.
+- Untested on a phone: the first launch after an update that ships a newer bundled sample, a bundled upgrade with one permission revoked, the new warning text on a small screen, and CI building the release extension APKs.
+- NEEDS REVIEW: an unreadable installed manifest always asks for review. When a bundled sample was removed on a device where seeding never completed (a failed first install), the next launch still installs it, because the flag is only set after a fully successful run.

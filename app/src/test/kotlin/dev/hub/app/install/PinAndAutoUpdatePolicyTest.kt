@@ -33,28 +33,38 @@ class PinAndAutoUpdatePolicyTest {
         assertFalse(canInstallUnattended(null))
     }
 
-    // ---------------------------------------------------------------- permission preservation
+    // ---------------------------------------------------------------- permission review rule
 
     @Test
-    fun `revoke then auto-update stays revoked`() {
+    fun `an unchanged manifest needs no review even after the user revoked a permission`() {
         val approved = listOf("A", "B").filter { it != "B" } // B revoked
-        val requested = listOf("A", "B")
-        assertFalse(canApplyUnattendedPermissions(approved, requested))
-        assertTrue(unattendedGrantedPermissions(approved, requested) == listOf("A"))
+        val oldRequested = listOf("A", "B")
+        assertFalse(updateNeedsReview(oldRequested, listOf("A", "B")))
+        // The unattended commit still keeps only the approved permissions, so B stays revoked.
+        assertTrue(unattendedGrantedPermissions(approved, oldRequested) == listOf("A"))
     }
 
     @Test
-    fun `revoke then update that asks for it needs review`() {
-        val approved = listOf("A")
-        val requested = listOf("A", "B")
-        assertFalse(canApplyUnattendedPermissions(approved, requested))
+    fun `a permission the old manifest did not request needs review`() {
+        assertFalse(updateNeedsReview(listOf("A"), listOf("A")))
+        assertTrue(updateNeedsReview(listOf("A"), listOf("A", "B")))
     }
 
     @Test
-    fun `two revokes then update keeps only survivors`() {
+    fun `an unreadable old manifest needs review`() {
+        assertTrue(updateNeedsReview(null, listOf("A")))
+    }
+
+    @Test
+    fun `permission ids are compared without case or spaces`() {
+        assertFalse(updateNeedsReview(listOf(" Sensors "), listOf("sensors")))
+    }
+
+    @Test
+    fun `two revokes then an unchanged manifest keeps only survivors`() {
         val approved = listOf("A", "B", "C").filter { it != "B" && it != "C" }
         val requested = listOf("A", "B", "C")
-        assertFalse(canApplyUnattendedPermissions(approved, requested))
+        assertFalse(updateNeedsReview(requested, requested))
         assertTrue(unattendedGrantedPermissions(approved, requested) == listOf("A"))
     }
 

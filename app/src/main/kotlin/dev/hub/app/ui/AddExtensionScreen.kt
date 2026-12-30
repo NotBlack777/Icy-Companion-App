@@ -64,6 +64,21 @@ import dev.hub.app.github.HubException
 import dev.hub.app.github.RepoRef
 import dev.hub.sdk.HubPermission
 
+/**
+ * The plain-language warning on every install and update preview. It names what a plugin can
+ * really reach: no sandbox, Hub's saved GitHub token, every permission Hub was granted, and root
+ * when Hub has root approval.
+ */
+internal fun installWarningText(needsRoot: Boolean): String = buildString {
+    append("Hub does not sandbox extensions: a plugin runs inside Hub's process. ")
+    append("It can read the GitHub token saved in Hub, use every permission you granted to Hub, ")
+    append("and use root if you approved root for Hub. ")
+    if (needsRoot) {
+        append("This one also asks for superuser, which means full control of your device. ")
+    }
+    append("Only install repositories you trust.")
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddExtensionScreen(
@@ -431,13 +446,7 @@ private fun PreviewCard(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = buildString {
-                            append("Hub does not sandbox extensions: a plugin shares Hub's process and can read app-private data. ")
-                            if (needsRoot) {
-                                append("This one also asks for superuser, which means full control of your device. ")
-                            }
-                            append("Only install repositories you trust.")
-                        },
+                        text = installWarningText(needsRoot),
                         fontSize = 12.sp,
                         color = if (needsRoot) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                     )

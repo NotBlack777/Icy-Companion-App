@@ -186,16 +186,19 @@ val hasReleaseSigning = releaseKeystore != null &&
 val ci = providers.environmentVariable("CI").map { it == "true" }.orElse(false)
 
 // The bundled samples are real plugin APKs built by their own modules, then packed into Hub's
-// assets. On first launch Hub installs them through the exact same pipeline a GitHub download
+// assets. They are release builds (not debug), so no debug flag or debug-only code is shipped
+// inside Hub. On first launch Hub installs them through the exact same pipeline a GitHub download
 // uses, so the plugin path is exercised by every install of Hub.
 val bundledSamples = listOf("compass", "game2048")
 
 val copyBundledExtensions = tasks.register<Copy>("copyBundledExtensions") {
-    dependsOn(bundledSamples.map { ":extensions:$it:assembleDebug" })
+    dependsOn(bundledSamples.map { ":extensions:$it:assembleRelease" })
     into(layout.buildDirectory.dir("generated/bundledAssets/bundled"))
     bundledSamples.forEach { name ->
         val module = project(":extensions:$name")
-        from(module.layout.buildDirectory.file("outputs/apk/debug/$name-debug.apk")) {
+        // Extension modules have no signing config, so AGP names the release output "-unsigned".
+        // That is fine: Hub never installs these files with Android, it loads them itself.
+        from(module.layout.buildDirectory.file("outputs/apk/release/$name-release-unsigned.apk")) {
             rename { "$name.apk" }
         }
         from(module.layout.projectDirectory.file("manifest.json")) {
