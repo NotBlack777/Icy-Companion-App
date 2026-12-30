@@ -1,5 +1,6 @@
 package dev.hub.app.install
 
+import dev.hub.app.data.ExtensionManifest
 import dev.hub.app.data.ExtensionRepository
 import dev.hub.app.data.InstalledExtension
 import dev.hub.app.data.SettingsRepository
@@ -24,9 +25,10 @@ internal fun canInstallUnattended(publisher: VerifiedPublisher?): Boolean = publ
  * Applies extension updates without the review screen.
  *
  * It runs when Hub starts, at most once per [CHECK_INTERVAL_MS], and only when the "Auto-update
- * extensions" switch is on. Safe mode turns it off completely. An update that would add a
- * permission is never applied silently: the extension keeps its UPDATE badge, so the normal
- * preview screen shows the new access first.
+ * extensions" switch is on. Safe mode turns it off completely. An update that requests a
+ * permission the installed manifest did not ask for is never applied silently: the extension
+ * keeps its UPDATE badge, so the normal preview screen shows the new access first. A permission
+ * the user revoked stays revoked and does not by itself force a review.
  *
  * Signatures are checked by [ExtensionInstaller] exactly as in the manual flow. A release that is
  * unsigned, badly signed or signed by a new key is never applied here: it is reported as needing
@@ -37,6 +39,8 @@ class AutoUpdater(
     private val settings: SettingsRepository,
     private val installer: ExtensionInstaller,
     private val repository: ExtensionRepository,
+    /** The manifest of the installed release, or null when it is missing or unreadable. */
+    private val installedManifest: (String) -> ExtensionManifest? = { null },
 ) {
 
     data class Summary(
@@ -91,7 +95,8 @@ class AutoUpdater(
                     continue
                 }
                 val pending = installer.prepare(repo, updating = extension)
-                if (!extension.permissions.containsAll(pending.manifest.permissionIds)) {
+                val oldRequested = installedManifest(extension.id)?.permissionIds
+                if (updateNeedsReview(oldRequested, pending.manifest.permissionIds)) {
                     // New access needs the user's eyes, so leave the badge for the manual flow.
                     pending.apkFile.delete()
                     repository.setLatestVersion(extension.id, version)
@@ -150,9 +155,17 @@ internal fun updateAllMessage(summary: AutoUpdater.Summary): String = when {
 internal fun autoUpdateEligible(extension: InstalledExtension): Boolean =
     extension.enabled && extension.autoUpdate
 
-/** True when every permission the update asks for is still approved, so it can be applied silently. */
-internal fun canApplyUnattendedPermissions(approved: List<String>, requested: List<String>): Boolean =
-    approved.containsAll(requested)
+/**
+ * True when an update requests a permission the installed manifest did not ask for, so the user
+ * must review it first. A revoked permission does not count as new: it stays revoked through the
+ * unattended commit and does not block the update. An unreadable old manifest ([oldRequested] is
+ * null) always asks for review, because Hub cannot tell what is new.
+ */
+internal fun updateNeedsReview(oldRequested: List<String>?, newRequested: List<String>): Boolean {
+    if (oldRequested == null) return true
+    val old = oldRequested.map { it.trim().lowercase() }.toSet()
+    return newRequested.any { it.trim().lowercase() !in old }
+}
 
 /** Permissions an unattended update may keep: only those still approved and still requested. */
 internal fun unattendedGrantedPermissions(approved: List<String>, requested: List<String>): List<String> =

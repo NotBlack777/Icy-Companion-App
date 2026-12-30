@@ -100,7 +100,7 @@ class AppContainer(app: Application) {
     val cache = ExtensionCache(runtime) { cacheLimitBytes() }
     val sessionMarker = PluginSessionMarker(File(storage.root, ".session"))
     val bundled = BundledExtensionInstaller(app, settings, installer, registry, json)
-    val autoUpdater = AutoUpdater(settings, installer, registry)
+    val autoUpdater = AutoUpdater(settings, installer, registry) { id -> installedManifest(id) }
     val appUpdates = AppUpdateChecker(github)
     val updateNotifier = AppUpdateNotifier(app)
     val appUpdateInstaller = AppUpdateInstaller(app, github)
