@@ -1,0 +1,11 @@
+{
+  "id": "stopwatch",
+  "name": "Stopwatch & Timer",
+  "version": "1.0.0",
+  "icon": "⏱️",
+  "entryClass": "dev.hub.extensions.stopwatch.StopwatchExtension",
+  "permissions": [],
+  "author": "NotBlack777",
+  "description": "A stopwatch with laps and a countdown timer with presets. Works offline, follows the active Hub theme and asks for no permissions.",
+  "minHubVersion": "1.0.0"
+}

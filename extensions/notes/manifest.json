@@ -1,0 +1,11 @@
+{
+  "id": "notes",
+  "name": "Notes",
+  "version": "1.0.0",
+  "icon": "📝",
+  "entryClass": "dev.hub.extensions.notes.NotesExtension",
+  "permissions": [],
+  "author": "NotBlack777",
+  "description": "Simple offline notes: write, edit and delete, saved in Hub's private storage. Follows the active Hub theme and asks for no permissions.",
+  "minHubVersion": "1.0.0"
+}
