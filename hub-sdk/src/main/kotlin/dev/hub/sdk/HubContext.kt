@@ -20,6 +20,12 @@ interface HubContext {
     /** Sensor access, the only sensor API a plugin needs. */
     val sensors: HubSensors
 
+    /**
+     * The active Hub theme (colors, shapes, type, spacing, motion). Extensions may read this to
+     * match Hub's look; it is optional and older hosts return [HubTheme.Default].
+     */
+    val theme: HubTheme get() = HubTheme.Default
+
     /** Private storage for this plugin: `<filesDir>/extensions/<id>/`. Survives restarts. */
     val filesDir: File
 

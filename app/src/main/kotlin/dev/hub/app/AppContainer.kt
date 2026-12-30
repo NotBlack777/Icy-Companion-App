@@ -96,7 +96,14 @@ class AppContainer(app: Application) {
     val store = StoreRepository(github, settings, json)
     val storeTrust = StoreTrustLoader(github, json)
     val themePacks = ThemePackRepository(github)
-    val runtime = PluginRuntime(app, storage, permissions, root, json, usageLog)
+    val runtime = PluginRuntime(app, storage, permissions, root, json, usageLog) {
+        val nightMask = app.resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK
+        dev.hub.app.theme.hubThemeFor(
+            currentSettings,
+            nightMask == android.content.res.Configuration.UI_MODE_NIGHT_YES,
+        )
+    }
     val cache = ExtensionCache(runtime) { cacheLimitBytes() }
     val sessionMarker = PluginSessionMarker(File(storage.root, ".session"))
     val bundled = BundledExtensionInstaller(app, settings, installer, registry, json)

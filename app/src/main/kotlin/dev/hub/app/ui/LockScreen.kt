@@ -1,5 +1,7 @@
 package dev.hub.app.ui
 
+import dev.hub.app.ui.theme.*
+
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.Context
@@ -69,33 +71,33 @@ fun LockGate(onUnlocked: () -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(28.dp),
+            .padding(hubDp(28)),
         contentAlignment = Alignment.Center,
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("🔒", fontSize = 44.sp)
-            Spacer(Modifier.height(12.dp))
-            Text("Hub is locked", fontSize = 22.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
+            Text("🔒", fontSize = hubSp(44))
+            Spacer(Modifier.height(hubDp(12)))
+            Text("Hub is locked", fontSize = hubSp(22), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            Spacer(Modifier.height(hubDp(6)))
             Text(
                 text = "Use your phone's PIN, pattern or biometrics to continue.",
-                fontSize = 13.sp,
+                fontSize = hubSp(13),
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
                 textAlign = TextAlign.Center,
             )
             problem?.let { message ->
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(hubDp(10)))
                 Text(
                     text = message,
-                    fontSize = 12.sp,
+                    fontSize = hubSp(12),
                     color = MaterialTheme.colorScheme.error,
                     textAlign = TextAlign.Center,
                 )
             }
-            Spacer(Modifier.height(18.dp))
-            Button(onClick = { ask() }) { Text("Unlock") }
+            Spacer(Modifier.height(hubDp(18)))
+            HubButton(onClick = { ask() }) { Text("Unlock") }
         }
     }
 }

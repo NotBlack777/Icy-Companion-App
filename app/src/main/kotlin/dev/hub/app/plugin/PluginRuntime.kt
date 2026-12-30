@@ -23,6 +23,7 @@ class PluginRuntime(
     private val root: RootManager,
     private val json: Json,
     private val usageLog: PermissionUsageLog,
+    private val themeProvider: () -> dev.hub.sdk.HubTheme = { dev.hub.sdk.HubTheme.Default },
 ) {
 
     sealed interface OpenResult {
@@ -93,6 +94,7 @@ class PluginRuntime(
             cacheDir = storage.pluginCacheDir(extension.id),
             usageLog = usageLog,
             onClose = onClose,
+            themeProvider = themeProvider,
         )
 
         val session = PluginSession(extension, instance, hubContext)

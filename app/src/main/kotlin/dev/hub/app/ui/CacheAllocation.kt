@@ -1,5 +1,7 @@
 package dev.hub.app.ui
 
+import dev.hub.app.ui.theme.*
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -76,38 +78,29 @@ fun MemoryAllocation(
     // Anything saved elsewhere (Auto being turned on, a restore) wins over the local value.
     LaunchedEffect(limitMb) { value = limitMb }
 
-    Column(modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
+    Column(modifier.fillMaxWidth().padding(horizontal = hubDp(14), vertical = hubDp(12))) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Memory allocation", fontSize = 14.sp)
+            Text("Memory allocation", fontSize = hubSp(14))
             Spacer(Modifier.weight(1f))
             Text(
                 text = if (enabled) "you set it" else "automatic",
-                fontSize = 11.sp,
+                fontSize = hubSp(11),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(hubDp(4)))
 
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Slider(
+            HubSlider(
                 value = value.toFloat(),
                 onValueChange = { raw -> value = CacheLimits.snapMb(raw.roundToInt()) },
                 onValueChangeFinished = { onCommit(value) },
                 valueRange = CacheLimits.MIN_MB.toFloat()..CacheLimits.MAX_MB.toFloat(),
                 steps = SLIDER_STEPS,
                 enabled = enabled,
-                colors = SliderDefaults.colors(
-                    thumbColor = MaterialTheme.colorScheme.primary,
-                    activeTrackColor = MaterialTheme.colorScheme.primary,
-                    inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    // The locked state uses one flat neutral so it reads as "off", not broken.
-                    disabledThumbColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                    disabledActiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.20f),
-                    disabledInactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
-                ),
                 modifier = Modifier.weight(1f),
             )
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(hubDp(10)))
             Stepper(
                 enabled = enabled,
                 value = value,
@@ -128,15 +121,15 @@ fun MemoryAllocation(
             )
         }
 
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(hubDp(6)))
         Text(
             text = "${CacheLimits.MIN_MB} to ${CacheLimits.MAX_MB} MB in ${CacheLimits.STEP_MB} MB steps. " +
                 "Tap the number to type it.",
-            fontSize = 11.sp,
+            fontSize = hubSp(11),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(hubDp(12)))
         UsageBar(usedBytes = usedBytes, limitMb = limitMb)
     }
 }
@@ -153,13 +146,13 @@ private fun Stepper(
     var draft by remember { mutableStateOf("") }
     var hadFocus by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(hubDp(14))
 
     Row(
         modifier = Modifier
-            .heightIn(min = 48.dp)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (enabled) 1f else 0.5f), shape)
-            .padding(horizontal = 2.dp),
+            .heightIn(min = hubDp(48))
+            .border(hubDp(1), MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (enabled) 1f else 0.5f), shape)
+            .padding(horizontal = hubDp(2)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ArrowButton(
@@ -170,8 +163,8 @@ private fun Stepper(
 
         Box(
             modifier = Modifier
-                .widthIn(min = 60.dp)
-                .heightIn(min = 48.dp)
+                .widthIn(min = hubDp(60))
+                .heightIn(min = hubDp(48))
                 .clickable(enabled = enabled) {
                     draft = value.toString()
                     typing = true
@@ -184,7 +177,7 @@ private fun Stepper(
                     onValueChange = { raw -> draft = raw.filter { it.isDigit() }.take(3) },
                     singleLine = true,
                     textStyle = TextStyle(
-                        fontSize = 17.sp,
+                        fontSize = hubSp(17),
                         fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -199,7 +192,7 @@ private fun Stepper(
                         typing = false
                     }),
                     modifier = Modifier
-                        .width(52.dp)
+                        .width(hubDp(52))
                         .focusRequester(focusRequester)
                         .onFocusChanged { focus ->
                             if (focus.isFocused) {
@@ -217,15 +210,15 @@ private fun Stepper(
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
                         text = "$value",
-                        fontSize = 17.sp,
+                        fontSize = hubSp(17),
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.5f),
                     )
                     Text(
                         text = " MB",
-                        fontSize = 10.sp,
+                        fontSize = hubSp(10),
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.5f),
-                        modifier = Modifier.padding(bottom = 3.dp),
+                        modifier = Modifier.padding(bottom = hubDp(3)),
                     )
                 }
             }
@@ -246,11 +239,11 @@ private fun ArrowButton(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    IconButton(onClick = onClick, enabled = enabled) {
-        Icon(
+    HubIconButton(onClick = onClick, enabled = enabled) {
+        HubIcon(
             imageVector = icon,
             contentDescription = description,
-            modifier = Modifier.width(22.dp).height(22.dp),
+            modifier = Modifier.width(hubDp(22)).height(hubDp(22)),
             tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 0.85f else 0.3f),
         )
     }
@@ -266,25 +259,25 @@ private fun UsageBar(usedBytes: Long, limitMb: Int) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = "Cached: approx. ${formatBytes(usedBytes)}",
-                fontSize = 11.sp,
+                fontSize = hubSp(11),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(hubDp(8)))
             Text(
                 text = "/ Limit: approx. $limitMb MB",
-                fontSize = 11.sp,
+                fontSize = hubSp(11),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
             )
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(hubDp(6)))
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(8.dp)
+                .height(hubDp(8))
                 .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(50)),
         ) {
             if (fraction > 0f) {
