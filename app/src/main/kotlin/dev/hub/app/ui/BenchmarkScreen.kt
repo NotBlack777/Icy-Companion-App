@@ -28,6 +28,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.hub.app.AppContainer
 import dev.hub.app.data.BenchmarkEngine
+import dev.hub.app.performance.KotlinEffectTask
+import dev.hub.app.performance.KotlinHashTask
+import dev.hub.app.performance.KotlinStoreSearchTask
+import dev.hub.app.performance.RustEffectTask
+import dev.hub.app.performance.RustHashTask
+import dev.hub.app.performance.RustStoreSearchTask
 import dev.hub.app.data.BenchmarkResult
 import dev.hub.app.data.StoreEntry
 import dev.hub.app.data.StoreSort
@@ -35,6 +41,7 @@ import dev.hub.app.ui.theme.HubCard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.system.measureTimeMillis
 import androidx.compose.runtime.withFrameNanos
 
 /** A small screen that runs and shows Kotlin baseline numbers for Rust mode later. */
@@ -136,6 +143,37 @@ fun BenchmarkScreen(container: AppContainer, onBack: () -> Unit) {
                         BenchmarkEngine.effectSimulation(60, 3, 0.7f, container.currentSettings.rustMode)
                     }
                     results.add(BenchmarkResult("Effect simulation", ms, "60 frames, 3 layers, density 0.7"))
+                    running = false
+                }
+            },
+        )
+
+        BenchmarkButton(
+            title = "Compare Kotlin and Rust (side by side)",
+            enabled = !running,
+            onClick = {
+                running = true
+                scope.launch {
+                    withContext(Dispatchers.Default) {
+                        val input = ByteArray(8 * 1024 * 1024)
+                        val kotlinHashMs = measureTimeMillis { KotlinHashTask.sha256(input) }
+                        val rustHashMs = measureTimeMillis { RustHashTask.sha256(input) }
+                        results.add(BenchmarkResult("File hashing (Kotlin)", kotlinHashMs, "8 MB"))
+                        results.add(BenchmarkResult("File hashing (Rust)", rustHashMs, "8 MB"))
+
+                        val entries = List(10_000) { i ->
+                            StoreEntry(name = "Extension $i", author = "Author ${i % 100}", repo = "owner/repo-$i", description = "description $i")
+                        }
+                        val kotlinSearchMs = measureTimeMillis { KotlinStoreSearchTask.search(entries, "extension 500", StoreSort.NAME) }
+                        val rustSearchMs = measureTimeMillis { RustStoreSearchTask.search(entries, "extension 500", StoreSort.NAME) }
+                        results.add(BenchmarkResult("Store search (Kotlin)", kotlinSearchMs, "10,000 entries, 1 run"))
+                        results.add(BenchmarkResult("Store search (Rust)", rustSearchMs, "10,000 entries, 1 run"))
+
+                        val kotlinEffectMs = measureTimeMillis { KotlinEffectTask.run(60, 3, 0.7f) }
+                        val rustEffectMs = measureTimeMillis { RustEffectTask.run(60, 3, 0.7f) }
+                        results.add(BenchmarkResult("Effect simulation (Kotlin)", kotlinEffectMs, "60 frames, 3 layers"))
+                        results.add(BenchmarkResult("Effect simulation (Rust)", rustEffectMs, "60 frames, 3 layers"))
+                    }
                     running = false
                 }
             },

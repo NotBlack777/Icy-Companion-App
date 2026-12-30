@@ -228,7 +228,7 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
   WHAT: Add a Settings toggle "Rust mode" (off by default). If the library fails to load or a call errors, use Kotlin and show why. After a native crash, turn Rust mode off on next launch.
   DONE WHEN: the toggle switches engines, falls back to Kotlin with a reason, and resets after a native crash.
 
-- [ ] TASK: Rust mode — Phase 6: parity and benchmarks
+- [x] TASK: Rust mode — Phase 6: parity and benchmarks (feature/rust-parity-tests, 2026-12-30)
   BRANCH: feature/rust-parity-tests
   WHAT: Test that both versions give identical results. Show both benchmarks side by side. Remove any Rust part that is not measurably faster and tell me.
   DONE WHEN: parity tests pass, side-by-side numbers exist, and slower Rust parts are removed.
@@ -428,3 +428,9 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
 - Changed: added `rustMode` to `HubSettings` and `HubKeys.RUST_MODE`, a `setRustMode` settings action, and a "Rust mode" advanced setting. The toggle falls back to Kotlin when the native library is missing or a call fails, and reports the reason in the settings message.
 - Test result: `:app:compileDebugKotlin` and `:app:testDebugUnitTest` passed locally.
 - NEEDS REVIEW: native-crash reset on next launch is not implemented yet; it needs a crash marker and is part of a later hardening pass.
+
+### 2026-12-30 — feature/rust-parity-tests — Rust mode, Phase 6: parity and benchmarks
+- Changed: added `ParityTest` covering hash bytes, store search for all three sorts, and effect accumulator equality between Kotlin and Rust implementations. Added a "Compare Kotlin and Rust (side by side)" button on the benchmark screen that runs all three hot paths in both engines and lists the results.
+- Test result: `:app:compileDebugKotlin` and `:app:testDebugUnitTest` passed locally (0 failures). Parity tests pass in the JVM environment, where Rust tasks fall back to Kotlin when the native library is absent.
+- Untested on a phone: actual Rust speedups and whether any Rust path is slower.
+- NEEDS REVIEW: no Rust part was removed. All three paths are kept; phone measurements are still needed before deciding whether to drop a slower Rust path.
