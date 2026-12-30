@@ -2,6 +2,7 @@ package dev.hub.app
 
 import android.app.ActivityManager
 import android.app.Application
+import android.os.SystemClock
 import android.content.Context
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
@@ -129,7 +130,15 @@ class AppContainer(app: Application) {
     /** True once Hub's startup work (crash-strike check, bundled samples, root probe) is done. */
     val startupComplete: StateFlow<Boolean> = _startupComplete.asStateFlow()
 
+    private val startupStartedAt = SystemClock.elapsedRealtime()
+    private val _startupDurationMs = MutableStateFlow<Long?>(null)
+    /** Elapsed milliseconds from container creation to startup completion. */
+    val startupDurationMs: StateFlow<Long?> = _startupDurationMs.asStateFlow()
+
     fun markStartupComplete() {
+        if (_startupDurationMs.value == null) {
+            _startupDurationMs.value = SystemClock.elapsedRealtime() - startupStartedAt
+        }
         _startupComplete.value = true
     }
 
