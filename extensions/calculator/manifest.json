@@ -1,0 +1,11 @@
+{
+  "id": "calculator",
+  "name": "Calculator",
+  "version": "1.0.0",
+  "icon": "🧮",
+  "entryClass": "dev.hub.extensions.calculator.CalculatorExtension",
+  "permissions": [],
+  "author": "NotBlack777",
+  "description": "A fast calculator with percent, sign flip and backspace. Works offline, follows the active Hub theme and asks for no permissions.",
+  "minHubVersion": "1.0.0"
+}
