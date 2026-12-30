@@ -9,7 +9,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -17,8 +16,19 @@ import androidx.compose.ui.graphics.Color
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlinx.coroutines.delay
 
-private const val TWO_PI = (2.0 * PI).toFloat()
+internal const val TWO_PI = (2.0 * PI).toFloat()
+
+/** Seconds for one full drift loop; slow enough that the glows seem almost still. */
+internal const val BACKDROP_PERIOD_SECONDS = 42f
+
+/** The backdrop redraws about 12 times a second; the rest of the time nothing runs. */
+internal const val BACKDROP_TICK_MS = 83L
+
+/** Moves the drift angle forward by [elapsedSeconds], wrapping around one full loop. */
+internal fun advanceBackdropDrift(current: Float, elapsedSeconds: Float): Float =
+    (current + elapsedSeconds.coerceAtLeast(0f) * TWO_PI / BACKDROP_PERIOD_SECONDS) % TWO_PI
 
 /**
  * The ambient layer behind Hub's content: a solid background, plus three very slow, low-contrast
@@ -35,19 +45,18 @@ fun HubBackdrop(enabled: Boolean, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     // The full-screen glows are the most expensive thing Hub draws, so they move at ~12 updates a
     // second instead of every frame. A 42 second drift looks identical either way, and the savings
-    // go to scrolling and animations.
+    // go to scrolling and animations. A timed loop (not withFrameNanos) is important here: the
+    // old frame loop asked the display for a new frame on every vsync, which kept the screen at
+    // its maximum refresh rate even while Hub sat idle.
     val drift = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
-        var last = withFrameNanos { it }
-        var pending = 0f
+        var last = System.nanoTime()
         while (true) {
-            val now = withFrameNanos { it }
-            pending += (now - last) / 1_000_000_000f
+            delay(BACKDROP_TICK_MS)
+            val now = System.nanoTime()
+            val elapsed = ((now - last) / 1_000_000_000f).coerceAtLeast(0f)
             last = now
-            if (pending >= 1f / 12f) {
-                drift.floatValue = (drift.floatValue + pending * TWO_PI / 42f) % TWO_PI
-                pending = 0f
-            }
+            drift.floatValue = advanceBackdropDrift(drift.floatValue, elapsed)
         }
     }
 

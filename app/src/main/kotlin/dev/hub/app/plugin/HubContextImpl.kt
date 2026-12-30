@@ -21,6 +21,7 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
@@ -115,6 +116,18 @@ class HubContextImpl(
 
     override fun close() {
         mainHandler.post { if (active) onClose() }
+    }
+
+    /**
+     * Stops everything this host owns once its plugin session is closed: pending callbacks are
+     * dropped, sensor streams are released and background work (root results, usage writes) is
+     * cancelled. Without this a destroyed session kept its callback and coroutine scope alive.
+     */
+    internal fun dispose() {
+        active = false
+        sensorBridge.pause()
+        scope.cancel()
+        mainHandler.removeCallbacksAndMessages(null)
     }
 
     override fun isPermissionGranted(permission: HubPermission): Boolean {
