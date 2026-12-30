@@ -13,15 +13,14 @@ class AdvancedModeTest {
     }
 
     @Test
-    fun `advanced entries leave their own page while the mode is off`() {
-        val hiddenWhileOff = SettingsCatalog.inCategory(SettingsCategory.EXTENSIONS, advancedMode = false)
-            .map { it.id }
-        val shownWhileOn = SettingsCatalog.inCategory(SettingsCategory.EXTENSIONS, advancedMode = true)
-            .map { it.id }
-        assertFalse("security.developer" in hiddenWhileOff)
-        assertTrue("security.developer" in shownWhileOn)
-        // A normal switch is always there.
-        assertTrue("security.safe-mode" in hiddenWhileOff)
+    fun `advanced entries live on the advanced page only`() {
+        SettingsCategory.entries.filter { it != SettingsCategory.ADVANCED }.forEach { category ->
+            val page = SettingsCatalog.inCategory(category, advancedMode = true).map { it.id }
+            assertFalse("$category duplicates an advanced entry", "security.developer" in page)
+            assertFalse("$category duplicates an advanced entry", "network.token" in page)
+        }
+        // A normal switch stays on its own page either way.
+        assertTrue("security.safe-mode" in SettingsCatalog.inCategory(SettingsCategory.EXTENSIONS, advancedMode = false).map { it.id })
     }
 
     @Test

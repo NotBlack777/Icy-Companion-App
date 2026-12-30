@@ -23,4 +23,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "hub-soundmeter"
+include(":hub-sdk")
 include(":plugin")

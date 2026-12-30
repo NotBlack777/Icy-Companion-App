@@ -182,8 +182,22 @@ fun StoreScreen(
 
         when {
             state.loading -> item(key = "store-loading") {
-                Box(Modifier.fillMaxWidth().padding(top = hubDp(40)), contentAlignment = Alignment.Center) {
-                    HubCircularProgress(strokeWidth = hubDp(2), modifier = Modifier.size(hubDp(26)))
+                // A small card with a word of context, so a slow connection looks busy instead of
+                // like a blank page.
+                HubCard(
+                    modifier = Modifier.fillMaxWidth().padding(top = hubDp(8)),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = RoundedCornerShape(hubDp(16)),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(hubDp(18)),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        HubCircularProgress(strokeWidth = hubDp(2), modifier = Modifier.size(hubDp(22)))
+                        Spacer(Modifier.size(hubDp(12)))
+                        Text("Loading the store…", fontSize = hubSp(13), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
 

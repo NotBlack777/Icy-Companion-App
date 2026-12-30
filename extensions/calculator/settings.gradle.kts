@@ -23,4 +23,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "hub-calculator"
+include(":hub-sdk")
 include(":plugin")

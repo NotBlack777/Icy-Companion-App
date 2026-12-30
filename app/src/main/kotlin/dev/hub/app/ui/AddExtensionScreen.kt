@@ -7,11 +7,11 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -114,46 +114,46 @@ fun AddExtensionScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = hubDp(16), vertical = hubDp(8)),
         ) {
-            // Fades between fetch, review and result so the install flow does not snap.
-            Crossfade(targetState = state.phase, label = "install-phase") { phase ->
-                when (phase) {
-                    InstallState.Phase.IDLE -> Intro(
-                        url = url,
-                        developerMode = developerMode,
-                        onUrlChange = { url = it },
-                        onFetch = { onFetch(url) },
-                        onPrepareLocal = onPrepareLocal,
-                    )
+            // One phase at a time, drawn straight into the scrolling column. A Crossfade here
+            // measured its two panes inside the unbounded scroll height and collapsed them on top
+            // of each other, which is what made the Add extension screen unreadable.
+            when (state.phase) {
+                InstallState.Phase.IDLE -> Intro(
+                    url = url,
+                    developerMode = developerMode,
+                    onUrlChange = { url = it },
+                    onFetch = { onFetch(url) },
+                    onPrepareLocal = onPrepareLocal,
+                )
 
-                    InstallState.Phase.LOADING -> LoadingCard("Fetching the latest release…")
+                InstallState.Phase.LOADING -> LoadingCard("Fetching the latest release…")
 
-                    InstallState.Phase.PREVIEW -> state.pending?.let { pending ->
-                        PreviewCard(
-                            pending = pending,
-                            acknowledged = acknowledged,
-                            onAcknowledgedChange = { acknowledged = it },
-                            onInstall = onInstall,
-                            onCancel = onDismiss,
-                        )
-                    }
-
-                    InstallState.Phase.INSTALLING -> LoadingCard("Installing ${state.pending?.manifest?.name ?: "extension"}…")
-
-                    InstallState.Phase.DONE -> state.installed?.let { extension ->
-                        SuccessCard(
-                            extension = extension,
-                            onOpen = { onOpenInstalled(extension) },
-                            onDone = onDismiss,
-                        )
-                    }
-
-                    InstallState.Phase.ERROR -> ErrorCard(
-                        message = state.error ?: "Something went wrong.",
-                        onRetry = { if (url.isNotBlank()) onFetch(url) },
-                        onDismiss = onDismiss,
-                        canRetry = url.isNotBlank(),
+                InstallState.Phase.PREVIEW -> state.pending?.let { pending ->
+                    PreviewCard(
+                        pending = pending,
+                        acknowledged = acknowledged,
+                        onAcknowledgedChange = { acknowledged = it },
+                        onInstall = onInstall,
+                        onCancel = onDismiss,
                     )
                 }
+
+                InstallState.Phase.INSTALLING -> LoadingCard("Installing ${state.pending?.manifest?.name ?: "extension"}…")
+
+                InstallState.Phase.DONE -> state.installed?.let { extension ->
+                    SuccessCard(
+                        extension = extension,
+                        onOpen = { onOpenInstalled(extension) },
+                        onDone = onDismiss,
+                    )
+                }
+
+                InstallState.Phase.ERROR -> ErrorCard(
+                    message = state.error ?: "Something went wrong.",
+                    onRetry = { if (url.isNotBlank()) onFetch(url) },
+                    onDismiss = onDismiss,
+                    canRetry = url.isNotBlank(),
+                )
             }
         }
     }
@@ -184,20 +184,31 @@ private fun Intro(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         fontSize = hubSp(13),
     )
-    Spacer(Modifier.height(hubDp(16)))
+    Spacer(Modifier.height(hubDp(14)))
+    // The label sits above the field instead of floating inside it, so it never collides with the
+    // Paste button or a long link at a large font size.
+    Text(
+        text = "Repository or Hub link",
+        fontSize = hubSp(12),
+        fontWeight = FontWeight.Medium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(Modifier.height(hubDp(6)))
     HubTextField(
         value = url,
         onValueChange = onUrlChange,
         modifier = Modifier.fillMaxWidth(),
-        label = { Text("Repository or Hub link") },
         placeholder = { Text("https://github.com/owner/hub-extension") },
         singleLine = true,
         shape = RoundedCornerShape(hubDp(14)),
         trailingIcon = {
             val clipboard = LocalClipboardManager.current
-            HubTextButton(onClick = {
-                clipboard.getText()?.text?.trim()?.takeIf { it.isNotEmpty() }?.let(onUrlChange)
-            }) { Text("Paste") }
+            HubTextButton(
+                onClick = {
+                    clipboard.getText()?.text?.trim()?.takeIf { it.isNotEmpty() }?.let(onUrlChange)
+                },
+                contentPadding = PaddingValues(horizontal = hubDp(8), vertical = hubDp(4)),
+            ) { Text("Paste", fontSize = hubSp(12), maxLines = 1) }
         },
     )
     Spacer(Modifier.height(hubDp(16)))

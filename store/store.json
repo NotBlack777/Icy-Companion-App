@@ -32,6 +32,15 @@
       "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/bubble-reef.json"
     },
     {
+      "name": "Calculator",
+      "author": "NotBlack777",
+      "type": "extension",
+      "repo": "NotBlack777/hub-calculator",
+      "icon": "🧮",
+      "description": "A fast calculator with percent, sign flip and backspace.",
+      "addedAt": "2026-12-30"
+    },
+    {
       "name": "Catppuccin Mocha",
       "author": "NotBlack777",
       "type": "theme",
@@ -92,6 +101,15 @@
       "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/dracula-night.json"
     },
     {
+      "name": "Flashlight",
+      "author": "NotBlack777",
+      "type": "extension",
+      "repo": "NotBlack777/hub-flashlight",
+      "icon": "🔦",
+      "description": "Turn the device flashlight on and off.",
+      "addedAt": "2026-12-30"
+    },
+    {
       "name": "Forest Pine",
       "author": "NotBlack777",
       "type": "theme",
@@ -120,6 +138,15 @@
       "description": "Crisp icy blue and white, very clean.",
       "addedAt": "2026-12-08",
       "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/ice-glacier.json"
+    },
+    {
+      "name": "Level",
+      "author": "NotBlack777",
+      "type": "extension",
+      "repo": "NotBlack777/hub-level",
+      "icon": "📐",
+      "description": "A bubble level using the device sensors.",
+      "addedAt": "2026-12-30"
     },
     {
       "name": "Matrix Rain",
@@ -182,6 +209,15 @@
       "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/nord-frost.json"
     },
     {
+      "name": "Notes",
+      "author": "NotBlack777",
+      "type": "extension",
+      "repo": "NotBlack777/hub-notes",
+      "icon": "📝",
+      "description": "Simple offline notes: write, edit and delete, saved in Hub's private storage.",
+      "addedAt": "2026-12-30"
+    },
+    {
       "name": "Ocean Depth",
       "author": "NotBlack777",
       "type": "theme",
@@ -200,6 +236,15 @@
       "description": "Warm off-white pages with a brown ink accent.",
       "addedAt": "2026-12-06",
       "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/paper.json"
+    },
+    {
+      "name": "QR Scanner & Generator",
+      "author": "NotBlack777",
+      "type": "extension",
+      "repo": "NotBlack777/hub-qr",
+      "icon": "📷",
+      "description": "Scan QR codes with the camera and generate a QR code from text.",
+      "addedAt": "2026-12-30"
     },
     {
       "name": "Rainy Night",
@@ -252,6 +297,15 @@
       "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/solarized-daylight.json"
     },
     {
+      "name": "Sound Meter",
+      "author": "NotBlack777",
+      "type": "extension",
+      "repo": "NotBlack777/hub-soundmeter",
+      "icon": "🔊",
+      "description": "Measure sound level with the microphone.",
+      "addedAt": "2026-12-30"
+    },
+    {
       "name": "Starfield",
       "author": "NotBlack777",
       "type": "theme",
@@ -260,6 +314,15 @@
       "description": "Deep space with twinkling stars and a violet haze.",
       "addedAt": "2026-12-30",
       "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/starfield.json"
+    },
+    {
+      "name": "Stopwatch & Timer",
+      "author": "NotBlack777",
+      "type": "extension",
+      "repo": "NotBlack777/hub-stopwatch",
+      "icon": "⏱️",
+      "description": "A stopwatch with laps and a countdown timer with presets.",
+      "addedAt": "2026-12-30"
     },
     {
       "name": "Sunset Ember",
@@ -280,6 +343,15 @@
       "description": "Midnight blue city glow with a calm blue accent.",
       "addedAt": "2026-12-08",
       "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/tokyo-night.json"
+    },
+    {
+      "name": "Unit Converter",
+      "author": "NotBlack777",
+      "type": "extension",
+      "repo": "NotBlack777/hub-unit-converter",
+      "icon": "📐",
+      "description": "Convert length, weight, temperature and volume units.",
+      "addedAt": "2026-12-30"
     },
     {
       "name": "Vaporwave",

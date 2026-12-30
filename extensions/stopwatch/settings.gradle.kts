@@ -23,4 +23,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "hub-stopwatch"
+include(":hub-sdk")
 include(":plugin")

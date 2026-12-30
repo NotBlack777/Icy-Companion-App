@@ -23,4 +23,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "hub-qr"
+include(":hub-sdk")
 include(":plugin")

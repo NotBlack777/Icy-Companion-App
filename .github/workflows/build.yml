@@ -267,8 +267,10 @@ jobs:
           body: |
             Hub ${{ github.ref_name }}
 
-            Install `app-release.apk` on Android 8.0 or newer. The bundled Compass and 2048
-            extensions are installed automatically on first launch.
+            Install `app-release.apk` on Android 8.0 or newer. Hub bundles 10 extensions
+            (Compass, 2048, Calculator, Unit Converter, Notes, Stopwatch & Timer, QR Scanner &
+            Generator, Flashlight, Sound Meter and Level); they install automatically on first
+            launch. The Store also lists them with signed releases from their own repositories.
 
             - Size: `${{ env.APK_SIZE }}` bytes
             - SHA-256: `${{ env.APK_SHA256 }}`

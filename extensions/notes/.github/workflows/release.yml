@@ -41,6 +41,16 @@ jobs:
           chmod +x gradlew
           ./gradlew :plugin:assembleRelease --stacktrace
 
+      - name: Check the tag matches the manifest version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          version=$(python3 -c "import json;print(json.load(open('manifest.json'))['version'])")
+          tag="${GITHUB_REF_NAME#v}"
+          if [ "$version" != "$tag" ]; then
+            echo "::error::Tag v$tag does not match manifest version $version. Bump manifest.json first."
+            exit 1
+          fi
+
       - name: Collect release assets
         run: |
           mkdir -p out

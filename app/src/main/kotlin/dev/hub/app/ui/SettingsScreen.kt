@@ -220,7 +220,9 @@ fun SettingsScreen(
                 onOpenEntry = { entry ->
                     query = ""
                     focusId = entry.id
-                    openCategoryId = entry.category.name
+                    // Advanced switches live on the Advanced page only, so a search hit opens
+                    // that page instead of a category page that no longer shows them.
+                    openCategoryId = if (entry.advanced) SettingsCategory.ADVANCED.name else entry.category.name
                 },
             )
         } else {
@@ -534,8 +536,8 @@ private fun CategoryPane(
     onBack: () -> Unit,
     onFocusShown: () -> Unit,
 ) {
-    val entries = remember(category, page.settings.advancedMode) {
-        SettingsCatalog.inCategory(category, page.settings.advancedMode)
+    val rows = remember(category, page.settings.advancedMode) {
+        SettingsCatalog.rows(category, page.settings.advancedMode)
     }
     val listState = rememberLazyListState()
 
@@ -543,42 +545,43 @@ private fun CategoryPane(
     // coming back to this page later does not scroll again.
     LaunchedEffect(focusId) {
         if (focusId.isBlank()) return@LaunchedEffect
-        val index = entries.indexOfFirst { it.id == focusId }
+        val index = rows.indexOfFirst { it.entry.id == focusId }
         if (index >= 0) listState.scrollToItem(index)
         delay(1_500)
         onFocusShown()
     }
 
     Column(Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = hubDp(6), end = hubDp(16), top = hubDp(6)),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            HubIconButton(onClick = onBack) {
-                HubIcon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back to settings",
-                    tint = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            Text(
-                text = category.title,
-                fontSize = hubSp(22),
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        // The same top bar as Add extension and the benchmark screen, so the back arrow and title
+        // line up on every pushed page instead of being hand-placed.
+        HubTopBar(
+            title = category.title,
+            onBack = onBack,
+            modifier = Modifier.fillMaxWidth(),
+        )
 
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = hubDp(16), end = hubDp(16), top = hubDp(4), bottom = hubDp(120)),
+            contentPadding = PaddingValues(start = hubDp(16), end = hubDp(16), top = hubDp(2), bottom = hubDp(120)),
             verticalArrangement = Arrangement.spacedBy(hubDp(8)),
         ) {
-            itemsIndexed(entries, key = { _, entry -> entry.id }, contentType = { _, _ -> "setting" }) { _, entry ->
-                SettingsCard(highlighted = entry.id == focusId) {
-                    EntryContent(entry = entry, page = page)
+            itemsIndexed(rows, key = { _, row -> row.entry.id }, contentType = { _, row ->
+                if (row.heading != null) "group+setting" else "setting"
+            }) { _, row ->
+                Column(Modifier.fillMaxWidth()) {
+                    row.heading?.let { heading ->
+                        Text(
+                            text = heading,
+                            fontSize = hubSp(12),
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = hubDp(4), top = hubDp(10), bottom = hubDp(6)),
+                        )
+                    }
+                    SettingsCard(highlighted = row.entry.id == focusId) {
+                        EntryContent(entry = row.entry, page = page)
+                    }
                 }
             }
         }
@@ -976,10 +979,11 @@ private fun ThemePackRow(
                 )
             }
         }
+        // Same button footprint for both states so the row height and the delete icon line up.
         if (applied) {
-            Text("Applied", fontSize = hubSp(11), color = themeColor(pack.colors.textSecondary))
+            HubOutlinedButton(onClick = {}, enabled = false) { Text("Applied") }
         } else {
-            HubTextButton(onClick = onApply) { Text("Apply", color = themeColor(pack.colors.accent)) }
+            HubOutlinedButton(onClick = onApply) { Text("Apply", color = themeColor(pack.colors.accent)) }
         }
         HubIconButton(onClick = onRemove) {
             HubIcon(
@@ -2060,7 +2064,6 @@ private fun SettingsCategory.icon(): ImageVector = when (this) {
     SettingsCategory.CACHE -> Icons.Default.List
     SettingsCategory.NETWORK -> Icons.Default.Lock
     SettingsCategory.EXTENSIONS -> Icons.Default.Warning
-    SettingsCategory.PERMISSIONS -> Icons.Default.CheckCircle
     SettingsCategory.SECURITY -> Icons.Default.Lock
     SettingsCategory.ADVANCED -> Icons.Default.List
     SettingsCategory.UPDATER -> Icons.Default.Refresh

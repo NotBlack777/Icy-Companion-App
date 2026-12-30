@@ -5,8 +5,8 @@ import java.io.File
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -97,21 +97,24 @@ class NewExtensionsRun4Test {
     }
 
     @Test
-    fun `run 4 extensions stay out of the store until a signed release exists`() {
+    fun `extensions are listed in the store with their release repository`() {
         val root = repoRoot()
         val store = json.parseToJsonElement(File(root, "store/store.json").readText()).jsonObject
         val entries = store["extensions"]?.jsonArray ?: throw AssertionError("store has no extensions")
-        val text = entries.joinToString("\n") { it.jsonObject.toString() }
+        val repos = entries.mapNotNull { it.jsonObject["repo"]?.jsonPrimitive?.content }
         for ((folder, _, _) in expected) {
-            val manifest = manifest(root, folder)
-            assertFalse(
-                "${manifest.name} must only be added to the store after its signed release exists",
-                text.contains(manifest.entryClass) ||
-                    text.contains("\"repo\": \"NotBlack777/hub-$folder\""),
+            val manifest = json.decodeFromString(
+                ExtensionManifest.serializer(),
+                File(root, "extensions/$folder/manifest.json").readText(),
             )
+            val entry = entries.firstOrNull { it.jsonObject["name"]?.jsonPrimitive?.content == manifest.name }
+                ?: throw AssertionError("${manifest.name} is missing from the store")
+            val repo = entry.jsonObject["repo"]?.jsonPrimitive?.content.orEmpty()
+            assertTrue("${manifest.name} needs an owner/repo", repo.startsWith("NotBlack777/hub-"))
+            assertEquals(manifest.icon, entry.jsonObject["icon"]?.jsonPrimitive?.content)
         }
-        assertFalse(text.contains("NotBlack777/hub-calculator"))
-        assertFalse(text.contains("NotBlack777/hub-qr"))
-        assertTrue(entries.isNotEmpty())
+        assertTrue(repos.size >= 8)
+        // The store still lists every theme pack too.
+        assertTrue(entries.count { it.jsonObject["type"]?.jsonPrimitive?.content == "theme" } >= 29)
     }
 }
