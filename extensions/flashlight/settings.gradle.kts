@@ -23,4 +23,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "hub-flashlight"
+include(":hub-sdk")
 include(":plugin")

@@ -23,4 +23,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "hub-notes"
+include(":hub-sdk")
 include(":plugin")

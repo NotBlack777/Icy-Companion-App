@@ -69,4 +69,34 @@ class SettingsCatalogTest {
     fun `the search result limit is honoured`() {
         assertTrue(SettingsCatalog.search("e", limit = 3).size <= 3)
     }
+
+    @Test
+    fun `every normal setting lives in exactly one category page and has a group`() {
+        val normal = SettingsCatalog.entries.filter { !it.advanced }
+        val pages = SettingsCategory.entries.filter { it != SettingsCategory.ADVANCED }
+        pages.forEach { category ->
+            val ids = SettingsCatalog.inCategory(category).map { it.id }
+            assertEquals("$category lists a setting twice", ids.size, ids.distinct().size)
+            SettingsCatalog.inCategory(category).forEach { entry ->
+                assertTrue("${entry.id} has no group heading", entry.group.isNotBlank())
+            }
+        }
+        val listed = pages.flatMap { SettingsCatalog.inCategory(it).map { entry -> entry.id } }
+        assertEquals(normal.map { it.id }.sorted(), listed.sorted())
+        // Root switches belong to Security only; they never show up on another page.
+        assertTrue("security.root" in SettingsCatalog.inCategory(SettingsCategory.SECURITY).map { it.id })
+        assertTrue("security.root" !in SettingsCatalog.inCategory(SettingsCategory.UPDATER).map { it.id })
+        assertTrue("security.root" !in SettingsCatalog.inCategory(SettingsCategory.EXTENSIONS).map { it.id })
+    }
+
+    @Test
+    fun `groups split a category into readable sections`() {
+        val rows = SettingsCatalog.rows(SettingsCategory.UPDATER)
+        val headings = rows.mapNotNull { it.heading }
+        assertEquals(listOf("Version", "Automatic checks", "Check now"), headings)
+        // The heading is attached to the first row of the group, not repeated on every card.
+        assertEquals("updater.version", rows.first().entry.id)
+        assertEquals("Version", rows.first().heading)
+        assertTrue(rows.drop(1).none { it.entry.id == "updater.auto" && it.heading != null })
+    }
 }

@@ -23,4 +23,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "hub-unit-converter"
+include(":hub-sdk")
 include(":plugin")

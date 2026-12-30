@@ -107,7 +107,7 @@ private fun LoadingScreen() {
             HubCircularProgress(color = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(hubDp(12)))
             Text(
-                text = "Loading...",
+                text = "Setting up extensions…",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
             )
