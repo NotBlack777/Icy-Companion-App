@@ -1,5 +1,6 @@
 package dev.hub.app.data
 
+import androidx.compose.runtime.Immutable
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
@@ -35,6 +36,7 @@ enum class HubPalette {
     }
 }
 
+@Immutable
 data class HubSettings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val palette: HubPalette = HubPalette.AURORA,

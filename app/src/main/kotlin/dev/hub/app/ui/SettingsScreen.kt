@@ -283,7 +283,7 @@ fun SettingsScreen(
                     Text("No extension has run a root command.", fontSize = hubSp(13))
                 } else {
                     LazyColumn(Modifier.heightIn(max = hubDp(380))) {
-                        items(rootLog) { entry ->
+                        items(rootLog, key = { "${it.timestamp}:${it.extensionId}:${it.exitCode}" }) { entry ->
                             Column(Modifier.padding(vertical = hubDp(6))) {
                                 Text(
                                     text = "${entry.extensionName} · exit ${entry.exitCode}",
