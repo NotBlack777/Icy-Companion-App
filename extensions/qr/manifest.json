@@ -1,0 +1,11 @@
+{
+  "id": "qr",
+  "name": "QR Scanner & Generator",
+  "version": "1.0.0",
+  "icon": "📷",
+  "entryClass": "dev.hub.extensions.qr.QrExtension",
+  "permissions": ["camera"],
+  "author": "NotBlack777",
+  "description": "Scan QR codes with the camera and generate a QR code from text. Works offline and follows the active Hub theme. Asks for the camera permission.",
+  "minHubVersion": "1.0.0"
+}

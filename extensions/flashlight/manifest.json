@@ -1,0 +1,11 @@
+{
+  "id": "flashlight",
+  "name": "Flashlight",
+  "version": "1.0.0",
+  "icon": "🔦",
+  "entryClass": "dev.hub.extensions.flashlight.FlashlightExtension",
+  "permissions": ["camera"],
+  "author": "NotBlack777",
+  "description": "Turn the device flashlight on and off. Works offline and follows the active Hub theme. Asks for the camera permission only to control the torch.",
+  "minHubVersion": "1.0.0"
+}
