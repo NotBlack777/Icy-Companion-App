@@ -84,6 +84,8 @@ data class HubSettings(
     val extensionRefreshRates: Map<String, RefreshRateMode> = emptyMap(),
     /** The small frames-per-second pill. Off by default. */
     val showFps: Boolean = false,
+    /** Off by default. Uses the Rust crate for the three hot paths when it is available. */
+    val rustMode: Boolean = false,
     /** Checks GitHub for a newer Hub release at most once a day when Hub starts. */
     val appAutoCheck: Boolean = true,
     /** Posts a system notification when a newer Hub release is found. */
@@ -139,6 +141,7 @@ class SettingsRepository(
                 refreshRate = RefreshRateMode.fromId(prefs[HubKeys.REFRESH_RATE]),
                 extensionRefreshRates = decodeRates(prefs[HubKeys.EXTENSION_REFRESH_RATES]),
                 showFps = prefs[HubKeys.SHOW_FPS] ?: false,
+                rustMode = prefs[HubKeys.RUST_MODE] ?: false,
                 appAutoCheck = prefs[HubKeys.APP_AUTO_CHECK] ?: true,
                 appUpdateNotifications = prefs[HubKeys.APP_UPDATE_NOTIFICATIONS] ?: true,
                 rootLastGranted = prefs[HubKeys.ROOT_LAST_GRANTED] ?: false,
@@ -250,6 +253,7 @@ class SettingsRepository(
         store.edit { it[HubKeys.REFRESH_RATE] = mode.name }
 
     suspend fun setShowFps(enabled: Boolean) = store.edit { it[HubKeys.SHOW_FPS] = enabled }
+    suspend fun setRustMode(enabled: Boolean) = store.edit { it[HubKeys.RUST_MODE] = enabled }
 
     /**
      * Saves one extension's own refresh rate, or removes the override when [mode] is null so the

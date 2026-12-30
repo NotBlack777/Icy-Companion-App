@@ -347,6 +347,7 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                                 developerMode = vm::setDeveloperMode,
                                 refreshRate = vm::setRefreshRate,
                                 showFps = vm::setShowFps,
+                                rustMode = vm::setRustMode,
                                 cacheAuto = vm::setCacheAuto,
                                 cacheLimit = vm::setCacheLimit,
                                 cacheChoice = vm::setCacheChoice,

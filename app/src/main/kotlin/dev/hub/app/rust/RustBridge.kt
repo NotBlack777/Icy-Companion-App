@@ -1,9 +1,5 @@
 package dev.hub.app.rust
 
-/**
- * Loads the Rust crate built in CI and exposes its JNI calls. A missing library is not fatal:
- * Phase 5 turns this into a user-facing Rust mode toggle with a Kotlin fallback.
- */
 object RustBridge {
 
     @Volatile
@@ -26,16 +22,24 @@ object RustBridge {
     @JvmStatic
     external fun ping(): String
 
-    /** Returns the native reply, or null when the library is unavailable or the call fails. */
+    @JvmStatic
+    external fun sha256(input: ByteArray): ByteArray
+
+    @JvmStatic
+    external fun storeSearch(
+        names: Array<String>,
+        authors: Array<String>,
+        repos: Array<String>,
+        descriptions: Array<String>,
+        addedAt: Array<String>,
+        releaseDates: Array<String>,
+        query: String,
+        sort: Int,
+    ): IntArray
+
+    @JvmStatic
+    external fun effectSimulation(iterations: Int, layers: Int, density: Float): Double
+
     fun safePing(): String? =
-        if (!loaded) {
-            null
-        } else {
-            try {
-                ping()
-            } catch (error: Throwable) {
-                loadError = error.toString()
-                null
-            }
-        }
+        if (!loaded) null else try { ping() } catch (e: Throwable) { loadError = e.toString(); null }
 }

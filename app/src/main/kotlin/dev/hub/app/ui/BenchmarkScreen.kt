@@ -102,7 +102,7 @@ fun BenchmarkScreen(container: AppContainer, onBack: () -> Unit) {
                         StoreEntry(name = "Extension $i", author = "Author ${i % 100}", repo = "owner/repo-$i", description = "description $i")
                     }
                     val ms = withContext(Dispatchers.Default) {
-                        BenchmarkEngine.storeSearch(entries, "extension 500", 100)
+                        BenchmarkEngine.storeSearch(entries, "extension 500", 100, container.currentSettings.rustMode)
                     }
                     results.add(BenchmarkResult("Store search", ms, "10,000 entries, 100 runs"))
                     running = false
@@ -117,7 +117,7 @@ fun BenchmarkScreen(container: AppContainer, onBack: () -> Unit) {
                 running = true
                 scope.launch {
                     val ms = withContext(Dispatchers.Default) {
-                        BenchmarkEngine.hashFile(8 * 1024 * 1024)
+                        BenchmarkEngine.hashFile(8 * 1024 * 1024, container.currentSettings.rustMode)
                     }
                     val throughput = if (ms > 0) (8192.0 / ms).let { "%.0f".format(it) } else "n/a"
                     results.add(BenchmarkResult("File hashing", ms, "8 MB, $throughput MB/s"))
@@ -133,7 +133,7 @@ fun BenchmarkScreen(container: AppContainer, onBack: () -> Unit) {
                 running = true
                 scope.launch {
                     val ms = withContext(Dispatchers.Default) {
-                        BenchmarkEngine.effectSimulation(60, 3, 0.7f)
+                        BenchmarkEngine.effectSimulation(60, 3, 0.7f, container.currentSettings.rustMode)
                     }
                     results.add(BenchmarkResult("Effect simulation", ms, "60 frames, 3 layers, density 0.7"))
                     running = false
