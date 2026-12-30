@@ -6,6 +6,7 @@ import dev.hub.app.data.HubPalette
 import dev.hub.app.data.InstalledExtension
 import dev.hub.app.data.RefreshRateMode
 import dev.hub.app.data.ThemeMode
+import dev.hub.app.theme.ThemePack
 
 /**
  * Every callback the Settings screens can trigger, kept in one object so the category pages do
@@ -20,9 +21,13 @@ class SettingsActions(
     val resetTheme: () -> Unit,
     val removeThemePack: (String) -> Unit,
     val backgroundEffects: (Boolean) -> Unit,
+    /** Validates and saves an in-app theme customizer draft as the applied theme. */
+    val saveCustomTheme: (ThemePack) -> Unit,
     val autoUpdate: (Boolean) -> Unit,
     val appAutoCheck: (Boolean) -> Unit,
     val appUpdateNotifications: (Boolean) -> Unit,
+    /** Also check pre-releases (beta and debug builds) for Hub updates. */
+    val appUpdateBeta: (Boolean) -> Unit,
     val checkAppUpdate: () -> Unit,
     val downloadAppUpdate: () -> Unit,
     val cancelAppDownload: () -> Unit,

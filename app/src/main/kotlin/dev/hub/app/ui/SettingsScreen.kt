@@ -125,7 +125,17 @@ import dev.hub.app.root.canAskAgain
 import dev.hub.app.root.followUp
 import dev.hub.app.root.headline
 import dev.hub.app.root.rootCheckDetailsText
+import dev.hub.app.theme.ButtonTokens
+import dev.hub.app.theme.CardTokens
+import dev.hub.app.theme.EffectSpec
+import dev.hub.app.theme.EffectTypes
+import dev.hub.app.theme.RadiusTokens
+import dev.hub.app.theme.SpacingTokens
+import dev.hub.app.theme.ThemeBorder
+import dev.hub.app.theme.ThemeColors
 import dev.hub.app.theme.ThemePack
+import dev.hub.app.theme.ThemeShape
+import dev.hub.app.theme.ThemeTokens
 import dev.hub.app.theme.themeColor
 import dev.hub.app.ui.settings.SettingEntry
 import dev.hub.app.ui.settings.SettingsActions
@@ -600,6 +610,7 @@ private fun EntryContent(entry: SettingEntry, page: SettingsPage) {
         "appearance.theme" -> ThemeEntry(page)
         "appearance.palette" -> PaletteEntry(page)
         "appearance.theme-packs" -> ThemePacksEntry(page)
+        "appearance.custom" -> ThemeCustomizerEntry(page)
         "appearance.backdrop" -> SwitchRow(
             title = "Ambient background",
             subtitle = "Slow glows or theme-pack effects behind the screens. Turn off to save battery.",
@@ -663,7 +674,7 @@ private fun EntryContent(entry: SettingEntry, page: SettingsPage) {
         "extensions.installed" -> InstalledListEntry(page)
         "extensions.restore" -> SettingRow(
             title = "Restore bundled samples",
-            subtitle = "Reinstall Compass and 2048 if you removed them.",
+            subtitle = "Reinstall the 10 built-in extensions (Compass, 2048, Calculator, Notes and more) if you removed some.",
         ) {
             HubTextButton(onClick = page.actions.restoreSamples) { Text("Restore") }
         }
@@ -750,6 +761,13 @@ private fun EntryContent(entry: SettingEntry, page: SettingsPage) {
         )
 
         "updater.notifications" -> AppUpdateNotificationEntry(page)
+
+        "updater.beta" -> SwitchRow(
+            title = "Include beta and debug builds",
+            subtitle = "When on, Check for updates also looks at GitHub pre-releases (beta and debug builds) and picks the newest one above this version.",
+            checked = page.settings.appUpdateBeta,
+            onCheckedChange = page.actions.appUpdateBeta,
+        )
 
         "updater.check" -> AppUpdateCheckEntry(page)
 
@@ -971,6 +989,287 @@ private fun ThemePackRow(
                 modifier = Modifier.size(hubDp(20)),
             )
         }
+    }
+}
+
+private fun initialThemeDraft(settings: HubSettings): ThemePack {
+    val active = settings.activeThemePack
+    if (active != null) {
+        // Keep the chosen look, but let colors derive from the base colors again so editing one
+        // color cannot collide with old derived token colors that were saved with the pack.
+        return ThemePack(
+            name = "Custom",
+            author = "You",
+            version = "1.0.0",
+            dark = active.dark,
+            format = 2,
+            colors = active.colors,
+            shape = active.shape,
+            border = active.border,
+            tokens = ThemeTokens(
+                typography = active.tokens.typography,
+                spacing = SpacingTokens(scale = active.tokens.spacing.scale),
+                card = CardTokens(radius = active.shape.cardRadius, borderWidth = active.border.width),
+                button = ButtonTokens(radius = active.shape.buttonRadius),
+                radius = RadiusTokens(card = active.shape.cardRadius, button = active.shape.buttonRadius),
+            ),
+            effects = active.effects,
+        )
+    }
+    return ThemePack(
+        name = "Custom",
+        author = "You",
+        version = "1.0.0",
+        dark = true,
+        format = 2,
+        colors = ThemeColors(
+            background = "#0A1020",
+            surface = "#111A2E",
+            card = "#16213A",
+            text = "#E6ECF7",
+            textSecondary = "#A3B2CC",
+            accent = "#6FA8FF",
+            onAccent = "#06121F",
+        ),
+        shape = ThemeShape(cardRadius = 16, buttonRadius = 12),
+        border = ThemeBorder(width = 1),
+        tokens = ThemeTokens(
+            card = CardTokens(radius = 16, borderWidth = 1),
+            button = ButtonTokens(radius = 12),
+            radius = RadiusTokens(card = 16, button = 12),
+        ),
+    )
+}
+
+/**
+ * The in-app theme builder: colors, corners, border, font, text and spacing size, plus up to three
+ * background effect layers. Saving runs the same validator as Store packs, so a bad color or a
+ * low-contrast pair is refused with a plain reason instead of breaking the screens.
+ */
+@Composable
+private fun ThemeCustomizerEntry(page: SettingsPage) {
+    var draft by remember(page.settings.activeThemePackId) {
+        mutableStateOf(initialThemeDraft(page.settings))
+    }
+
+    fun setCardRadius(radius: Int) {
+        draft = draft.copy(
+            shape = draft.shape.copy(cardRadius = radius),
+            tokens = draft.tokens.copy(
+                card = draft.tokens.card.copy(radius = radius),
+                radius = draft.tokens.radius.copy(card = radius),
+            ),
+        )
+    }
+    fun setButtonRadius(radius: Int) {
+        draft = draft.copy(
+            shape = draft.shape.copy(buttonRadius = radius),
+            tokens = draft.tokens.copy(
+                button = draft.tokens.button.copy(radius = radius),
+                radius = draft.tokens.radius.copy(button = radius),
+            ),
+        )
+    }
+    fun setBorderWidth(width: Int) {
+        draft = draft.copy(
+            border = draft.border.copy(width = width),
+            tokens = draft.tokens.copy(card = draft.tokens.card.copy(borderWidth = width)),
+        )
+    }
+    fun setEffect(index: Int, updated: EffectSpec) {
+        draft = draft.copy(
+            effects = draft.effects.mapIndexed { i, effect -> if (i == index) updated else effect },
+        )
+    }
+
+    Column(Modifier.padding(horizontal = hubDp(14), vertical = hubDp(12))) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Customize theme", fontSize = hubSp(14), fontWeight = FontWeight.Medium)
+            Spacer(Modifier.weight(1f))
+            HubTextButton(onClick = { page.actions.resetTheme() }) { Text("Reset to default") }
+        }
+        Spacer(Modifier.height(hubDp(2)))
+        Text(
+            "Build your own theme: colors, corners, border, font, text and spacing size, and up to 3 background effects. Save to apply it everywhere; extensions follow it too.",
+            fontSize = hubSp(11),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        Text("Base", fontSize = hubSp(12), fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = hubDp(12)))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(hubDp(8))) {
+            listOf(true to "Dark", false to "Light").forEach { (dark, label) ->
+                HubFilterChip(
+                    selected = draft.dark == dark,
+                    onClick = { draft = draft.copy(dark = dark) },
+                    label = { Text(label) },
+                )
+            }
+        }
+
+        Text("Colors", fontSize = hubSp(12), fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = hubDp(12)))
+        ColorField("Background", draft.colors.background) { value ->
+            draft = draft.copy(colors = draft.colors.copy(background = value))
+        }
+        ColorField("Surface", draft.colors.surface) { value ->
+            draft = draft.copy(colors = draft.colors.copy(surface = value))
+        }
+        ColorField("Card", draft.colors.card) { value ->
+            draft = draft.copy(colors = draft.colors.copy(card = value))
+        }
+        ColorField("Text", draft.colors.text) { value ->
+            draft = draft.copy(colors = draft.colors.copy(text = value))
+        }
+        ColorField("Secondary text", draft.colors.textSecondary) { value ->
+            draft = draft.copy(colors = draft.colors.copy(textSecondary = value))
+        }
+        ColorField("Accent", draft.colors.accent) { value ->
+            draft = draft.copy(colors = draft.colors.copy(accent = value))
+        }
+        ColorField("Text on accent", draft.colors.onAccent) { value ->
+            draft = draft.copy(colors = draft.colors.copy(onAccent = value))
+        }
+
+        Text("Shape", fontSize = hubSp(12), fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = hubDp(12)))
+        SliderRow("Card corners", "${draft.shape.cardRadius} dp", draft.shape.cardRadius.toFloat(), 0f..32f, steps = 31) { value ->
+            setCardRadius(value.toInt())
+        }
+        SliderRow("Button corners", "${draft.shape.buttonRadius} dp", draft.shape.buttonRadius.toFloat(), 0f..32f, steps = 31) { value ->
+            setButtonRadius(value.toInt())
+        }
+        SliderRow("Card border", "${draft.border.width} dp", draft.border.width.toFloat(), 0f..4f, steps = 3) { value ->
+            setBorderWidth(value.toInt())
+        }
+
+        Text("Font and sizes", fontSize = hubSp(12), fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = hubDp(12)))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(hubDp(8))) {
+            listOf("default", "sans", "serif", "mono", "cursive").forEach { font ->
+                HubFilterChip(
+                    selected = draft.tokens.typography.font.equals(font, ignoreCase = true),
+                    onClick = {
+                        draft = draft.copy(
+                            tokens = draft.tokens.copy(
+                                typography = draft.tokens.typography.copy(font = font),
+                            ),
+                        )
+                    },
+                    label = { Text(font) },
+                )
+            }
+        }
+        SliderRow("Text size", "%.2f×".format(draft.tokens.typography.scale), draft.tokens.typography.scale, 0.7f..1.6f, steps = 8) { value ->
+            draft = draft.copy(
+                tokens = draft.tokens.copy(
+                    typography = draft.tokens.typography.copy(scale = value),
+                ),
+            )
+        }
+        SliderRow("Spacing", "%.2f×".format(draft.tokens.spacing.scale), draft.tokens.spacing.scale, 0.7f..1.5f, steps = 7) { value ->
+            draft = draft.copy(
+                tokens = draft.tokens.copy(
+                    spacing = draft.tokens.spacing.copy(scale = value),
+                ),
+            )
+        }
+
+        Text("Background effects", fontSize = hubSp(12), fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = hubDp(12)))
+        Text(
+            "Up to ${EffectTypes.MAX_LAYERS} layers, drawn by Hub behind every screen. The Ambient background switch turns them off.",
+            fontSize = hubSp(11),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        draft.effects.forEachIndexed { index, effect ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = hubDp(10))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f), RoundedCornerShape(hubDp(12)))
+                    .padding(hubDp(10)),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Layer ${index + 1}: ${effect.type}",
+                        fontSize = hubSp(12),
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    HubTextButton(
+                        onClick = {
+                            draft = draft.copy(effects = draft.effects.filterIndexed { i, _ -> i != index })
+                        },
+                    ) { Text("Remove") }
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(hubDp(6))) {
+                    EffectTypes.ALL.sorted().forEach { type ->
+                        HubFilterChip(
+                            selected = effect.type == type,
+                            onClick = { setEffect(index, effect.copy(type = type)) },
+                            label = { Text(type) },
+                        )
+                    }
+                }
+                ColorField("Effect color (empty = accent)", effect.color) { value ->
+                    setEffect(index, effect.copy(color = value))
+                }
+                SliderRow("Speed", "%.1f".format(effect.speed), effect.speed, 0f..EffectTypes.SPEED_MAX, steps = 5) { value ->
+                    setEffect(index, effect.copy(speed = value))
+                }
+                SliderRow("Density", "%.2f".format(effect.density), effect.density, 0f..EffectTypes.DENSITY_MAX) { value ->
+                    setEffect(index, effect.copy(density = value))
+                }
+                SliderRow("Opacity", "%.2f".format(effect.opacity), effect.opacity, 0f..EffectTypes.OPACITY_MAX) { value ->
+                    setEffect(index, effect.copy(opacity = value))
+                }
+            }
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(hubDp(8)),
+            modifier = Modifier.padding(top = hubDp(10)),
+        ) {
+            HubOutlinedButton(
+                onClick = {
+                    draft = draft.copy(
+                        effects = draft.effects + EffectSpec(type = EffectTypes.AURORA, opacity = 0.35f),
+                    )
+                },
+                enabled = draft.effects.size < EffectTypes.MAX_LAYERS,
+            ) { Text("Add effect") }
+            HubButton(onClick = { page.actions.saveCustomTheme(draft) }) { Text("Save and apply") }
+        }
+    }
+}
+
+@Composable
+private fun ColorField(label: String, value: String, onChange: (String) -> Unit) {
+    HubTextField(
+        value = value,
+        onValueChange = onChange,
+        modifier = Modifier.fillMaxWidth().padding(top = hubDp(6)),
+        label = { Text(label) },
+        singleLine = true,
+    )
+}
+
+@Composable
+private fun SliderRow(
+    title: String,
+    valueLabel: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    steps: Int = 0,
+    onChange: (Float) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(top = hubDp(8))) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, fontSize = hubSp(12), modifier = Modifier.weight(1f))
+            Text(valueLabel, fontSize = hubSp(11), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        HubSlider(
+            value = value,
+            onValueChange = onChange,
+            modifier = Modifier.fillMaxWidth(),
+            valueRange = range,
+            steps = steps,
+        )
     }
 }
 
@@ -1552,7 +1851,11 @@ private fun AppUpdateCheckEntry(page: SettingsPage) {
         Text("Check for updates", fontSize = hubSp(14))
         Spacer(Modifier.height(hubDp(2)))
         Text(
-            "Hub compares this build with the latest GitHub release. Nothing is downloaded or installed automatically.",
+            if (page.settings.appUpdateBeta) {
+                "Hub compares this build with the newest stable, beta or debug GitHub release. Nothing is downloaded or installed automatically."
+            } else {
+                "Hub compares this build with the latest stable GitHub release. Nothing is downloaded or installed automatically. Turn on Include beta and debug builds to see pre-releases too."
+            },
             fontSize = hubSp(11),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -1566,7 +1869,7 @@ private fun AppUpdateCheckEntry(page: SettingsPage) {
 
             update != null -> {
                 Text(
-                    "Version ${update.version} is available.",
+                    "Version ${update.version} is available." + if (update.beta) " (beta)" else "",
                     fontSize = hubSp(13),
                     fontWeight = FontWeight.Medium,
                 )

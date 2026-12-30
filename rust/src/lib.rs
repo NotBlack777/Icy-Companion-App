@@ -115,6 +115,16 @@ pub extern "C" fn Java_dev_hub_app_rust_RustBridge_storeSearch<'local>(
 }
 
 #[no_mangle]
+pub extern "C" fn Java_dev_hub_app_rust_RustBridge_crashOnPurpose<'local>(
+    _env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) {
+    // Debug-only test hook. The Kotlin button that calls this is compiled only into debug builds.
+    eprintln!("Hub debug: crashing native Rust code on purpose");
+    std::process::abort();
+}
+
+#[no_mangle]
 pub extern "C" fn Java_dev_hub_app_rust_RustBridge_effectSimulation<'local>(
     _env: JNIEnv<'local>,
     _class: JClass<'local>,

@@ -67,6 +67,8 @@ object ThemePacks {
     const val MAX_BYTES = 64 * 1024
     const val MAX_RADIUS = 32
     const val MAX_BORDER = 4
+    /** Id of the theme saved by the in-app customizer. */
+    const val CUSTOM_ID = "custom"
     const val DEFAULT_CARD_RADIUS = 16
     const val DEFAULT_BUTTON_RADIUS = 12
     const val MIN_CONTRAST = 4.5
@@ -146,7 +148,8 @@ object ThemePacks {
         )
     }
 
-    /** A stable id for a pack, from the entry's id or its name. */
+    /** Validates and normalizes an in-memory pack, such as one built by the theme customizer. */
+    fun validatePack(pack: ThemePack): ThemePack = validate(pack)
     fun id(name: String, suppliedId: String? = null): String {
         val supplied = suppliedId?.trim()?.lowercase().orEmpty()
         if (supplied.matches(ID_PATTERN)) return supplied

@@ -2,6 +2,7 @@ package dev.hub.app.install
 
 import dev.hub.app.data.compareVersions
 import dev.hub.app.github.GitHubClient
+import dev.hub.app.github.GitHubRelease
 import dev.hub.app.github.HubException
 import dev.hub.app.github.RepoRef
 
@@ -15,6 +16,8 @@ data class AppUpdate(
     val apkBytes: Long = 0L,
     /** GitHub's `sha256:` digest of the asset, null when the release does not publish one. */
     val apkDigest: String? = null,
+    /** True when the release is a GitHub pre-release (beta or debug build). */
+    val beta: Boolean = false,
 )
 
 /**
@@ -38,8 +41,23 @@ data class AppUpdateState(
  */
 class AppUpdateChecker(private val github: GitHubClient) {
 
-    /** Null when the installed build is already current. */
-    suspend fun check(currentVersion: String): AppUpdate? {
+    /**
+     * Null when the installed build is already current. With [includeBeta] the check looks at
+     * every published release (pre-releases too) and picks the newest one above this build.
+     */
+    suspend fun check(currentVersion: String, includeBeta: Boolean = false): AppUpdate? {
+        if (includeBeta) {
+            val releases = try {
+                github.releases(APP_REPO)
+            } catch (e: HubException) {
+                if (e.message?.startsWith("No releases found") == true) {
+                    throw HubException("Hub has no published releases yet.", e)
+                }
+                throw e
+            }
+            val picked = pickAppRelease(releases, currentVersion) ?: return null
+            return picked.toAppUpdate()
+        }
         val release = try {
             github.latestRelease(APP_REPO)
         } catch (e: HubException) {
@@ -51,17 +69,33 @@ class AppUpdateChecker(private val github: GitHubClient) {
             throw e
         }
         if (!appUpdateAvailable(release.tagName, currentVersion)) return null
-        val version = releaseVersion(release.tagName) ?: return null
-        val apk = release.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
+        return release.toAppUpdate()
+    }
+
+    private fun GitHubRelease.toAppUpdate(): AppUpdate? {
+        val version = releaseVersion(tagName) ?: return null
+        // Prefer the signed release APK. A beta release that only ships a debug APK cannot
+        // replace Hub (it installs beside it), so it is offered as the release page instead.
+        val releaseApk = assets.firstOrNull { it.name.equals("app-release.apk", ignoreCase = true) }
+            ?: assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) && !it.name.contains("debug", ignoreCase = true) }
+        val debugOnly = releaseApk == null && assets.any { it.name.endsWith(".apk", ignoreCase = true) }
+        val notes = buildString {
+            append(cleanReleaseNotes(body))
+            if (debugOnly) {
+                if (isNotEmpty()) append("\n")
+                append("This release has only a debug APK. Debug builds install beside Hub as a separate app, so use the release page to download it.")
+            }
+        }
         return AppUpdate(
             version = version,
-            releaseUrl = release.htmlUrl.ifBlank {
-                "https://github.com/${APP_REPO.slug}/releases/tag/${release.tagName}"
+            releaseUrl = htmlUrl.ifBlank {
+                "https://github.com/${APP_REPO.slug}/releases/tag/$tagName"
             },
-            notes = cleanReleaseNotes(release.body),
-            apkUrl = apk?.downloadUrl?.takeIf { it.isNotBlank() },
-            apkBytes = apk?.size ?: 0L,
-            apkDigest = apk?.digest?.takeIf { parseSha256Digest(it) != null },
+            notes = notes,
+            apkUrl = releaseApk?.downloadUrl?.takeIf { it.isNotBlank() },
+            apkBytes = releaseApk?.size ?: 0L,
+            apkDigest = releaseApk?.digest?.takeIf { parseSha256Digest(it) != null },
+            beta = prerelease,
         )
     }
 
@@ -82,6 +116,18 @@ internal fun appUpdateAvailable(latestTag: String, currentVersion: String): Bool
     val version = releaseVersion(latestTag) ?: return false
     return compareVersions(version, currentVersion) > 0
 }
+
+/**
+ * The newest non-draft release above [currentVersion], pre-releases included. Stable releases win
+ * ties against a pre-release of the same version because [compareVersions] ranks them higher.
+ */
+internal fun pickAppRelease(releases: List<GitHubRelease>, currentVersion: String): GitHubRelease? =
+    releases.asSequence()
+        .filter { !it.draft }
+        .mapNotNull { release -> releaseVersion(release.tagName)?.let { version -> release to version } }
+        .filter { (_, version) -> compareVersions(version, currentVersion) > 0 }
+        .reduceOrNull { best, next -> if (compareVersions(next.second, best.second) > 0) next else best }
+        ?.first
 
 /**
  * True when the automatic check is due. A clock that moved backwards also counts as due, so a

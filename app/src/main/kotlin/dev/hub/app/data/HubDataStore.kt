@@ -28,6 +28,8 @@ object HubKeys {
     /** Bumped whenever the encrypted token changes, so the settings flow emits again. */
     val GITHUB_TOKEN_STAMP = stringPreferencesKey("github_token_stamp")
     val BUNDLED_SEEDED = booleanPreferencesKey("bundled_seeded")
+    /** Ids of bundled extensions that were already offered once, so new ones still install. */
+    val BUNDLED_SEEDED_IDS = stringPreferencesKey("bundled_seeded_ids")
     val ALLOW_ROOT = booleanPreferencesKey("allow_root")
     val DEVELOPER_MODE = booleanPreferencesKey("developer_mode")
     val AUTO_UPDATE = booleanPreferencesKey("auto_update")
@@ -35,6 +37,8 @@ object HubKeys {
     val APP_AUTO_CHECK = booleanPreferencesKey("app_auto_check")
     val APP_UPDATE_NOTIFICATIONS = booleanPreferencesKey("app_update_notifications")
     val APP_UPDATE_CHECK_AT = longPreferencesKey("app_update_check_at")
+    /** When on, the update check also looks at pre-releases (beta and debug builds). */
+    val APP_UPDATE_BETA = booleanPreferencesKey("app_update_beta")
     /** The last Hub version a system notification was posted for. */
     val APP_NOTIFIED_VERSION = stringPreferencesKey("app_notified_version")
     /** Whether a root check ever succeeded, so startup may verify it with one quiet `id`. */

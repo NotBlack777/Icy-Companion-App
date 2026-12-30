@@ -17,7 +17,7 @@ Read this whole file at the start of every task. It replaces the long rules I us
 
 ## Project
 
-**Hub** (repo name `Icy-Companion-App`, package `dev.hub.app`) is an Android "app-in-an-app". Extensions are native Kotlin plugins loaded from GitHub releases. Current version: **v1.3.1**.
+**Hub** (repo name `Icy-Companion-App`, package `dev.hub.app`) is an Android "app-in-an-app". Extensions are native Kotlin plugins loaded from GitHub releases. Current version: **v1.4.0**.
 
 Folder map:
 
@@ -234,6 +234,11 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
   DONE WHEN: parity tests pass, side-by-side numbers exist, and slower Rust parts are removed.
   NOT TOUCH: signature, permission and root decisions stay in Kotlin.
 
+- [x] TASK: Beta update channel, theme builder, bundled extensions, UI polish (freebuff/beta-channel-theme-builder, 2026-12-30)
+  BRANCH: freebuff/beta-channel-theme-builder
+  WHAT: Updater setting to also check pre-release (beta and debug) builds; in-app theme builder for the whole UI plus background effects; make the 8 new extensions installable by bundling them; UI fixes; remove merged branches; cut a release.
+  DONE WHEN: the Updater has the beta toggle, Appearance has Customize theme, all 10 extensions install from Hub assets, CI passes and a release is published.
+
 <!-- Add new tasks below this line using the template above. -->
 
 ---
@@ -271,6 +276,12 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
 - NEEDS REVIEW: while dragging is available a long press starts a drag instead of opening the actions sheet; the dots button still opens the sheet. Dragging is disabled while searching or filtering.
 
 <!-- The builder adds one entry per finished task: date, branch, what changed, test result, untested items, NEEDS REVIEW. -->
+
+### 2026-12-30 — freebuff/beta-channel-theme-builder — Beta updates, theme builder, installable extensions
+- Changed: Settings → Updater gained **Include beta and debug builds**. When on, the Hub update check reads every GitHub release (pre-releases too, drafts skipped) and picks the newest one above this build, preferring the signed `app-release.apk`; a beta that only ships a debug APK opens the release page because a debug build installs beside Hub. **Settings → Appearance → Customize theme** is an in-app theme builder (dark/light, seven colors, corners, border, built-in font, text and spacing scale, and up to 3 background effect layers with type, color, speed, density and opacity). Saving runs the same validator as Store packs, stores the pack as `custom` and applies it; low contrast, bad hex or more than 3 effects is refused with a plain reason. All 8 Phase 6 extensions are now packed into Hub's assets like Compass and 2048, so they install on first launch and upgrade automatically; a new per-id seeding record installs newly added bundled extensions on upgrade while removed ones stay removed (legacy installs treat Compass and 2048 as already offered). UI text fixes: restore-samples subtitle, Updater description and beta label.
+- Test result: CI run 52852753018 passed: `:app:assembleDebug` and `:app:testDebugUnitTest` (no local JDK). New tests: `AppUpdatePolicyTest` beta selection, `ThemeCustomizerTest` (3 tests). Release APK built by the v1.4.0 tag run.
+- Untested on a phone: the real GitHub pre-release answer, installing a beta APK, the theme builder on a device, and the first launch after upgrade installing the 8 new extensions.
+- NEEDS REVIEW: the customizer saves one theme (`custom`); editing it again starts from the applied pack. A release whose only APK is a debug build cannot be installed in-app and opens the release page instead.
 
 ### 2026-12-06 — feature/local-apk-install — Install from a local APK file
 - Changed: Add extension has an "Install a local APK" section, shown when Settings → Extensions → Developer mode is on, with pickers for the compiled `.apk` and its `manifest.json` and a "Review local install" button. The picked files go through the same checks as a release: manifest validation, 40 MB APK and 512 KB manifest limits, compatibility, entry class and the signature policy (unsigned only, never over a signed install). The Developer mode gate is enforced in `ExtensionInstaller`, not only on the screen. Installed records now remember that they came from a local file, so Home shows "Installed from a file" and the auto-updater skips them.
@@ -446,3 +457,9 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
 - Test result: CI build and release jobs passed for tag v1.3.1.
 - Untested on a phone: native crash recovery and benchmark timing steps.
 - NEEDS REVIEW: Rust speedup and removal of slower paths still need real phone measurements.
+
+### 2026-12-30 — fix/rust-debug-crash — Debug-only real Rust native crash test
+- Changed: added a debug-only button on the benchmark screen (`Crash Rust on purpose`) that calls a Rust function which runs `std::process::abort()`. The button is behind `BuildConfig.DEBUG`; release builds do not show it. The Rust call writes the existing crash marker first, so the next launch must turn Rust mode off and show the message. Added phone steps to `docs/BENCHMARKS.md` and a guard test `RustDebugCrashTest`.
+- Test result: `RustDebugCrashTest` and `cargo check` result below.
+- Untested on a phone: the real native crash and the reset message on the Moto G52.
+- NEEDS REVIEW: the debug APK has package name `dev.hub.app.debug` and installs beside the release app.

@@ -13,7 +13,7 @@ enum class SettingsCategory(val title: String, val subtitle: String) {
     PERMISSIONS("Permissions", "Grant or revoke what each extension can use"),
     SECURITY("Security", "Panic switch: drop access and cached sessions at once"),
     ADVANCED("Advanced", "Power-user switches, all in one place"),
-    UPDATER("Updater", "Current version, automatic checks, notifications"),
+    UPDATER("Updater", "Current version, automatic checks, beta builds, notifications"),
     ABOUT("About", "Version, plugin SDK, how plugins run"),
     ;
 
@@ -46,6 +46,7 @@ object SettingsCatalog {
         SettingEntry("appearance.theme", SettingsCategory.APPEARANCE, "Theme", "system light dark mode"),
         SettingEntry("appearance.palette", SettingsCategory.APPEARANCE, "Palette", "accent colors aurora sunset violet ocean"),
         SettingEntry("appearance.theme-packs", SettingsCategory.APPEARANCE, "Theme packs", "themes store install apply remove colors"),
+        SettingEntry("appearance.custom", SettingsCategory.APPEARANCE, "Customize theme", "custom theme builder colors fonts corners spacing size effects background aurora snow rain stars particles matrix grid"),
         SettingEntry("appearance.backdrop", SettingsCategory.APPEARANCE, "Ambient background", "glow battery effects snow rain stars particles matrix grid aurora bubbles waves"),
 
         SettingEntry("display.refresh", SettingsCategory.DISPLAY, "Refresh rate", "hz 60 90 120 smooth frames"),
@@ -78,6 +79,7 @@ object SettingsCatalog {
         SettingEntry("updater.version", SettingsCategory.UPDATER, "Current version", "installed build release version code"),
         SettingEntry("updater.auto", SettingsCategory.UPDATER, "Automatically check for updates", "daily startup release github"),
         SettingEntry("updater.notifications", SettingsCategory.UPDATER, "Enable update notifications", "notify alert permission"),
+        SettingEntry("updater.beta", SettingsCategory.UPDATER, "Include beta and debug builds", "beta prerelease alpha debug test build channel"),
         SettingEntry("updater.check", SettingsCategory.UPDATER, "Check for updates", "download latest release github"),
 
         SettingEntry("about.version", SettingsCategory.ABOUT, "Hub version", "version sdk api level about"),

@@ -50,6 +50,22 @@ object RustBridge {
     @JvmStatic
     external fun effectSimulation(iterations: Int, layers: Int, density: Float): Double
 
+    /** Debug-only native hook. It aborts the process, so the crash marker stays for the next start. */
+    @JvmStatic
+    external fun crashOnPurpose()
+
+    /** Writes the crash marker before the native abort. Used only by the debug screen. */
+    fun crashOnPurposeForTest(): Boolean {
+        if (!loaded) return false
+        markRustCall()
+        return try {
+            crashOnPurpose()
+            true
+        } finally {
+            clearRustCall()
+        }
+    }
+
     fun safePing(): String? =
         if (!loaded) null else try {
             markRustCall()

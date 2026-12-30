@@ -23,6 +23,7 @@ import dev.hub.app.data.StorageUsage
 import dev.hub.app.data.StoreInstallMatch
 import dev.hub.app.data.ThemeMode
 import dev.hub.app.theme.ThemePack
+import dev.hub.app.theme.ThemePackInvalid
 import dev.hub.app.theme.ThemePacks
 import dev.hub.app.data.compareVersions
 import dev.hub.app.github.HubException
@@ -852,6 +853,23 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         message = "Theme removed."
     }
 
+    /** Validates the theme customizer draft and saves it as the applied "Custom" pack. */
+    fun saveCustomTheme(draft: ThemePack) = launchSetting {
+        val normalized = try {
+            ThemePacks.validatePack(
+                draft.copy(name = "Custom", author = "You", version = "1.0.0", format = 2),
+            )
+        } catch (e: ThemePackInvalid) {
+            message = e.message ?: "That theme is not valid."
+            return@launchSetting
+        } catch (e: Exception) {
+            message = "Could not save that theme: ${e.message ?: e::class.java.simpleName}"
+            return@launchSetting
+        }
+        container.settings.installThemePack(ThemePacks.CUSTOM_ID, normalized)
+        message = "Custom theme saved and applied."
+    }
+
     fun setBackgroundEffects(enabled: Boolean) = launchSetting {
         container.settings.setBackgroundEffects(enabled)
     }
@@ -947,7 +965,8 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         if (appUpdate.checking) return
         appUpdate = appUpdate.copy(checking = true, error = null)
         try {
-            val update = container.appUpdates.check(BuildConfig.VERSION_NAME)
+            val includeBeta = container.settings.current().appUpdateBeta
+            val update = container.appUpdates.check(BuildConfig.VERSION_NAME, includeBeta = includeBeta)
             // Let the old attempt finish cleanup before another release can download.
             downloadJob?.cancelAndJoin()
             downloadAttempt++
@@ -1112,6 +1131,15 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
             "Hub will notify you when an update is available."
         } else {
             "Update notifications are off."
+        }
+    }
+
+    fun setAppUpdateBeta(enabled: Boolean) = launchSetting {
+        container.settings.setAppUpdateBeta(enabled)
+        message = if (enabled) {
+            "Update checks now include beta and debug releases. Tap Check for updates to look now."
+        } else {
+            "Update checks only look at stable releases."
         }
     }
 
