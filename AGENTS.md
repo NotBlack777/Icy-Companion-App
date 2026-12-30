@@ -17,7 +17,7 @@ Read this whole file at the start of every task. It replaces the long rules I us
 
 ## Project
 
-**Hub** (repo name `Icy-Companion-App`, package `dev.hub.app`) is an Android "app-in-an-app". Extensions are native Kotlin plugins loaded from GitHub releases. Current version: **v1.4.0**.
+**Hub** (repo name `Icy-Companion-App`, package `dev.hub.app`) is an Android "app-in-an-app". Extensions are native Kotlin plugins loaded from GitHub releases. Current version: **v1.5.0**.
 
 Folder map:
 
@@ -284,7 +284,7 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
 
 ### 2026-12-30 — freebuff/qol-ui-extensions — Extension repos, UI alignment, grouped settings, v1.5.0
 - Changed: Added the eight Phase 6 extensions to `store/store.json` with their own repositories; each extension folder now carries a local `hub-sdk` module so its standalone repo builds without JitPack. The Add extension screen no longer uses a `Crossfade` inside its scrolling column (that collapsed the phase panes on top of each other) and the repository label sits above the field so it cannot collide with Paste. Settings category pages use the shared `HubTopBar` and draw sub-group headings; every normal setting lives in one category page with its group (root switches under Security → Root access, Lock Hub under Security → Protection, permissions under Extensions → Permissions, the single-setting Permissions category is gone), and advanced switches live only on the Advanced page. Theme pack rows use the same button footprint for Apply and Applied. The Store shows a "Loading the store…" card and the startup screen says "Setting up extensions…". The release notes now name all 10 bundled extensions. Tests updated: NewExtensions*Test expect the store entries, AdvancedModeTest expects advanced entries on the Advanced page only, SettingsCatalogTest covers single-category placement and group headings.
-- Test result: PENDING CI.
+- Test result: `:app:testDebugUnitTest` passed locally with JDK 21 and Android SDK 37 (381 tests, 0 failures, 0 errors), including the updated NewExtensions*Test, AdvancedModeTest and SettingsCatalogTest. Each of the 8 extensions also builds alone with its own settings file (`./gradlew :plugin:assembleRelease`, local hub-sdk module, exit 0).
 - Untested on a phone: all layout changes and the Add extension flow; the new extension repos and their signed releases; installing the 8 extensions from the Store.
 - NEEDS REVIEW: none yet.
 

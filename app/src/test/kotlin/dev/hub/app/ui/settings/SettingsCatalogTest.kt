@@ -97,6 +97,9 @@ class SettingsCatalogTest {
         // The heading is attached to the first row of the group, not repeated on every card.
         assertEquals("updater.version", rows.first().entry.id)
         assertEquals("Version", rows.first().heading)
-        assertTrue(rows.drop(1).none { it.entry.id == "updater.auto" && it.heading != null })
+        val byId = rows.associateBy { it.entry.id }
+        assertEquals("Automatic checks", byId.getValue("updater.auto").heading)
+        // The second switch of the same group has no heading of its own.
+        assertTrue(byId.getValue("updater.notifications").heading == null)
     }
 }
