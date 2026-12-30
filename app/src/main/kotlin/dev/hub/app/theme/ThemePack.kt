@@ -51,6 +51,8 @@ data class ThemePack(
     val border: ThemeBorder = ThemeBorder(),
     /** Format v2 tokens for every UI element. v1 packs get normalized defaults derived from [colors]. */
     val tokens: ThemeTokens = ThemeTokens(),
+    /** Built-in background effect layers (at most 3). Packs pick and tune them; code stays in Hub. */
+    val effects: List<EffectSpec> = emptyList(),
 )
 
 /** A rejected pack, with a message that can be shown to the user as-is. */
@@ -130,15 +132,17 @@ object ThemePacks {
             dark = raw.dark,
             tokensSupplied = tokensSupplied,
         )
+        val effects = normalizeEffects(raw.effects, colors.accent)
         return raw.copy(
             name = name,
             author = author,
             version = version,
-            format = if (tokensSupplied) 2 else 1,
+            format = if (tokensSupplied || effects.isNotEmpty()) 2 else 1,
             colors = colors,
             shape = shape,
             border = border,
             tokens = tokens,
+            effects = effects,
         )
     }
 

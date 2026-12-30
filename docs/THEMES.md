@@ -108,6 +108,41 @@ downloaded fonts are possible.
   `HubContext.theme` (`hub-sdk`). The property has a default, so existing extensions and older
   hosts stay compatible.
 
+## Background effects
+
+Format v2 packs can also ask for up to **3** background effect layers with an `effects` array:
+
+```json
+"effects": [
+  { "type": "gradient", "color": "#64E6C8", "speed": 0.4, "density": 0.6, "opacity": 0.22 },
+  { "type": "aurora", "color": "#7C9CFF", "speed": 0.5, "density": 0.8, "opacity": 0.35 }
+]
+```
+
+| Field | Notes |
+| --- | --- |
+| `type` | One of `gradient`, `aurora`, `particles`, `snow`, `rain`, `stars`, `bubbles`, `waves`, `matrix`, `grid`. Unknown names are ignored so newer packs still load. |
+| `color` | `#RRGGBB`, or leave it empty to use the pack's `accent` color. |
+| `speed` | 0–3. Multiplies the effect's own pace; 0 freezes the motion. Clamped. |
+| `density` | 0–1. Fraction of the effect's particle budget. Clamped. |
+| `opacity` | 0–1. Layer opacity. Clamped. |
+
+- Effects are **built into Hub**. A pack only picks a name and tunes the four values; there is no
+  code, script, image, video or remote link in an effect.
+- More than 3 layers is rejected with a plain reason. Unknown effect names are dropped. A bad
+  color is rejected and names the effect type.
+- A pack with effects counts as format v2.
+- Particle counts are capped at **80 per layer** (smaller budgets by type), and the whole backdrop
+  redraws at about 30 frames a second on one Canvas without recomposing the screen.
+- Effects **pause when Hub is not in front** (screen off or another app open). **Reduced motion**
+  (Android's animator scale 0 / Remove animations) and **battery saver** freeze the effect on a
+  still frame and stop the drawing loop.
+- **Off switch:** Settings → Appearance → Ambient background turns all effects off and shows only
+  the plain background color.
+- Six starter packs use effects: **Aurora Drift** (gradient + aurora), **Snowfall** (gradient +
+  snow), **Rainy Night** (gradient + rain), **Starfield** (aurora + stars), **Bubble Reef** (waves
+  + bubbles) and **Matrix Rain** (grid + matrix).
+
 ## Limits and rules
 
 - The file may be at most **64 KB**.

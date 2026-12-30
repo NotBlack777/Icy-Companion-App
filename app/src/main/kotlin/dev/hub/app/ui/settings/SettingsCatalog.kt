@@ -46,7 +46,7 @@ object SettingsCatalog {
         SettingEntry("appearance.theme", SettingsCategory.APPEARANCE, "Theme", "system light dark mode"),
         SettingEntry("appearance.palette", SettingsCategory.APPEARANCE, "Palette", "accent colors aurora sunset violet ocean"),
         SettingEntry("appearance.theme-packs", SettingsCategory.APPEARANCE, "Theme packs", "themes store install apply remove colors"),
-        SettingEntry("appearance.backdrop", SettingsCategory.APPEARANCE, "Ambient background", "glow battery effects"),
+        SettingEntry("appearance.backdrop", SettingsCategory.APPEARANCE, "Ambient background", "glow battery effects snow rain stars particles matrix grid aurora bubbles waves"),
 
         SettingEntry("display.refresh", SettingsCategory.DISPLAY, "Refresh rate", "hz 60 90 120 smooth frames"),
         SettingEntry("display.fps", SettingsCategory.DISPLAY, "Show FPS counter", "frames overlay diagnostics", advanced = true),

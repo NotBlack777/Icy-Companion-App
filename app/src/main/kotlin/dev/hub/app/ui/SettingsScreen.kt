@@ -602,7 +602,7 @@ private fun EntryContent(entry: SettingEntry, page: SettingsPage) {
         "appearance.theme-packs" -> ThemePacksEntry(page)
         "appearance.backdrop" -> SwitchRow(
             title = "Ambient background",
-            subtitle = "Slow palette-colored glows behind the screens. Turn off to save battery.",
+            subtitle = "Slow glows or theme-pack effects behind the screens. Turn off to save battery.",
             checked = page.settings.backgroundEffects,
             onCheckedChange = page.actions.backgroundEffects,
         )

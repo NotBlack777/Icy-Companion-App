@@ -6,13 +6,23 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import dev.hub.app.theme.EffectSpec
+import dev.hub.app.theme.EffectTypes
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -31,32 +41,63 @@ internal fun advanceBackdropDrift(current: Float, elapsedSeconds: Float): Float 
     (current + elapsedSeconds.coerceAtLeast(0f) * TWO_PI / BACKDROP_PERIOD_SECONDS) % TWO_PI
 
 /**
- * The ambient layer behind Hub's content: a solid background, plus three very slow, low-contrast
- * color glows that drift with the selected palette. It reads the animation state inside the draw
- * pass, so a frame invalidates the canvas only instead of recomposing the screen.
+ * The ambient layer behind Hub's content. With no pack effects it draws the three slow palette
+ * glows; when the active theme pack asks for background effects it draws those layers instead.
+ *
+ * Every layer is drawn on one Canvas and reads the clock inside the draw pass, so a tick
+ * invalidates the canvas only and never recomposes the screen. The clock stops when the app is
+ * not in front, when reduced motion is on, when battery saver is on, or when the off switch is
+ * turned off; the canvas then keeps a still frame (or just the solid background when off).
  */
 @Composable
-fun HubBackdrop(enabled: Boolean, modifier: Modifier = Modifier) {
+fun HubBackdrop(
+    enabled: Boolean,
+    effects: List<EffectSpec> = emptyList(),
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val scheme = MaterialTheme.colorScheme
     if (!enabled) {
-        Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+        Box(modifier.fillMaxSize().background(scheme.background))
         return
     }
 
-    val scheme = MaterialTheme.colorScheme
-    // The full-screen glows are the most expensive thing Hub draws, so they move at ~12 updates a
-    // second instead of every frame. A 42 second drift looks identical either way, and the savings
-    // go to scrolling and animations. A timed loop (not withFrameNanos) is important here: the
-    // old frame loop asked the display for a new frame on every vsync, which kept the screen at
-    // its maximum refresh rate even while Hub sat idle.
-    val drift = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
+    var onScreen by remember {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, _ ->
+            onScreen = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    // Re-read when Hub comes back to the front so a changed system setting is honoured at once.
+    val reducedMotion = remember(onScreen) { isReducedMotion(context) }
+    val batterySaver = remember(onScreen) { isBatterySaver(context) }
+    val animate = effectMotionActive(
+        enabled = enabled,
+        onScreen = onScreen,
+        reducedMotion = reducedMotion,
+        batterySaver = batterySaver,
+    )
+    val layers = remember(effects) { effects.take(EffectTypes.MAX_LAYERS) }
+    val clock = remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(animate, layers) {
+        if (!animate) return@LaunchedEffect
         var last = System.nanoTime()
         while (true) {
-            delay(BACKDROP_TICK_MS)
+            delay(if (layers.isEmpty()) BACKDROP_TICK_MS else EFFECT_TICK_MS)
             val now = System.nanoTime()
             val elapsed = ((now - last) / 1_000_000_000f).coerceAtLeast(0f)
             last = now
-            drift.floatValue = advanceBackdropDrift(drift.floatValue, elapsed)
+            clock.floatValue = if (layers.isEmpty()) {
+                advanceBackdropDrift(clock.floatValue, elapsed)
+            } else {
+                advanceEffectTime(clock.floatValue, elapsed)
+            }
         }
     }
 
@@ -64,43 +105,60 @@ fun HubBackdrop(enabled: Boolean, modifier: Modifier = Modifier) {
     val secondaryGlow = scheme.secondary.copy(alpha = 0.16f)
     val tertiaryGlow = scheme.tertiary.copy(alpha = 0.12f)
     val background = scheme.background
+    val defaultEffectColor = scheme.primary
 
     Canvas(modifier.fillMaxSize()) {
         drawRect(background)
 
-        val angle = drift.floatValue
-        val width = size.width
-        val height = size.height
-        if (width <= 0f || height <= 0f) return@Canvas
+        val t = clock.floatValue
+        val w = size.width
+        val h = size.height
+        if (w <= 0f || h <= 0f) return@Canvas
 
-        val radius = size.maxDimension * 0.62f
-        val top = Offset(
-            x = width * (0.16f + 0.09f * sin(angle)),
-            y = height * (0.10f + 0.05f * cos(angle)),
-        )
-        val side = Offset(
-            x = width * (0.88f + 0.06f * cos(angle * 0.7f)),
-            y = height * (0.34f + 0.08f * sin(angle * 0.8f)),
-        )
-        val bottom = Offset(
-            x = width * (0.46f + 0.10f * sin(angle * 0.5f)),
-            y = height * (0.94f + 0.04f * cos(angle * 0.6f)),
-        )
-
-        drawCircle(
-            brush = Brush.radialGradient(listOf(primaryGlow, Color.Transparent), center = top, radius = radius),
-            radius = radius,
-            center = top,
-        )
-        drawCircle(
-            brush = Brush.radialGradient(listOf(secondaryGlow, Color.Transparent), center = side, radius = radius * 0.9f),
-            radius = radius * 0.9f,
-            center = side,
-        )
-        drawCircle(
-            brush = Brush.radialGradient(listOf(tertiaryGlow, Color.Transparent), center = bottom, radius = radius * 0.8f),
-            radius = radius * 0.8f,
-            center = bottom,
-        )
+        if (layers.isEmpty()) {
+            drawAmbientGlows(t, w, h, primaryGlow, secondaryGlow, tertiaryGlow)
+        } else {
+            layers.forEach { effect ->
+                drawEffectLayer(effect, t, w, h, defaultEffectColor)
+            }
+        }
     }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawAmbientGlows(
+    angle: Float,
+    width: Float,
+    height: Float,
+    primaryGlow: Color,
+    secondaryGlow: Color,
+    tertiaryGlow: Color,
+) {
+    val radius = size.maxDimension * 0.62f
+    val top = Offset(
+        x = width * (0.16f + 0.09f * sin(angle)),
+        y = height * (0.10f + 0.05f * cos(angle)),
+    )
+    val side = Offset(
+        x = width * (0.88f + 0.06f * cos(angle * 0.7f)),
+        y = height * (0.34f + 0.08f * sin(angle * 0.8f)),
+    )
+    val bottom = Offset(
+        x = width * (0.46f + 0.10f * sin(angle * 0.5f)),
+        y = height * (0.94f + 0.04f * cos(angle * 0.6f)),
+    )
+    drawCircle(
+        brush = Brush.radialGradient(listOf(primaryGlow, Color.Transparent), center = top, radius = radius),
+        radius = radius,
+        center = top,
+    )
+    drawCircle(
+        brush = Brush.radialGradient(listOf(secondaryGlow, Color.Transparent), center = side, radius = radius * 0.9f),
+        radius = radius * 0.9f,
+        center = side,
+    )
+    drawCircle(
+        brush = Brush.radialGradient(listOf(tertiaryGlow, Color.Transparent), center = bottom, radius = radius * 0.8f),
+        radius = radius * 0.8f,
+        center = bottom,
+    )
 }

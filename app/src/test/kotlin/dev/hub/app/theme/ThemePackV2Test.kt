@@ -341,7 +341,9 @@ class ThemePackV2Test {
         assertTrue(files.size >= 3)
         files.forEach { file ->
             val pack = ThemePacks.parse(file.readText())
-            assertEquals("${file.name} should stay v1", 1, pack.format)
+            if (pack.effects.isEmpty()) {
+                assertEquals("${file.name} should stay v1", 1, pack.format)
+            }
             val t = pack.tokens
             assertTrue(
                 "${file.name} card text contrast",

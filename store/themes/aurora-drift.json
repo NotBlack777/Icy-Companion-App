@@ -1,0 +1,39 @@
+{
+  "name": "Aurora Drift",
+  "author": "NotBlack777",
+  "version": "1.0.0",
+  "dark": true,
+  "format": 2,
+  "colors": {
+    "background": "#070D1A",
+    "surface": "#0E1729",
+    "card": "#142138",
+    "text": "#E8F0FF",
+    "textSecondary": "#9FB3D1",
+    "accent": "#64E6C8",
+    "onAccent": "#052A22"
+  },
+  "shape": {
+    "cardRadius": 18,
+    "buttonRadius": 14
+  },
+  "border": {
+    "width": 1
+  },
+  "effects": [
+    {
+      "type": "gradient",
+      "color": "#64E6C8",
+      "speed": 0.4,
+      "density": 0.6,
+      "opacity": 0.22
+    },
+    {
+      "type": "aurora",
+      "color": "#7C9CFF",
+      "speed": 0.5,
+      "density": 0.8,
+      "opacity": 0.35
+    }
+  ]
+}

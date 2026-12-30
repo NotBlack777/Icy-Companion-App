@@ -1,0 +1,39 @@
+{
+  "name": "Matrix Rain",
+  "author": "NotBlack777",
+  "version": "1.0.0",
+  "dark": true,
+  "format": 2,
+  "colors": {
+    "background": "#020A04",
+    "surface": "#07150B",
+    "card": "#0B2012",
+    "text": "#E3FFE9",
+    "textSecondary": "#93C7A3",
+    "accent": "#4ADE80",
+    "onAccent": "#04240F"
+  },
+  "shape": {
+    "cardRadius": 14,
+    "buttonRadius": 10
+  },
+  "border": {
+    "width": 1
+  },
+  "effects": [
+    {
+      "type": "grid",
+      "color": "#1F7A45",
+      "speed": 0.4,
+      "density": 0.5,
+      "opacity": 0.35
+    },
+    {
+      "type": "matrix",
+      "color": "#4ADE80",
+      "speed": 1.0,
+      "density": 0.7,
+      "opacity": 0.55
+    }
+  ]
+}

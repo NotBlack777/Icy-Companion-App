@@ -2,6 +2,16 @@
   "title": "Hub Store",
   "extensions": [
     {
+      "name": "Aurora Drift",
+      "author": "NotBlack777",
+      "type": "theme",
+      "id": "aurora-drift",
+      "icon": "🌌",
+      "description": "Night sky with drifting green and blue aurora glows.",
+      "addedAt": "2026-12-30",
+      "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/aurora-drift.json"
+    },
+    {
       "name": "Aurora Pine",
       "author": "NotBlack777",
       "type": "theme",
@@ -10,6 +20,16 @@
       "description": "Night sky with a green aurora accent.",
       "addedAt": "2026-12-08",
       "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/aurora-pine.json"
+    },
+    {
+      "name": "Bubble Reef",
+      "author": "NotBlack777",
+      "type": "theme",
+      "id": "bubble-reef",
+      "icon": "🫧",
+      "description": "Deep teal water with rising bubbles and soft waves.",
+      "addedAt": "2026-12-30",
+      "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/bubble-reef.json"
     },
     {
       "name": "Catppuccin Mocha",
@@ -102,6 +122,16 @@
       "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/ice-glacier.json"
     },
     {
+      "name": "Matrix Rain",
+      "author": "NotBlack777",
+      "type": "theme",
+      "id": "matrix-rain",
+      "icon": "🟩",
+      "description": "Black and green terminal with falling code columns.",
+      "addedAt": "2026-12-30",
+      "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/matrix-rain.json"
+    },
+    {
       "name": "Midnight",
       "author": "NotBlack777",
       "type": "theme",
@@ -172,6 +202,16 @@
       "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/paper.json"
     },
     {
+      "name": "Rainy Night",
+      "author": "NotBlack777",
+      "type": "theme",
+      "id": "rainy-night",
+      "icon": "🌧️",
+      "description": "Dark stormy blue with gentle falling rain.",
+      "addedAt": "2026-12-30",
+      "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/rainy-night.json"
+    },
+    {
       "name": "Sakura Dusk",
       "author": "NotBlack777",
       "type": "theme",
@@ -192,6 +232,16 @@
       "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/slate-pro.json"
     },
     {
+      "name": "Snowfall",
+      "author": "NotBlack777",
+      "type": "theme",
+      "id": "snowfall",
+      "icon": "❄️",
+      "description": "Cool blue night with slow falling snow.",
+      "addedAt": "2026-12-30",
+      "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/snowfall.json"
+    },
+    {
       "name": "Solarized Daylight",
       "author": "NotBlack777",
       "type": "theme",
@@ -200,6 +250,16 @@
       "description": "Classic warm paper tones with a blue accent.",
       "addedAt": "2026-12-08",
       "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/solarized-daylight.json"
+    },
+    {
+      "name": "Starfield",
+      "author": "NotBlack777",
+      "type": "theme",
+      "id": "starfield",
+      "icon": "✨",
+      "description": "Deep space with twinkling stars and a violet haze.",
+      "addedAt": "2026-12-30",
+      "url": "https://raw.githubusercontent.com/NotBlack777/Icy-Companion-App/main/store/themes/starfield.json"
     },
     {
       "name": "Sunset Ember",

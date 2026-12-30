@@ -1,0 +1,39 @@
+{
+  "name": "Bubble Reef",
+  "author": "NotBlack777",
+  "version": "1.0.0",
+  "dark": true,
+  "format": 2,
+  "colors": {
+    "background": "#041418",
+    "surface": "#0A2027",
+    "card": "#0F2B33",
+    "text": "#E4F7F7",
+    "textSecondary": "#9BC4C7",
+    "accent": "#5EEAD4",
+    "onAccent": "#032B25"
+  },
+  "shape": {
+    "cardRadius": 18,
+    "buttonRadius": 14
+  },
+  "border": {
+    "width": 0
+  },
+  "effects": [
+    {
+      "type": "waves",
+      "color": "#38BDF8",
+      "speed": 0.5,
+      "density": 0.6,
+      "opacity": 0.35
+    },
+    {
+      "type": "bubbles",
+      "color": "#7EE8E0",
+      "speed": 0.8,
+      "density": 0.7,
+      "opacity": 0.6
+    }
+  ]
+}
