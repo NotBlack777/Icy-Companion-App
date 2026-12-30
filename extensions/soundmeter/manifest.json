@@ -1,0 +1,11 @@
+{
+  "id": "soundmeter",
+  "name": "Sound Meter",
+  "version": "1.0.0",
+  "icon": "🔊",
+  "entryClass": "dev.hub.extensions.soundmeter.SoundMeterExtension",
+  "permissions": ["microphone"],
+  "author": "NotBlack777",
+  "description": "Measure sound level with the microphone. Works offline and follows the active Hub theme. Asks for the microphone permission.",
+  "minHubVersion": "1.0.0"
+}

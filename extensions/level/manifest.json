@@ -1,0 +1,11 @@
+{
+  "id": "level",
+  "name": "Level",
+  "version": "1.0.0",
+  "icon": "📐",
+  "entryClass": "dev.hub.extensions.level.LevelExtension",
+  "permissions": ["sensors"],
+  "author": "NotBlack777",
+  "description": "A bubble level using the device sensors. Works offline and follows the active Hub theme. Asks for the sensors permission.",
+  "minHubVersion": "1.0.0"
+}
