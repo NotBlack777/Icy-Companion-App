@@ -120,6 +120,7 @@ private sealed interface Route {
     data object Store : Route
     data object Settings : Route
     data object Add : Route
+    data object Benchmark : Route
     data class Open(val extension: InstalledExtension) : Route
     data class Permissions(val extensionId: String) : Route
 }
@@ -373,6 +374,7 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                                 appLock = vm::setAppLock,
                                 panicSwitch = vm::panicSwitch,
                                 advancedMode = vm::setAdvancedMode,
+                                openBenchmark = { route = Route.Benchmark },
                             )
                         },
                     )
@@ -396,6 +398,10 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
 
                     is Route.Open -> Unit
                     is Route.Permissions -> Unit
+                    Route.Benchmark -> BenchmarkScreen(
+                        container = container,
+                        onBack = { route = Route.Settings },
+                    )
                 }
             }
         }
