@@ -22,3 +22,6 @@ local.properties
 *.pem
 *.key
 *.b64
+
+# Rust build output
+rust/target/

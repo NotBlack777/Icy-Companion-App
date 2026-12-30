@@ -3,19 +3,19 @@ use jni::objects::{JClass, JString, JObjectArray, JByteArray, JIntArray};
 use jni::sys::{jint, jdouble, jfloat};
 use sha2::{Digest, Sha256};
 
-fn jstring_to_string(env: &JNIEnv, value: JString) -> String {
+fn jstring_to_string(env: &mut JNIEnv<'_>, value: JString<'_>) -> String {
     env.get_string(&value).map(|s| s.into()).unwrap_or_default()
 }
 
-fn string_array(env: &JNIEnv, arr: &JObjectArray) -> Vec<String> {
+fn string_array(env: &mut JNIEnv<'_>, arr: &JObjectArray<'_>) -> Vec<String> {
     let len = env.get_array_length(arr).unwrap_or(0) as usize;
     let mut out = Vec::with_capacity(len);
     for i in 0..len {
         let value = env
             .get_object_array_element(arr, i as i32)
             .ok()
-            .and_then(|o| JString::from(o))
-            .map(|s| jstring_to_string(env, s))
+            .map(|o| JString::from(o))
+            .map(|s| jstring_to_string(&mut *env, s))
             .unwrap_or_default();
         out.push(value);
     }
@@ -23,7 +23,7 @@ fn string_array(env: &JNIEnv, arr: &JObjectArray) -> Vec<String> {
 }
 
 #[no_mangle]
-pub extern "C" fn Java_dev_hub_app_rust_RustBridge_ping(
+pub extern "C" fn Java_dev_hub_app_rust_RustBridge_ping<'local>(
     env: JNIEnv,
     _class: JClass,
 ) -> jni::sys::jstring {
@@ -34,11 +34,11 @@ pub extern "C" fn Java_dev_hub_app_rust_RustBridge_ping(
 }
 
 #[no_mangle]
-pub extern "C" fn Java_dev_hub_app_rust_RustBridge_sha256(
-    env: JNIEnv,
-    _class: JClass,
-    input: JByteArray,
-) -> JByteArray {
+pub extern "C" fn Java_dev_hub_app_rust_RustBridge_sha256<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    input: JByteArray<'local>,
+) -> JByteArray<'local> {
     let data = env.convert_byte_array(&input).unwrap_or_default();
     let mut hasher = Sha256::new();
     hasher.update(&data);
@@ -47,25 +47,25 @@ pub extern "C" fn Java_dev_hub_app_rust_RustBridge_sha256(
 }
 
 #[no_mangle]
-pub extern "C" fn Java_dev_hub_app_rust_RustBridge_storeSearch(
-    env: JNIEnv,
-    _class: JClass,
-    names: JObjectArray,
-    authors: JObjectArray,
-    repos: JObjectArray,
-    descriptions: JObjectArray,
-    added_at: JObjectArray,
-    release_dates: JObjectArray,
-    query: JString,
+pub extern "C" fn Java_dev_hub_app_rust_RustBridge_storeSearch<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    names: JObjectArray<'local>,
+    authors: JObjectArray<'local>,
+    repos: JObjectArray<'local>,
+    descriptions: JObjectArray<'local>,
+    added_at: JObjectArray<'local>,
+    release_dates: JObjectArray<'local>,
+    query: JString<'local>,
     sort: jint,
-) -> JIntArray {
-    let name_values = string_array(&env, &names);
-    let author_values = string_array(&env, &authors);
-    let repo_values = string_array(&env, &repos);
-    let description_values = string_array(&env, &descriptions);
-    let added_values = string_array(&env, &added_at);
-    let release_values = string_array(&env, &release_dates);
-    let needle = jstring_to_string(&env, query).trim().to_lowercase();
+) -> JIntArray<'local> {
+    let name_values = string_array(&mut env, &names);
+    let author_values = string_array(&mut env, &authors);
+    let repo_values = string_array(&mut env, &repos);
+    let description_values = string_array(&mut env, &descriptions);
+    let added_values = string_array(&mut env, &added_at);
+    let release_values = string_array(&mut env, &release_dates);
+    let needle = jstring_to_string(&mut env, query).trim().to_lowercase();
     let len = name_values.len();
 
     let mut matched: Vec<usize> = (0..len)
@@ -107,13 +107,17 @@ pub extern "C" fn Java_dev_hub_app_rust_RustBridge_storeSearch(
     }
 
     let result: Vec<jint> = matched.into_iter().map(|i| i as jint).collect();
-    env.int_array_from_slice(&result).unwrap_or_else(|_| JIntArray::default())
+    let arr = env.new_int_array(result.len() as jint).unwrap_or_default();
+    if !result.is_empty() {
+        let _ = env.set_int_array_region(&arr, 0, &result);
+    }
+    arr
 }
 
 #[no_mangle]
-pub extern "C" fn Java_dev_hub_app_rust_RustBridge_effectSimulation(
-    _env: JNIEnv,
-    _class: JClass,
+pub extern "C" fn Java_dev_hub_app_rust_RustBridge_effectSimulation<'local>(
+    _env: JNIEnv<'local>,
+    _class: JClass<'local>,
     iterations: jint,
     layers: jint,
     density: jfloat,
@@ -128,7 +132,7 @@ pub extern "C" fn Java_dev_hub_app_rust_RustBridge_effectSimulation(
             for i in 0..count {
                 let a = hash01(i as i32, (layer + frame) as i32);
                 let b = hash01(i as i32, (layer + frame + 7) as i32);
-                acc += (a * 6.2831853).sin() * (b * 6.2831853).cos()
+                acc += (a * 6.2831853).sin() as f64 * (b * 6.2831853).cos() as f64
                     + (i + layer + frame) as f64 * 0.000001;
             }
         }
