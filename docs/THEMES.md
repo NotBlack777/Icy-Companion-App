@@ -152,6 +152,25 @@ Format v2 packs can also ask for up to **3** background effect layers with an `e
 - A saved pack that later fails to validate is dropped; Hub falls back to the built-in palette
   instead of crashing.
 
+## Building a theme in the app
+
+**Settings → Appearance → Customize theme** is an in-app theme builder, so you do not have to write
+JSON by hand. It edits:
+
+- **Base:** dark or light.
+- **Colors:** background, surface, card, text, secondary text, accent and text on accent.
+- **Shape:** card corners (0–32), button corners (0–32) and card border width (0–4).
+- **Font and sizes:** built-in font (`default`, `sans`, `serif`, `mono`, `cursive`), text size scale
+  (0.7–1.6×) and spacing scale (0.7–1.5×).
+- **Background effects:** add, remove and tune up to 3 layers (`gradient`, `aurora`, `particles`,
+  `snow`, `rain`, `stars`, `bubbles`, `waves`, `matrix`, `grid`) with color, speed, density and
+  opacity.
+
+**Save and apply** runs the same validator as Store packs, saves the result as the `Custom` theme
+and applies it everywhere, including the extensions that follow `HubContext.theme`. A bad hex
+color, too many effect layers or a low-contrast pair is refused with a plain reason and the
+current theme stays unchanged. **Reset to default** clears it.
+
 ## Installing
 
 Open **Store**, tap **Themes**, then **Install**. The pack is downloaded, validated and applied

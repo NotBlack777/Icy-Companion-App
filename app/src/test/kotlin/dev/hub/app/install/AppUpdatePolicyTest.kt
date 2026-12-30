@@ -1,5 +1,6 @@
 package dev.hub.app.install
 
+import dev.hub.app.github.GitHubRelease
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -31,6 +32,29 @@ class AppUpdatePolicyTest {
     fun `the same or an older release is not an update`() {
         assertFalse(appUpdateAvailable("v1.1.0", "1.1.0"))
         assertFalse(appUpdateAvailable("v1.0.1", "1.1.0"))
+    }
+
+    @Test
+    fun `including beta picks the newest release above this build, drafts are ignored`() {
+        val releases = listOf(
+            GitHubRelease(tagName = "v1.4.0-beta.1", prerelease = true),
+            GitHubRelease(tagName = "v1.3.1"),
+            GitHubRelease(tagName = "v9.0.0", draft = true),
+            GitHubRelease(tagName = "v5.0.0-debug", prerelease = true),
+        )
+        assertEquals("v1.4.0-beta.1", pickAppRelease(releases, "1.3.1")?.tagName)
+        assertNull(pickAppRelease(releases, "1.4.0-beta.1"))
+        assertTrue(pickAppRelease(releases, "1.3.1")?.prerelease == true)
+    }
+
+    @Test
+    fun `a stable release wins over a beta with the same core version`() {
+        val releases = listOf(
+            GitHubRelease(tagName = "v1.5.0-beta.2", prerelease = true),
+            GitHubRelease(tagName = "v1.5.0"),
+            GitHubRelease(tagName = "v1.4.9"),
+        )
+        assertEquals("v1.5.0", pickAppRelease(releases, "1.4.0")?.tagName)
     }
 
     @Test

@@ -22,8 +22,9 @@ internal fun isBundledCopy(extension: InstalledExtension): Boolean =
  * What to do with one bundled sample, given the installed record and whether the samples were
  * already seeded on an earlier launch.
  *
- * - A missing sample is installed only on the first run. After seeding it was removed by the user,
- *   so it stays removed (Settings -> Restore bundled samples is the explicit way back).
+ * - A missing sample is installed the first time Hub offers it. Once offered, it was removed by
+ *   the user, so it stays removed (Settings -> Restore bundled samples is the explicit way back).
+ *   A new bundled extension added in a later Hub version is offered once on upgrade.
  * - An installed sample is upgraded only when it is a bundled copy and the packed manifest is a
  *   newer version. Extensions installed from a repo or a local file are never touched.
  */
@@ -60,7 +61,7 @@ class BundledExtensionInstaller(
      * once everything succeeded, so a failed first install is retried on the next launch.
      */
     suspend fun ensureInstalled(): Int = withContext(Dispatchers.IO) {
-        val seeded = settings.isBundledSeeded()
+        val seededIds = settings.bundledSeededIds()
 
         val assets = try {
             context.assets.list("bundled")?.toList().orEmpty()
@@ -72,6 +73,7 @@ class BundledExtensionInstaller(
         val manifests = assets.filter { it.endsWith(".manifest.json") }
 
         var failures = 0
+        val offeredIds = seededIds.toMutableSet()
         for (asset in manifests) {
             val text = runCatching {
                 context.assets.open("bundled/$asset").bufferedReader().use { it.readText() }
@@ -89,7 +91,12 @@ class BundledExtensionInstaller(
                 continue
             }
 
-            val action = bundledAction(repository.get(manifest.id), manifest.version, seeded)
+            val action = bundledAction(
+                repository.get(manifest.id),
+                manifest.version,
+                seeded = manifest.id in seededIds,
+            )
+            offeredIds += manifest.id
             if (action == BundledAction.SKIP) continue
 
             val apkAsset = asset.removeSuffix(".manifest.json") + ".apk"
@@ -98,12 +105,16 @@ class BundledExtensionInstaller(
             }.onFailure { failures++ }
         }
 
-        if (failures == 0 && !seeded) settings.setBundledSeeded(true)
+        if (failures == 0) {
+            settings.setBundledSeededIds(offeredIds)
+            settings.setBundledSeeded(true)
+        }
         failures
     }
 
     /** Used by Settings → Restore bundled samples. Returns the number of failed installs. */
     suspend fun reinstall(): Int {
+        settings.setBundledSeededIds(emptySet())
         settings.setBundledSeeded(false)
         return ensureInstalled()
     }

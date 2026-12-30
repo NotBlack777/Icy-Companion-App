@@ -19,6 +19,9 @@ import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
+/** Bundled ids that existed before per-id seeding; older installs already offered these once. */
+private val LEGACY_BUNDLED_IDS = setOf("compass", "game2048")
+
 enum class ThemeMode {
     SYSTEM, LIGHT, DARK;
 
@@ -90,6 +93,8 @@ data class HubSettings(
     val appAutoCheck: Boolean = true,
     /** Posts a system notification when a newer Hub release is found. */
     val appUpdateNotifications: Boolean = true,
+    /** When on, the update check also looks at pre-releases (beta and debug builds). */
+    val appUpdateBeta: Boolean = false,
     /**
      * True once a root check succeeded. The startup check uses it to decide whether one quiet
      * `id` may run: Hub only ever asks for root at startup when it was already allowed before.
@@ -144,6 +149,7 @@ class SettingsRepository(
                 rustMode = prefs[HubKeys.RUST_MODE] ?: false,
                 appAutoCheck = prefs[HubKeys.APP_AUTO_CHECK] ?: true,
                 appUpdateNotifications = prefs[HubKeys.APP_UPDATE_NOTIFICATIONS] ?: true,
+                appUpdateBeta = prefs[HubKeys.APP_UPDATE_BETA] ?: false,
                 rootLastGranted = prefs[HubKeys.ROOT_LAST_GRANTED] ?: false,
                 appNotifiedVersion = prefs[HubKeys.APP_NOTIFIED_VERSION].orEmpty(),
             )
@@ -321,6 +327,9 @@ class SettingsRepository(
     suspend fun setAppUpdateNotifications(enabled: Boolean) =
         store.edit { it[HubKeys.APP_UPDATE_NOTIFICATIONS] = enabled }
 
+    suspend fun setAppUpdateBeta(enabled: Boolean) =
+        store.edit { it[HubKeys.APP_UPDATE_BETA] = enabled }
+
     /** When Hub last checked its own releases, `0` when it never ran. */
     suspend fun setRootLastGranted(granted: Boolean) =
         store.edit { it[HubKeys.ROOT_LAST_GRANTED] = granted }
@@ -335,6 +344,23 @@ class SettingsRepository(
     suspend fun isBundledSeeded(): Boolean = store.data.first()[HubKeys.BUNDLED_SEEDED] ?: false
 
     suspend fun setBundledSeeded(seeded: Boolean) = store.edit { it[HubKeys.BUNDLED_SEEDED] = seeded }
+
+    /**
+     * Bundled extension ids that were already offered on an earlier launch. A missing id is a new
+     * bundled extension and is installed once even after first-run seeding; an id listed here was
+     * removed by the user and stays removed until "Restore bundled samples".
+     */
+    suspend fun bundledSeededIds(): Set<String> {
+        val prefs = store.data.first()
+        val raw = prefs[HubKeys.BUNDLED_SEEDED_IDS]
+        if (raw != null) return decodeIds(raw).toSet()
+        // Older installs only stored a yes/no seeding flag: the two original samples were offered.
+        return if (prefs[HubKeys.BUNDLED_SEEDED] == true) LEGACY_BUNDLED_IDS else emptySet()
+    }
+
+    suspend fun setBundledSeededIds(ids: Set<String>) = store.edit { prefs ->
+        prefs[HubKeys.BUNDLED_SEEDED_IDS] = json.encodeToString(idsSerializer, ids.toList().sorted())
+    }
 
     private fun decodeIds(raw: String?): List<String> {
         if (raw.isNullOrBlank()) return emptyList()

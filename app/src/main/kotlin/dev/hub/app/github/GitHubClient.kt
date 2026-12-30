@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -41,6 +42,21 @@ class GitHubClient(private val tokenProvider: suspend () -> String) {
                 json.decodeFromString(GitHubRelease.serializer(), body)
             } catch (e: Exception) {
                 throw HubException("GitHub returned a release Hub could not read.", e)
+            }
+        }
+    }
+
+    /**
+     * Recent releases, newest first, including pre-releases (GitHub leaves out drafts). Used when
+     * the user asks the Hub update check to include beta and debug builds.
+     */
+    suspend fun releases(repo: RepoRef, limit: Int = 30): List<GitHubRelease> = withContext(Dispatchers.IO) {
+        val request = request("https://api.github.com/repos/${repo.owner}/${repo.repo}/releases?per_page=$limit").build()
+        execute(request, repo) { body ->
+            try {
+                json.decodeFromString(ListSerializer(GitHubRelease.serializer()), body)
+            } catch (e: Exception) {
+                throw HubException("GitHub returned releases Hub could not read.", e)
             }
         }
     }

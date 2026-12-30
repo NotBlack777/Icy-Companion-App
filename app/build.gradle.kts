@@ -189,19 +189,31 @@ val ci = providers.environmentVariable("CI").map { it == "true" }.orElse(false)
 // assets. They are release builds (not debug), so no debug flag or debug-only code is shipped
 // inside Hub. On first launch Hub installs them through the exact same pipeline a GitHub download
 // uses, so the plugin path is exercised by every install of Hub.
-val bundledSamples = listOf("compass", "game2048")
+// asset name, Gradle project path, and manifest.json relative to the repository root.
+val bundledSamples = listOf(
+    Triple("compass", ":extensions:compass", "extensions/compass/manifest.json"),
+    Triple("game2048", ":extensions:game2048", "extensions/game2048/manifest.json"),
+    Triple("calculator", ":extensions:calculator:plugin", "extensions/calculator/manifest.json"),
+    Triple("unitconverter", ":extensions:unitconverter:plugin", "extensions/unitconverter/manifest.json"),
+    Triple("notes", ":extensions:notes:plugin", "extensions/notes/manifest.json"),
+    Triple("stopwatch", ":extensions:stopwatch:plugin", "extensions/stopwatch/manifest.json"),
+    Triple("flashlight", ":extensions:flashlight:plugin", "extensions/flashlight/manifest.json"),
+    Triple("qr", ":extensions:qr:plugin", "extensions/qr/manifest.json"),
+    Triple("level", ":extensions:level:plugin", "extensions/level/manifest.json"),
+    Triple("soundmeter", ":extensions:soundmeter:plugin", "extensions/soundmeter/manifest.json"),
+)
 
 val copyBundledExtensions = tasks.register<Copy>("copyBundledExtensions") {
-    dependsOn(bundledSamples.map { ":extensions:$it:assembleRelease" })
+    dependsOn(bundledSamples.map { "${it.second}:assembleRelease" })
     into(layout.buildDirectory.dir("generated/bundledAssets/bundled"))
-    bundledSamples.forEach { name ->
-        val module = project(":extensions:$name")
+    bundledSamples.forEach { (name, projectPath, manifestPath) ->
+        val module = project(projectPath)
         // Extension modules have no signing config, so AGP names the release output "-unsigned".
         // That is fine: Hub never installs these files with Android, it loads them itself.
-        from(module.layout.buildDirectory.file("outputs/apk/release/$name-release-unsigned.apk")) {
+        from(module.layout.buildDirectory.file("outputs/apk/release/${module.name}-release-unsigned.apk")) {
             rename { "$name.apk" }
         }
-        from(module.layout.projectDirectory.file("manifest.json")) {
+        from(rootProject.file(manifestPath)) {
             rename { "$name.manifest.json" }
         }
     }
