@@ -72,7 +72,7 @@ fun HubApp(container: AppContainer) {
     HubTheme(settings.theme, settings.palette, settings.activeThemePack) {
         Box(Modifier.fillMaxSize()) {
             // The ambient layer sits behind every screen; the screens themselves stay transparent.
-            HubBackdrop(enabled = settings.backgroundEffects)
+            HubBackdrop(enabled = settings.backgroundEffects, effects = hubTokens().effects)
             if (startupComplete) {
                 HubRoot(vm, container, settings)
             } else {

@@ -1,0 +1,39 @@
+{
+  "name": "Rainy Night",
+  "author": "NotBlack777",
+  "version": "1.0.0",
+  "dark": true,
+  "format": 2,
+  "colors": {
+    "background": "#080C12",
+    "surface": "#10161F",
+    "card": "#161F2B",
+    "text": "#E6EDF5",
+    "textSecondary": "#9BAABD",
+    "accent": "#6FB7FF",
+    "onAccent": "#04192E"
+  },
+  "shape": {
+    "cardRadius": 16,
+    "buttonRadius": 12
+  },
+  "border": {
+    "width": 0
+  },
+  "effects": [
+    {
+      "type": "gradient",
+      "color": "#1E3A5F",
+      "speed": 0.3,
+      "density": 0.5,
+      "opacity": 0.3
+    },
+    {
+      "type": "rain",
+      "color": "#9CC8FF",
+      "speed": 1.2,
+      "density": 0.8,
+      "opacity": 0.55
+    }
+  ]
+}

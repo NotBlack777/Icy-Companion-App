@@ -216,6 +216,7 @@ data class HubTokens(
     val motion: HubMotion,
     val colorScheme: ColorScheme,
     val materialTypography: Typography,
+    val effects: List<dev.hub.app.theme.EffectSpec>,
 ) {
     companion object {
         fun from(pack: ThemePack): HubTokens = from(
@@ -223,6 +224,7 @@ data class HubTokens(
             dark = pack.dark,
             tokens = pack.tokens,
             scheme = themeColorScheme(pack),
+            effects = pack.effects,
         )
 
         fun builtIn(palette: HubPalette, dark: Boolean): HubTokens {
@@ -243,7 +245,13 @@ data class HubTokens(
             else -> FontFamily.Default
         }
 
-        fun from(name: String, dark: Boolean, tokens: ThemeTokens, scheme: ColorScheme): HubTokens {
+        fun from(
+            name: String,
+            dark: Boolean,
+            tokens: ThemeTokens,
+            scheme: ColorScheme,
+            effects: List<dev.hub.app.theme.EffectSpec> = emptyList(),
+        ): HubTokens {
             val c = tokens
             val colors = HubColors(
                 background = scheme.background,
@@ -423,6 +431,7 @@ data class HubTokens(
             return HubTokens(
                 name = name,
                 dark = dark,
+                effects = effects,
                 colors = colors,
                 sizes = sizes,
                 radii = radii,

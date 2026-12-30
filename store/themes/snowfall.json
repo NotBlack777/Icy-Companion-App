@@ -1,0 +1,39 @@
+{
+  "name": "Snowfall",
+  "author": "NotBlack777",
+  "version": "1.0.0",
+  "dark": true,
+  "format": 2,
+  "colors": {
+    "background": "#0B1424",
+    "surface": "#121E33",
+    "card": "#182844",
+    "text": "#EAF2FF",
+    "textSecondary": "#A8BAD4",
+    "accent": "#BFD9FF",
+    "onAccent": "#0A1B33"
+  },
+  "shape": {
+    "cardRadius": 16,
+    "buttonRadius": 12
+  },
+  "border": {
+    "width": 0
+  },
+  "effects": [
+    {
+      "type": "gradient",
+      "color": "#3B5B92",
+      "speed": 0.3,
+      "density": 0.5,
+      "opacity": 0.25
+    },
+    {
+      "type": "snow",
+      "color": "#FFFFFF",
+      "speed": 0.8,
+      "density": 0.7,
+      "opacity": 0.75
+    }
+  ]
+}

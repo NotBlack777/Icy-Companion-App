@@ -1,0 +1,39 @@
+{
+  "name": "Starfield",
+  "author": "NotBlack777",
+  "version": "1.0.0",
+  "dark": true,
+  "format": 2,
+  "colors": {
+    "background": "#05060F",
+    "surface": "#0D1020",
+    "card": "#131829",
+    "text": "#EEF1FF",
+    "textSecondary": "#A8B0D0",
+    "accent": "#B7A6FF",
+    "onAccent": "#150B33"
+  },
+  "shape": {
+    "cardRadius": 20,
+    "buttonRadius": 16
+  },
+  "border": {
+    "width": 1
+  },
+  "effects": [
+    {
+      "type": "aurora",
+      "color": "#6E5BFF",
+      "speed": 0.4,
+      "density": 0.6,
+      "opacity": 0.3
+    },
+    {
+      "type": "stars",
+      "color": "#FFFFFF",
+      "speed": 0.7,
+      "density": 0.8,
+      "opacity": 0.8
+    }
+  ]
+}
