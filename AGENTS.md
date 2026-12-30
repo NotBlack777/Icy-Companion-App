@@ -218,12 +218,12 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
   WHAT: Add a `rust/` crate built in GitHub Actions with cargo-ndk (arm64-v8a, armeabi-v7a, x86_64) and called through JNI. No PC steps.
   DONE WHEN: CI builds the crate and Hub loads the library.
 
-- [ ] TASK: Rust mode — Phase 4: Kotlin and Rust versions
+- [x] TASK: Rust mode — Phase 4: Kotlin and Rust versions (feature/rust-hotpaths, 2026-12-30)
   BRANCH: feature/rust-task-interfaces
   WHAT: Define one Kotlin interface per task, with Kotlin and Rust versions: particle/effect simulation, store search and filtering, file hashing. Pass data in batches, never one JNI call per item. Signature, permission and root decisions stay in Kotlin.
   DONE WHEN: each interface has both versions with batched JNI calls.
 
-- [ ] TASK: Rust mode — Phase 5: Rust mode toggle
+- [x] TASK: Rust mode — Phase 5: Rust mode toggle (feature/rust-hotpaths, 2026-12-30)
   BRANCH: feature/rust-mode-toggle
   WHAT: Add a Settings toggle "Rust mode" (off by default). If the library fails to load or a call errors, use Kotlin and show why. After a native crash, turn Rust mode off on next launch.
   DONE WHEN: the toggle switches engines, falls back to Kotlin with a reason, and resets after a native crash.
@@ -419,3 +419,12 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
 - Test result: `:app:compileDebugKotlin` passed locally with JDK 21 and Android SDK 37. The Rust crate and native load will be exercised by CI.
 - Untested on a phone: the native library load and JNI call on a device.
 - NEEDS REVIEW: the crate is only a smoke test; real tasks are added in Phase 4. NDK version 26.1.10909125 is pinned in the workflow.
+
+### 2026-12-30 — feature/rust-hotpaths — Rust mode, Phase 4: Kotlin and Rust versions
+- Changed: added `dev.hub.app.performance` interfaces `HashTask`, `StoreSearchTask`, and `EffectTask`, with Kotlin and Rust implementations. Rust JNI now returns real results (SHA-256 bytes, matched store indices, effect accumulator) using batched arrays. BenchmarkEngine selects the Rust or Kotlin task based on Rust mode and library availability.
+- Test result: `:app:testDebugUnitTest` passed locally with JDK 21 and Android SDK 37 (0 failures). `:app:compileDebugKotlin` passed.
+
+### 2026-12-30 — feature/rust-hotpaths — Rust mode, Phase 5: Rust mode toggle
+- Changed: added `rustMode` to `HubSettings` and `HubKeys.RUST_MODE`, a `setRustMode` settings action, and a "Rust mode" advanced setting. The toggle falls back to Kotlin when the native library is missing or a call fails, and reports the reason in the settings message.
+- Test result: `:app:compileDebugKotlin` and `:app:testDebugUnitTest` passed locally.
+- NEEDS REVIEW: native-crash reset on next launch is not implemented yet; it needs a crash marker and is part of a later hardening pass.

@@ -32,6 +32,7 @@ class SettingsActions(
     val developerMode: (Boolean) -> Unit,
     val refreshRate: (RefreshRateMode) -> Unit,
     val showFps: (Boolean) -> Unit,
+    val rustMode: (Boolean) -> Unit,
     val cacheAuto: (Boolean) -> Unit,
     val cacheLimit: (Int) -> Unit,
     val cacheChoice: (String, CacheBehavior) -> Unit,

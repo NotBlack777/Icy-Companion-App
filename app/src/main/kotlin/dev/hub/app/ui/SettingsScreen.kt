@@ -763,6 +763,17 @@ private fun EntryContent(entry: SettingEntry, page: SettingsPage) {
             onCheckedChange = page.actions.developerMode,
         )
 
+        "security.rust-mode" -> SwitchRow(
+            title = "Rust mode",
+            subtitle = if (dev.hub.app.rust.RustBridge.loaded) {
+                "Uses Rust for file hashing, store search and effect simulation. Off keeps the Kotlin paths."
+            } else {
+                "The native library is not available in this build; Kotlin is used."
+            },
+            checked = page.settings.rustMode,
+            onCheckedChange = page.actions.rustMode,
+        )
+
         "about.version" -> SettingRow(
             title = "${stringResource(R.string.app_name)} ${BuildConfig.VERSION_NAME}",
             subtitle = "Plugin SDK ${HubSdk.VERSION} · API level ${HubSdk.API_LEVEL}",

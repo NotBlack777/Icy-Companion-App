@@ -70,6 +70,7 @@ object SettingsCatalog {
         SettingEntry("security.root-status", SettingsCategory.EXTENSIONS, "Root status", "su check recheck"),
         SettingEntry("security.root-log", SettingsCategory.EXTENSIONS, "Root audit log", "commands history", advanced = true),
         SettingEntry("security.developer", SettingsCategory.EXTENSIONS, "Developer mode", "unsigned local installs testing", advanced = true),
+        SettingEntry("security.rust-mode", SettingsCategory.EXTENSIONS, "Rust mode", "rust performance native speed benchmark", advanced = true),
         SettingEntry("security.lock", SettingsCategory.EXTENSIONS, "Lock Hub", "pin biometric lock screen security privacy"),
 
         SettingEntry("permissions.manage", SettingsCategory.PERMISSIONS, "Extension permissions", "grant allow revoke camera microphone location notifications sensors root access"),

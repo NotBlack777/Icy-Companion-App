@@ -664,6 +664,15 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         launchSetting { container.settings.setRefreshRate(mode) }
 
     fun setShowFps(enabled: Boolean) = launchSetting { container.settings.setShowFps(enabled) }
+    fun setRustMode(enabled: Boolean) = launchSetting {
+        container.settings.setRustMode(enabled)
+        message = if (enabled) {
+            if (dev.hub.app.rust.RustBridge.loaded) "Rust mode is on: the three hot paths use Rust."
+            else "Rust mode is on, but the native library is not available; Kotlin is used."
+        } else {
+            "Rust mode is off: the three hot paths use Kotlin."
+        }
+    }
 
     /** Gives one extension its own refresh rate, or removes the override when [mode] is null. */
     fun setExtensionRefreshRate(extension: InstalledExtension, mode: dev.hub.app.data.RefreshRateMode?) =
