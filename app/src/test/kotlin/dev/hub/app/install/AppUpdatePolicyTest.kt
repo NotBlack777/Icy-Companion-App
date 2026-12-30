@@ -40,7 +40,7 @@ class AppUpdatePolicyTest {
             GitHubRelease(tagName = "v1.4.0-beta.1", prerelease = true),
             GitHubRelease(tagName = "v1.3.1"),
             GitHubRelease(tagName = "v9.0.0", draft = true),
-            GitHubRelease(tagName = "v5.0.0-debug", prerelease = true),
+            GitHubRelease(tagName = "v1.3.2-debug", prerelease = true),
         )
         assertEquals("v1.4.0-beta.1", pickAppRelease(releases, "1.3.1")?.tagName)
         assertNull(pickAppRelease(releases, "1.4.0-beta.1"))
