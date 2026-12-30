@@ -17,7 +17,7 @@ Read this whole file at the start of every task. It replaces the long rules I us
 
 ## Project
 
-**Hub** (repo name `Icy-Companion-App`, package `dev.hub.app`) is an Android "app-in-an-app". Extensions are native Kotlin plugins loaded from GitHub releases. Current version: **v1.3.0**.
+**Hub** (repo name `Icy-Companion-App`, package `dev.hub.app`) is an Android "app-in-an-app". Extensions are native Kotlin plugins loaded from GitHub releases. Current version: **v1.3.1**.
 
 Folder map:
 
@@ -439,4 +439,10 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
 - Changed: added a crash marker that is written before each Rust call and cleared after it returns. If the marker is still present at startup, Rust mode is turned off and the user sees a message. Added RustCrashReset and RustCrashResetTest. Added docs/BENCHMARKS.md with exact phone steps for the side-by-side benchmarks. No Rust path was removed; real phone measurements are still required.
 - Test result: `:app:compileDebugKotlin` and `:app:testDebugUnitTest` passed locally, including `RustCrashResetTest` (2 tests).
 - Untested on a phone: native crash recovery and the benchmark timing steps.
+- NEEDS REVIEW: Rust speedup and removal of slower paths still need real phone measurements.
+
+### 2026-12-30 — release v1.3.1
+- Changed: published GitHub release v1.3.1 from main commit dcd510e. Release notes name the Rust crash-reset fix and docs/BENCHMARKS.md. APK SHA-256 verified: 4a821638718e25d4075317316f25d6f70da74825889ce31032f7e5e590773fe0.
+- Test result: CI build and release jobs passed for tag v1.3.1.
+- Untested on a phone: native crash recovery and benchmark timing steps.
 - NEEDS REVIEW: Rust speedup and removal of slower paths still need real phone measurements.
