@@ -1,0 +1,15 @@
+# Signing keys must never be committed: anyone with the private key can publish updates that Hub
+# accepts as yours. Generate with `openssl genpkey -algorithm ED25519 -out ext-signing.pem`.
+*.pem
+*.key
+*.jks
+*.keystore
+*.p12
+*.b64
+local.properties
+.gradle/
+build/
+**/build/
+.kotlin/
+.idea/
+*.iml
