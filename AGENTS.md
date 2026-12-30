@@ -17,7 +17,7 @@ Read this whole file at the start of every task. It replaces the long rules I us
 
 ## Project
 
-**Hub** (repo name `Icy-Companion-App`, package `dev.hub.app`) is an Android "app-in-an-app". Extensions are native Kotlin plugins loaded from GitHub releases. Current version: **v1.2.1**.
+**Hub** (repo name `Icy-Companion-App`, package `dev.hub.app`) is an Android "app-in-an-app". Extensions are native Kotlin plugins loaded from GitHub releases. Current version: **v1.3.0**.
 
 Folder map:
 
