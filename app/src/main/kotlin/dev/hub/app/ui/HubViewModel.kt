@@ -157,6 +157,13 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
     var message by mutableStateOf<String?>(null)
         private set
 
+    init {
+        if (container.rustModeResetPending) {
+            message = "Rust mode was turned off after a native crash."
+            container.rustModeResetPending = false
+        }
+    }
+
     var busyIds by mutableStateOf<Set<String>>(emptySet())
         private set
 
