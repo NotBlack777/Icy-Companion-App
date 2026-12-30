@@ -27,6 +27,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.hub.app.AppContainer
+import dev.hub.app.BuildConfig
+import dev.hub.app.rust.RustBridge
 import dev.hub.app.data.BenchmarkEngine
 import dev.hub.app.performance.KotlinEffectTask
 import dev.hub.app.performance.KotlinHashTask
@@ -178,6 +180,30 @@ fun BenchmarkScreen(container: AppContainer, onBack: () -> Unit) {
                 }
             },
         )
+
+        if (BuildConfig.DEBUG) {
+            Text("Debug only", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                text = "This button makes the Rust native code abort. It is not in release builds.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            BenchmarkButton(
+                title = "Crash Rust on purpose",
+                enabled = !running,
+                onClick = {
+                    when {
+                        !container.currentSettings.rustMode -> results.add(
+                            BenchmarkResult("Rust crash", 0, "Turn Rust mode on first."),
+                        )
+                        !RustBridge.loaded -> results.add(
+                            BenchmarkResult("Rust crash", 0, "Native library is not loaded; no crash."),
+                        )
+                        else -> RustBridge.crashOnPurposeForTest()
+                    }
+                },
+            )
+        }
 
         if (results.isNotEmpty()) {
             Text("Results", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)

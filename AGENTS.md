@@ -446,3 +446,9 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
 - Test result: CI build and release jobs passed for tag v1.3.1.
 - Untested on a phone: native crash recovery and benchmark timing steps.
 - NEEDS REVIEW: Rust speedup and removal of slower paths still need real phone measurements.
+
+### 2026-12-30 — fix/rust-debug-crash — Debug-only real Rust native crash test
+- Changed: added a debug-only button on the benchmark screen (`Crash Rust on purpose`) that calls a Rust function which runs `std::process::abort()`. The button is behind `BuildConfig.DEBUG`; release builds do not show it. The Rust call writes the existing crash marker first, so the next launch must turn Rust mode off and show the message. Added phone steps to `docs/BENCHMARKS.md` and a guard test `RustDebugCrashTest`.
+- Test result: `RustDebugCrashTest` and `cargo check` result below.
+- Untested on a phone: the real native crash and the reset message on the Moto G52.
+- NEEDS REVIEW: the debug APK has package name `dev.hub.app.debug` and installs beside the release app.
