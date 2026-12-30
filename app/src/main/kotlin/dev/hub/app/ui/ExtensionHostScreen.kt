@@ -1,5 +1,7 @@
 package dev.hub.app.ui
 
+import dev.hub.app.ui.theme.*
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -149,18 +151,18 @@ fun ExtensionHostScreen(
             Surface(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(10.dp)
-                    .size(36.dp)
+                    .padding(hubDp(10))
+                    .size(hubDp(36))
                     .clickable(onClick = onClose),
                 shape = CircleShape,
-                color = Color.Black.copy(alpha = 0.35f),
+                color = hubTokens().colors.topBar.copy(alpha = hubTokens().opacity.surface),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(
+                    HubIcon(
                         Icons.Default.Close,
                         contentDescription = "Close ${record.name}",
-                        tint = Color.White.copy(alpha = 0.9f),
-                        modifier = Modifier.size(18.dp),
+                        tint = hubTokens().colors.onTopBar,
+                        modifier = Modifier.size(hubDp(18)),
                     )
                 }
             }
@@ -181,61 +183,61 @@ private fun CrashScreen(
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .padding(24.dp),
+            .padding(hubDp(24)),
         contentAlignment = Alignment.Center,
     ) {
-        Card(
+        HubCard(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(hubDp(18)),
         ) {
             Column(
-                modifier = Modifier.padding(20.dp),
+                modifier = Modifier.padding(hubDp(20)),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Icon(
+                HubIcon(
                     Icons.Default.Warning,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier.size(hubDp(36)),
                 )
-                Spacer(Modifier.height(10.dp))
-                Text("$name crashed", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(hubDp(10)))
+                Text("$name crashed", fontWeight = FontWeight.SemiBold, fontSize = hubSp(18))
+                Spacer(Modifier.height(hubDp(8)))
                 Text(
                     text = message,
-                    fontSize = 12.sp,
+                    fontSize = hubSp(12),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(hubDp(8)))
                 Text(
                     text = "Hub caught this. One more launch crash disables the extension automatically.",
-                    fontSize = 11.sp,
+                    fontSize = hubSp(11),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(hubDp(18)))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(hubDp(10)),
                 ) {
-                    OutlinedButton(onClick = onClose, modifier = Modifier.weight(1f)) { Text("Close") }
+                    HubOutlinedButton(onClick = onClose, modifier = Modifier.weight(1f)) { Text("Close") }
                     if (canRetry) {
-                        Button(onClick = onRetry, modifier = Modifier.weight(1f)) { Text("Retry") }
+                        HubButton(onClick = onRetry, modifier = Modifier.weight(1f)) { Text("Retry") }
                     } else {
-                        Button(onClick = onUninstall, modifier = Modifier.weight(1f)) { Text("Uninstall") }
+                        HubButton(onClick = onUninstall, modifier = Modifier.weight(1f)) { Text("Uninstall") }
                     }
                 }
                 if (canRetry) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(hubDp(8)))
                     Text(
                         text = "Uninstall ${name}",
-                        fontSize = 12.sp,
+                        fontSize = hubSp(12),
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable(onClick = onUninstall)
-                            .padding(vertical = 6.dp),
+                            .padding(vertical = hubDp(6)),
                         textAlign = TextAlign.Center,
                     )
                 }
@@ -255,23 +257,23 @@ private fun BlockedScreen(
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .padding(24.dp),
+            .padding(hubDp(24)),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-            Spacer(Modifier.height(8.dp))
+            Text(title, fontWeight = FontWeight.SemiBold, fontSize = hubSp(18))
+            Spacer(Modifier.height(hubDp(8)))
             Text(
                 text = message,
-                fontSize = 13.sp,
+                fontSize = hubSp(13),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(18.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = onClose) { Text("Back to Hub") }
+            Spacer(Modifier.height(hubDp(18)))
+            Row(horizontalArrangement = Arrangement.spacedBy(hubDp(10))) {
+                HubButton(onClick = onClose) { Text("Back to Hub") }
                 if (onUninstall != null) {
-                    OutlinedButton(onClick = onUninstall) { Text("Uninstall") }
+                    HubOutlinedButton(onClick = onUninstall) { Text("Uninstall") }
                 }
             }
         }

@@ -37,7 +37,11 @@ class HubContextImpl(
     override val cacheDir: File,
     private val usageLog: PermissionUsageLog,
     private val onClose: () -> Unit,
+    private val themeProvider: () -> dev.hub.sdk.HubTheme = { dev.hub.sdk.HubTheme.Default },
 ) : HubContext {
+
+    /** Active Hub theme snapshot for this plugin; refreshed when the theme changes. */
+    override val theme: dev.hub.sdk.HubTheme get() = themeProvider()
 
     override val context: Context get() = appContext
 

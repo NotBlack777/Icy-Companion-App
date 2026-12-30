@@ -1,5 +1,7 @@
 package dev.hub.app.ui
 
+import dev.hub.app.ui.theme.*
+
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -273,29 +275,29 @@ fun SettingsScreen(
     }
 
     if (logDialog) {
-        AlertDialog(
+        HubDialog(
             onDismissRequest = { logDialog = false },
             title = { Text("Root commands") },
             text = {
                 if (rootLog.isEmpty()) {
-                    Text("No extension has run a root command.", fontSize = 13.sp)
+                    Text("No extension has run a root command.", fontSize = hubSp(13))
                 } else {
-                    LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                    LazyColumn(Modifier.heightIn(max = hubDp(380))) {
                         items(rootLog) { entry ->
-                            Column(Modifier.padding(vertical = 6.dp)) {
+                            Column(Modifier.padding(vertical = hubDp(6))) {
                                 Text(
                                     text = "${entry.extensionName} · exit ${entry.exitCode}",
-                                    fontSize = 12.sp,
+                                    fontSize = hubSp(12),
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 Text(
                                     text = entry.argv.joinToString(" "),
-                                    fontSize = 11.sp,
+                                    fontSize = hubSp(11),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 Text(
                                     text = formatTime(entry.timestamp),
-                                    fontSize = 10.sp,
+                                    fontSize = hubSp(10),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
@@ -306,30 +308,30 @@ fun SettingsScreen(
             confirmButton = {
                 Row {
                     if (rootLog.isNotEmpty()) {
-                        TextButton(onClick = {
+                        HubTextButton(onClick = {
                             actions.clearRootLog()
                             logDialog = false
                         }) { Text("Clear") }
                     }
-                    TextButton(onClick = { logDialog = false }) { Text("Close") }
+                    HubTextButton(onClick = { logDialog = false }) { Text("Close") }
                 }
             },
         )
     }
 
     uninstallFor?.let { extension ->
-        AlertDialog(
+        HubDialog(
             onDismissRequest = { uninstallFor = null },
             title = { Text("Uninstall ${extension.name}?") },
             text = { Text("The plugin code and its private storage are deleted.") },
             confirmButton = {
-                TextButton(onClick = {
+                HubTextButton(onClick = {
                     uninstallFor = null
                     actions.uninstall(extension)
                 }) { Text("Uninstall", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { uninstallFor = null }) { Text("Cancel") }
+                HubTextButton(onClick = { uninstallFor = null }) { Text("Cancel") }
             },
         )
     }
@@ -349,33 +351,33 @@ private fun CategoryListPane(
 ) {
     val results = remember(query, advancedMode) { SettingsCatalog.search(query, advancedMode = advancedMode) }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Spacer(Modifier.height(10.dp))
-        Text("Settings", fontSize = 30.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(10.dp))
-        OutlinedTextField(
+    Column(Modifier.fillMaxSize().padding(horizontal = hubDp(16))) {
+        Spacer(Modifier.height(hubDp(10)))
+        Text("Settings", fontSize = hubSp(30), fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(hubDp(10)))
+        HubTextField(
             value = query,
             onValueChange = onQueryChange,
             modifier = Modifier.fillMaxWidth(),
             placeholder = { Text("Search settings") },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            leadingIcon = { HubIcon(Icons.Default.Search, contentDescription = null) },
             trailingIcon = {
                 if (query.isNotEmpty()) {
-                    IconButton(onClick = { onQueryChange("") }) {
-                        Icon(Icons.Default.Close, contentDescription = "Clear search")
+                    HubIconButton(onClick = { onQueryChange("") }) {
+                        HubIcon(Icons.Default.Close, contentDescription = "Clear search")
                     }
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(hubDp(14)),
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(hubDp(12)))
 
         when {
             query.isBlank() -> LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 120.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(bottom = hubDp(120)),
+                verticalArrangement = Arrangement.spacedBy(hubDp(8)),
             ) {
                 items(
                     SettingsCatalog.visibleCategories(advancedMode),
@@ -388,15 +390,15 @@ private fun CategoryListPane(
 
             results.isEmpty() -> Text(
                 text = "No setting matches \"$query\".",
-                fontSize = 13.sp,
+                fontSize = hubSp(13),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 20.dp),
+                modifier = Modifier.padding(top = hubDp(20)),
             )
 
             else -> LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 120.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(bottom = hubDp(120)),
+                verticalArrangement = Arrangement.spacedBy(hubDp(8)),
             ) {
                 items(results, key = { it.id }, contentType = { "setting" }) { entry ->
                     SearchResultRow(entry = entry, onClick = { onOpenEntry(entry) })
@@ -408,9 +410,9 @@ private fun CategoryListPane(
 
 @Composable
 private fun CategoryRow(category: SettingsCategory, onClick: () -> Unit) {
-    Card(
+    HubCard(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(hubDp(16)),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
             // Explicit: a container color with alpha would otherwise leave the text uncoloured.
@@ -418,38 +420,38 @@ private fun CategoryRow(category: SettingsCategory, onClick: () -> Unit) {
         ),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = hubDp(14), vertical = hubDp(12)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(hubDp(40))
                     .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
+                HubIcon(
                     imageVector = category.icon(),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(hubDp(20)),
                 )
             }
-            Spacer(Modifier.size(12.dp))
+            Spacer(Modifier.size(hubDp(12)))
             Column(Modifier.weight(1f)) {
-                Text(category.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(category.title, fontSize = hubSp(15), fontWeight = FontWeight.SemiBold)
                 Text(
                     text = category.subtitle,
-                    fontSize = 11.sp,
+                    fontSize = hubSp(11),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Icon(
+            HubIcon(
                 Icons.Default.KeyboardArrowRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(hubDp(20)),
             )
         }
     }
@@ -457,32 +459,32 @@ private fun CategoryRow(category: SettingsCategory, onClick: () -> Unit) {
 
 @Composable
 private fun SearchResultRow(entry: SettingEntry, onClick: () -> Unit) {
-    Card(
+    HubCard(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(hubDp(16)),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
             contentColor = MaterialTheme.colorScheme.onSurface,
         ),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = hubDp(14), vertical = hubDp(12)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(entry.title, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text(entry.title, fontSize = hubSp(14), fontWeight = FontWeight.Medium)
                 Text(
                     text = entry.category.title,
-                    fontSize = 11.sp,
+                    fontSize = hubSp(11),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                 )
             }
-            Icon(
+            HubIcon(
                 Icons.Default.KeyboardArrowRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(hubDp(20)),
             )
         }
     }
@@ -539,11 +541,11 @@ private fun CategoryPane(
 
     Column(Modifier.fillMaxSize()) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 6.dp, end = 16.dp, top = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = hubDp(6), end = hubDp(16), top = hubDp(6)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) {
-                Icon(
+            HubIconButton(onClick = onBack) {
+                HubIcon(
                     Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Back to settings",
                     tint = MaterialTheme.colorScheme.onSurface,
@@ -551,7 +553,7 @@ private fun CategoryPane(
             }
             Text(
                 text = category.title,
-                fontSize = 22.sp,
+                fontSize = hubSp(22),
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -561,8 +563,8 @@ private fun CategoryPane(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(start = hubDp(16), end = hubDp(16), top = hubDp(4), bottom = hubDp(120)),
+            verticalArrangement = Arrangement.spacedBy(hubDp(8)),
         ) {
             itemsIndexed(entries, key = { _, entry -> entry.id }, contentType = { _, _ -> "setting" }) { _, entry ->
                 SettingsCard(highlighted = entry.id == focusId) {
@@ -576,7 +578,7 @@ private fun CategoryPane(
 @Composable
 private fun SettingsCard(highlighted: Boolean, content: @Composable ColumnScope.() -> Unit) {
     val shape = LocalHubCardShape.current
-    Card(
+    HubCard(
         modifier = Modifier.fillMaxWidth().hubCardBorder(shape),
         shape = shape,
         colors = CardDefaults.cardColors(
@@ -635,7 +637,7 @@ private fun EntryContent(entry: SettingEntry, page: SettingsPage) {
         "cache.behavior" -> CacheBehaviorEntry(page)
 
         "network.store-url" -> SettingRow(title = "Store URL", subtitle = page.settings.storeUrl) {
-            TextButton(onClick = page.onEditStoreUrl) { Text("Edit") }
+            HubTextButton(onClick = page.onEditStoreUrl) { Text("Edit") }
         }
 
         "network.token" -> SettingRow(
@@ -646,7 +648,7 @@ private fun EntryContent(entry: SettingEntry, page: SettingsPage) {
                 "saved (5000 requests/hour)"
             },
         ) {
-            TextButton(onClick = page.onEditToken) { Text("Edit") }
+            HubTextButton(onClick = page.onEditToken) { Text("Edit") }
         }
 
         "network.storage" -> StorageUsageEntry(page)
@@ -663,22 +665,22 @@ private fun EntryContent(entry: SettingEntry, page: SettingsPage) {
             title = "Restore bundled samples",
             subtitle = "Reinstall Compass and 2048 if you removed them.",
         ) {
-            TextButton(onClick = page.actions.restoreSamples) { Text("Restore") }
+            HubTextButton(onClick = page.actions.restoreSamples) { Text("Restore") }
         }
 
         // Off / whole app / only root extensions. Android's own lock screen does the checking.
-        "security.lock" -> Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Text("Lock Hub", fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            Spacer(Modifier.height(2.dp))
+        "security.lock" -> Column(Modifier.padding(horizontal = hubDp(14), vertical = hubDp(12))) {
+            Text("Lock Hub", fontSize = hubSp(14), fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(hubDp(2)))
             Text(
                 text = page.settings.appLock.description,
-                fontSize = 11.sp,
+                fontSize = hubSp(11),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(8.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(Modifier.height(hubDp(8)))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(hubDp(8))) {
                 AppLockScope.entries.forEach { scope ->
-                    FilterChip(
+                    HubFilterChip(
                         selected = page.settings.appLock == scope,
                         onClick = { page.actions.appLock(scope) },
                         label = { Text(scope.label) },
@@ -686,10 +688,10 @@ private fun EntryContent(entry: SettingEntry, page: SettingsPage) {
                 }
             }
             if (page.settings.appLock != AppLockScope.OFF) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(hubDp(6)))
                 Text(
                     text = "Hub uses your phone's own lock screen, so no PIN is stored in Hub.",
-                    fontSize = 10.sp,
+                    fontSize = hubSp(10),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -701,7 +703,7 @@ private fun EntryContent(entry: SettingEntry, page: SettingsPage) {
             subtitle = "Closes every cached extension, revokes every extension permission and turns off " +
                 "Allow root. Nothing is uninstalled.",
         ) {
-            TextButton(onClick = page.actions.panicSwitch) {
+            HubTextButton(onClick = page.actions.panicSwitch) {
                 Text("Disable all", color = MaterialTheme.colorScheme.error)
             }
         }
@@ -732,7 +734,7 @@ private fun EntryContent(entry: SettingEntry, page: SettingsPage) {
                 "${page.rootLog.size} commands recorded"
             },
         ) {
-            TextButton(onClick = page.onShowRootLog) { Text("View") }
+            HubTextButton(onClick = page.onShowRootLog) { Text("View") }
         }
 
         "updater.version" -> SettingRow(
@@ -776,21 +778,21 @@ private fun EntryContent(entry: SettingEntry, page: SettingsPage) {
 
         "about.diagnostics" -> DiagnosticsEntry(page)
 
-        "about.plugins" -> Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Text("How plugins run", fontSize = 14.sp)
-            Spacer(Modifier.height(2.dp))
+        "about.plugins" -> Column(Modifier.padding(horizontal = hubDp(14), vertical = hubDp(12))) {
+            Text("How plugins run", fontSize = hubSp(14))
+            Spacer(Modifier.height(hubDp(2)))
             Text(
                 text = "Extensions are native code loaded from app-private storage with " +
                     "DexClassLoader. Hub keeps no WebView and no sandbox.",
-                fontSize = 11.sp,
+                fontSize = hubSp(11),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
 
         // A card with no matching content can only appear if the catalog and this list disagree;
         // the title keeps the page readable instead of leaving a blank card.
-        else -> Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Text(entry.title, fontSize = 14.sp)
+        else -> Column(Modifier.padding(horizontal = hubDp(14), vertical = hubDp(12))) {
+            Text(entry.title, fontSize = hubSp(14))
         }
     }
 }
@@ -801,18 +803,18 @@ private fun EntryContent(entry: SettingEntry, page: SettingsPage) {
 
 @Composable
 private fun ThemeEntry(page: SettingsPage) {
-    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-        Text("Theme", fontSize = 14.sp)
-        Spacer(Modifier.height(2.dp))
+    Column(Modifier.padding(horizontal = hubDp(14), vertical = hubDp(12))) {
+        Text("Theme", fontSize = hubSp(14))
+        Spacer(Modifier.height(hubDp(2)))
         Text(
             "Follow the system, or force light or dark.",
-            fontSize = 11.sp,
+            fontSize = hubSp(11),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(8.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Spacer(Modifier.height(hubDp(8)))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(hubDp(8))) {
             ThemeMode.entries.forEach { mode ->
-                FilterChip(
+                HubFilterChip(
                     selected = mode == page.settings.theme,
                     onClick = { page.actions.theme(mode) },
                     label = { Text(mode.label) },
@@ -824,23 +826,23 @@ private fun ThemeEntry(page: SettingsPage) {
 
 @Composable
 private fun PaletteEntry(page: SettingsPage) {
-    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-        Text("Palette", fontSize = 14.sp)
-        Spacer(Modifier.height(2.dp))
+    Column(Modifier.padding(horizontal = hubDp(14), vertical = hubDp(12))) {
+        Text("Palette", fontSize = hubSp(14))
+        Spacer(Modifier.height(hubDp(2)))
         Text(
             "Accent colors used across Hub and its extensions.",
-            fontSize = 11.sp,
+            fontSize = hubSp(11),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(8.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Spacer(Modifier.height(hubDp(8)))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(hubDp(8))) {
             HubPalette.entries.forEach { palette ->
-                FilterChip(
+                HubFilterChip(
                     selected = palette == page.settings.palette,
                     onClick = { page.actions.palette(palette) },
                     label = { Text(palette.label) },
                     leadingIcon = {
-                        Box(Modifier.size(12.dp).background(palette.preview, CircleShape))
+                        Box(Modifier.size(hubDp(12)).background(palette.preview, CircleShape))
                     },
                 )
             }
@@ -856,30 +858,30 @@ private fun PaletteEntry(page: SettingsPage) {
 private fun ThemePacksEntry(page: SettingsPage) {
     val packs = page.settings.themePacks
     val active = page.settings.activeThemePackId
-    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+    Column(Modifier.padding(horizontal = hubDp(14), vertical = hubDp(12))) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Theme packs", fontSize = 14.sp)
+            Text("Theme packs", fontSize = hubSp(14))
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = { page.actions.themePack("") }, enabled = active.isNotBlank()) {
-                Text("Use palette")
+            HubTextButton(onClick = { page.actions.resetTheme() }) {
+                Text("Reset to default")
             }
         }
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(hubDp(2)))
         Text(
             "Installed from the Store. A theme pack overrides the palette while it is applied.",
-            fontSize = 11.sp,
+            fontSize = hubSp(11),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(hubDp(8)))
         if (packs.isEmpty()) {
             Text(
                 "No theme packs installed. Open the Store tab and choose Themes.",
-                fontSize = 11.sp,
+                fontSize = hubSp(11),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             return@Column
         }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(hubDp(8))) {
             packs.forEach { (id, pack) ->
                 ThemePackRow(
                     pack = pack,
@@ -904,35 +906,35 @@ private fun ThemePackRow(
         modifier = Modifier
             .fillMaxWidth()
             .background(themeColor(pack.colors.background), shape)
-            .padding(start = 12.dp, top = 10.dp, end = 4.dp, bottom = 10.dp),
+            .padding(start = hubDp(12), top = hubDp(10), end = hubDp(4), bottom = hubDp(10)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(
                 text = pack.name,
-                fontSize = 14.sp,
+                fontSize = hubSp(14),
                 fontWeight = FontWeight.SemiBold,
                 color = themeColor(pack.colors.text),
             )
             Text(
                 text = listOfNotNull(pack.author.takeIf { it.isNotBlank() }, "v${pack.version}").joinToString(" · "),
-                fontSize = 10.sp,
+                fontSize = hubSp(10),
                 color = themeColor(pack.colors.textSecondary),
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(hubDp(6)))
             // A live preview in the pack's own colors, not a separate styling system.
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
                         .background(themeColor(pack.colors.accent), RoundedCornerShape(pack.shape.buttonRadius.dp))
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                        .padding(horizontal = hubDp(10), vertical = hubDp(4)),
                 ) {
-                    Text("Aa", fontSize = 11.sp, color = themeColor(pack.colors.onAccent))
+                    Text("Aa", fontSize = hubSp(11), color = themeColor(pack.colors.onAccent))
                 }
-                Spacer(Modifier.size(8.dp))
+                Spacer(Modifier.size(hubDp(8)))
                 Text(
                     text = pack.name,
-                    fontSize = 11.sp,
+                    fontSize = hubSp(11),
                     color = themeColor(pack.colors.text),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -940,16 +942,16 @@ private fun ThemePackRow(
             }
         }
         if (applied) {
-            Text("Applied", fontSize = 11.sp, color = themeColor(pack.colors.textSecondary))
+            Text("Applied", fontSize = hubSp(11), color = themeColor(pack.colors.textSecondary))
         } else {
-            TextButton(onClick = onApply) { Text("Apply", color = themeColor(pack.colors.accent)) }
+            HubTextButton(onClick = onApply) { Text("Apply", color = themeColor(pack.colors.accent)) }
         }
-        IconButton(onClick = onRemove) {
-            Icon(
+        HubIconButton(onClick = onRemove) {
+            HubIcon(
                 Icons.Default.Delete,
                 contentDescription = "Remove ${pack.name}",
                 tint = themeColor(pack.colors.textSecondary),
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(hubDp(20)),
             )
         }
     }
@@ -959,22 +961,22 @@ private fun ThemePackRow(
 private fun RefreshRateEntry(page: SettingsPage) {
     val modes = page.displayModes
     val options = remember(modes) { RefreshRates.options(modes) }
-    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-        Text("Refresh rate", fontSize = 14.sp)
-        Spacer(Modifier.height(2.dp))
+    Column(Modifier.padding(horizontal = hubDp(14), vertical = hubDp(12))) {
+        Text("Refresh rate", fontSize = hubSp(14))
+        Spacer(Modifier.height(hubDp(2)))
         Text(
             text = if (modes.isEmpty()) {
                 "This device did not report any display modes, so Hub leaves the system setting alone."
             } else {
                 "Hub asks the screen to run at this rate. Only rates this device reports are shown."
             },
-            fontSize = 11.sp,
+            fontSize = hubSp(11),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(8.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Spacer(Modifier.height(hubDp(8)))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(hubDp(8))) {
             options.forEach { mode ->
-                FilterChip(
+                HubFilterChip(
                     selected = mode == page.settings.refreshRate,
                     // A rate the panel cannot do is still selectable: it falls back to the closest
                     // supported mode instead of being a dead button.
@@ -983,10 +985,10 @@ private fun RefreshRateEntry(page: SettingsPage) {
                 )
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(hubDp(6)))
         Text(
             text = "Saved choice: ${RefreshRates.label(page.settings.refreshRate, modes)}",
-            fontSize = 11.sp,
+            fontSize = hubSp(11),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -994,47 +996,47 @@ private fun RefreshRateEntry(page: SettingsPage) {
 
 @Composable
 private fun CachedListEntry(page: SettingsPage) {
-    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+    Column(Modifier.padding(horizontal = hubDp(14), vertical = hubDp(12))) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Cached extensions", fontSize = 14.sp)
+            Text("Cached extensions", fontSize = hubSp(14))
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = page.actions.clearCached, enabled = page.cached.isNotEmpty()) {
+            HubTextButton(onClick = page.actions.clearCached, enabled = page.cached.isNotEmpty()) {
                 Text("Clear all")
             }
         }
         if (page.cached.isEmpty()) {
             Text(
                 "Nothing is cached. An extension kept in cache stays loaded but paused.",
-                fontSize = 11.sp,
+                fontSize = hubSp(11),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
             Text(
                 "Sizes are measured when an extension is cached, so they are approximate.",
-                fontSize = 11.sp,
+                fontSize = hubSp(11),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 2.dp),
+                modifier = Modifier.padding(bottom = hubDp(2)),
             )
             page.cached.forEach { entry ->
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = hubDp(6)),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(entry.icon, fontSize = 20.sp)
-                    Spacer(Modifier.size(10.dp))
+                    Text(entry.icon, fontSize = hubSp(20))
+                    Spacer(Modifier.size(hubDp(10)))
                     Column(Modifier.weight(1f)) {
-                        Text(entry.name, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(entry.name, fontSize = hubSp(13), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             "approx. ${formatBytes(entry.approxBytes)}",
-                            fontSize = 11.sp,
+                            fontSize = hubSp(11),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    TextButton(
+                    HubTextButton(
                         onClick = { page.actions.removeCached(entry.id, entry.name) },
-                        contentPadding = PaddingValues(horizontal = 8.dp),
+                        contentPadding = PaddingValues(horizontal = hubDp(8)),
                     ) {
-                        Text("Remove from cache", fontSize = 12.sp, maxLines = 1)
+                        Text("Remove from cache", fontSize = hubSp(12), maxLines = 1)
                     }
                 }
             }
@@ -1044,36 +1046,36 @@ private fun CachedListEntry(page: SettingsPage) {
 
 @Composable
 private fun CacheBehaviorEntry(page: SettingsPage) {
-    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-        Text("Cache behavior per extension", fontSize = 14.sp)
-        Spacer(Modifier.height(2.dp))
+    Column(Modifier.padding(horizontal = hubDp(14), vertical = hubDp(12))) {
+        Text("Cache behavior per extension", fontSize = hubSp(14))
+        Spacer(Modifier.height(hubDp(2)))
         Text(
             "Ask shows the keep-or-close question when you leave. Always keeps it loaded, " +
                 "Never closes it completely.",
-            fontSize = 11.sp,
+            fontSize = hubSp(11),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (page.extensions.isEmpty()) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(hubDp(6)))
             Text(
                 "Nothing installed.",
-                fontSize = 11.sp,
+                fontSize = hubSp(11),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         page.extensions.forEach { extension ->
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = hubDp(10)),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(extension.icon, fontSize = 18.sp)
-                Spacer(Modifier.size(8.dp))
-                Text(extension.name, fontSize = 13.sp)
+                Text(extension.icon, fontSize = hubSp(18))
+                Spacer(Modifier.size(hubDp(8)))
+                Text(extension.name, fontSize = hubSp(13))
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(hubDp(8))) {
                 val chosen = page.settings.cacheChoices[extension.id] ?: CacheBehavior.ASK
                 CacheBehavior.entries.forEach { behavior ->
-                    FilterChip(
+                    HubFilterChip(
                         selected = chosen == behavior,
                         onClick = { page.actions.cacheChoice(extension.id, behavior) },
                         label = { Text(behavior.label) },
@@ -1087,12 +1089,12 @@ private fun CacheBehaviorEntry(page: SettingsPage) {
 @Composable
 private fun PermissionOverviewEntry(page: SettingsPage) {
     Column {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Text("Extension permissions", fontSize = 14.sp)
-            Spacer(Modifier.height(2.dp))
+        Column(Modifier.padding(horizontal = hubDp(14), vertical = hubDp(12))) {
+            Text("Extension permissions", fontSize = hubSp(14))
+            Spacer(Modifier.height(hubDp(2)))
             Text(
                 "Tap an extension to allow or deny each permission. Changes apply immediately: no reinstall.",
-                fontSize = 11.sp,
+                fontSize = hubSp(11),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -1105,20 +1107,20 @@ private fun PermissionOverviewEntry(page: SettingsPage) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { page.actions.managePermissions(extension) }
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .padding(horizontal = hubDp(14), vertical = hubDp(10)),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(extension.icon, fontSize = 22.sp)
-                    Spacer(Modifier.size(10.dp))
+                    Text(extension.icon, fontSize = hubSp(22))
+                    Spacer(Modifier.size(hubDp(10)))
                     Column(Modifier.weight(1f)) {
-                        Text(extension.name, fontSize = 14.sp)
+                        Text(extension.name, fontSize = hubSp(14))
                         Text(
                             text = if (allowed.isEmpty()) {
                                 "No permissions allowed"
                             } else {
                                 allowed.joinToString { it.title }
                             },
-                            fontSize = 11.sp,
+                            fontSize = hubSp(11),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1126,14 +1128,14 @@ private fun PermissionOverviewEntry(page: SettingsPage) {
                     }
                     Text(
                         text = if (allowed.isEmpty()) "0" else "${allowed.size}",
-                        fontSize = 11.sp,
+                        fontSize = hubSp(11),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Icon(
+                    HubIcon(
                         Icons.Default.KeyboardArrowRight,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(hubDp(20)),
                     )
                 }
             }
@@ -1149,24 +1151,24 @@ private fun InstalledListEntry(page: SettingsPage) {
         } else {
             page.extensions.forEach { extension ->
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = hubDp(14), vertical = hubDp(10)),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(extension.icon, fontSize = 22.sp)
-                    Spacer(Modifier.size(10.dp))
+                    Text(extension.icon, fontSize = hubSp(22))
+                    Spacer(Modifier.size(hubDp(10)))
                     Column(Modifier.weight(1f)) {
-                        Text(extension.name, fontSize = 14.sp)
+                        Text(extension.name, fontSize = hubSp(14))
                         Text(
                             text = "v${extension.version} · ${if (extension.enabled) "enabled" else "disabled"}",
-                            fontSize = 11.sp,
+                            fontSize = hubSp(11),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    IconButton(onClick = { page.actions.open(extension) }) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = "Open ${extension.name}")
+                    HubIconButton(onClick = { page.actions.open(extension) }) {
+                        HubIcon(Icons.Default.PlayArrow, contentDescription = "Open ${extension.name}")
                     }
-                    IconButton(onClick = { page.onAskUninstall(extension) }) {
-                        Icon(
+                    HubIconButton(onClick = { page.onAskUninstall(extension) }) {
+                        HubIcon(
                             Icons.Default.Delete,
                             contentDescription = "Uninstall ${extension.name}",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1185,24 +1187,24 @@ private fun InstalledListEntry(page: SettingsPage) {
  */
 @Composable
 private fun StorageUsageEntry(page: SettingsPage) {
-    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+    Column(Modifier.padding(horizontal = hubDp(14), vertical = hubDp(12))) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Storage used", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text("Storage used", fontSize = hubSp(14), fontWeight = FontWeight.Medium)
                 Text(
                     text = "Installed code and data: ${formatBytes(page.installedBytes)} in total.",
-                    fontSize = 11.sp,
+                    fontSize = hubSp(11),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            TextButton(onClick = page.actions.clearCache) { Text("Clear caches") }
+            HubTextButton(onClick = page.actions.clearCache) { Text("Clear caches") }
         }
         if (page.extensions.isEmpty()) {
             Text(
                 "Nothing installed",
-                fontSize = 12.sp,
+                fontSize = hubSp(12),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 6.dp),
+                modifier = Modifier.padding(vertical = hubDp(6)),
             )
             return@Column
         }
@@ -1213,27 +1215,27 @@ private fun StorageUsageEntry(page: SettingsPage) {
         rows.forEach { (id, usage) ->
             val extension = records[id] ?: return@forEach
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = hubDp(8)),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(extension.icon, fontSize = 20.sp)
-                Spacer(Modifier.size(10.dp))
+                Text(extension.icon, fontSize = hubSp(20))
+                Spacer(Modifier.size(hubDp(10)))
                 Column(Modifier.weight(1f)) {
-                    Text(extension.name, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(extension.name, fontSize = hubSp(13), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         text = "data ${formatBytes(usage.dataBytes)} · cache ${formatBytes(usage.cacheBytes)}",
-                        fontSize = 10.sp,
+                        fontSize = hubSp(10),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                TextButton(
+                HubTextButton(
                     onClick = { page.actions.clearExtensionCache(extension) },
-                    contentPadding = PaddingValues(horizontal = 6.dp),
-                ) { Text("Clear cache", fontSize = 11.sp) }
-                TextButton(
+                    contentPadding = PaddingValues(horizontal = hubDp(6)),
+                ) { Text("Clear cache", fontSize = hubSp(11)) }
+                HubTextButton(
                     onClick = { page.actions.clearExtensionData(extension) },
-                    contentPadding = PaddingValues(horizontal = 6.dp),
-                ) { Text("Clear data", fontSize = 11.sp) }
+                    contentPadding = PaddingValues(horizontal = hubDp(6)),
+                ) { Text("Clear data", fontSize = hubSp(11)) }
             }
         }
     }
@@ -1246,12 +1248,12 @@ private fun StorageUsageEntry(page: SettingsPage) {
 @Composable
 private fun RootStatusEntry(page: SettingsPage) {
     val check = page.rootCheck
-    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-        Text("Root status", fontSize = 14.sp, fontWeight = FontWeight.Medium)
-        Spacer(Modifier.height(2.dp))
+    Column(Modifier.padding(horizontal = hubDp(14), vertical = hubDp(12))) {
+        Text("Root status", fontSize = hubSp(14), fontWeight = FontWeight.Medium)
+        Spacer(Modifier.height(hubDp(2)))
         Text(
             text = check?.state?.headline() ?: "Not checked yet",
-            fontSize = 13.sp,
+            fontSize = hubSp(13),
             fontWeight = FontWeight.Medium,
             color = if (check?.state == RootState.ALLOWED) {
                 MaterialTheme.colorScheme.primary
@@ -1260,30 +1262,30 @@ private fun RootStatusEntry(page: SettingsPage) {
             },
         )
         check?.reason?.takeIf { it.isNotBlank() }?.let { reason ->
-            Spacer(Modifier.height(2.dp))
-            Text(reason, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(hubDp(2)))
+            Text(reason, fontSize = hubSp(11), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         check?.state?.followUp()?.let { hint ->
-            Spacer(Modifier.height(4.dp))
-            Text(hint, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(hubDp(4)))
+            Text(hint, fontSize = hubSp(11), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(hubDp(8)))
         if (page.rootChecking) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                Spacer(Modifier.size(8.dp))
-                Text("Waiting for your answer…", fontSize = 12.sp, modifier = Modifier.weight(1f))
-                TextButton(onClick = page.actions.cancelRootCheck) { Text("Cancel") }
+                HubCircularProgress(modifier = Modifier.size(hubDp(16)), strokeWidth = hubDp(2))
+                Spacer(Modifier.size(hubDp(8)))
+                Text("Waiting for your answer…", fontSize = hubSp(12), modifier = Modifier.weight(1f))
+                HubTextButton(onClick = page.actions.cancelRootCheck) { Text("Cancel") }
             }
         } else {
-            Button(onClick = page.actions.checkRoot) {
+            HubButton(onClick = page.actions.checkRoot) {
                 Text(if (check == null || check.state.canAskAgain()) "Check root" else "Check again")
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(hubDp(4)))
             Text(
                 "This runs one harmless command (id) through su so your superuser app can show its " +
                     "request. It never turns on the switch above for you.",
-                fontSize = 11.sp,
+                fontSize = hubSp(11),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -1300,14 +1302,14 @@ private fun RootStatusEntry(page: SettingsPage) {
 private fun RootManagerHint(page: SettingsPage) {
     val context = LocalContext.current
     val manager = page.rootManager ?: page.rootCheck?.details?.manager ?: return
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(hubDp(8)))
     Text(
         text = "Root manager: ${manager.name}",
-        fontSize = 12.sp,
+        fontSize = hubSp(12),
         fontWeight = FontWeight.Medium,
         color = MaterialTheme.colorScheme.onSurface,
     )
-    Spacer(Modifier.height(2.dp))
+    Spacer(Modifier.height(hubDp(2)))
     Text(
         text = if (manager.prompts) {
             "${manager.name} should show a popup when you tap Check root. If it does not, open " +
@@ -1316,15 +1318,15 @@ private fun RootManagerHint(page: SettingsPage) {
             "${manager.name} usually shows no popup. Open ${manager.name}, go to Superuser and " +
                 "allow Hub with the button below."
         },
-        fontSize = 11.sp,
+        fontSize = hubSp(11),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     val intent = remember(manager.packageName) {
         runCatching { context.packageManager.getLaunchIntentForPackage(manager.packageName) }.getOrNull()
     }
     if (intent != null) {
-        Spacer(Modifier.height(4.dp))
-        TextButton(
+        Spacer(Modifier.height(hubDp(4)))
+        HubTextButton(
             onClick = {
                 val opened = runCatching { context.startActivity(intent) }.isSuccess
                 if (!opened) {
@@ -1343,19 +1345,19 @@ private fun RootCheckDetailsEntry(check: RootCheck?) {
     val details = check?.details ?: return
     val context = LocalContext.current
     var open by rememberSaveable { mutableStateOf(false) }
-    Spacer(Modifier.height(4.dp))
-    TextButton(onClick = { open = !open }) {
+    Spacer(Modifier.height(hubDp(4)))
+    HubTextButton(onClick = { open = !open }) {
         Text(if (open) "Hide details" else "Details")
     }
     if (open) {
         // The error is already redacted in RootManager; max 500 chars keeps it readable.
         Text(
             text = rootCheckDetailsText(details),
-            fontSize = 11.sp,
+            fontSize = hubSp(11),
             fontFamily = FontFamily.Monospace,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        TextButton(
+        HubTextButton(
             onClick = {
                 val clipboard = context.getSystemService(ClipboardManager::class.java)
                 clipboard?.setPrimaryClip(
@@ -1398,22 +1400,22 @@ private fun AppUpdateNotificationEntry(page: SettingsPage) {
     }
 
     val wantsNotifications = page.settings.appUpdateNotifications && allowed
-    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+    Column(Modifier.padding(horizontal = hubDp(14), vertical = hubDp(12))) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Enable update notifications", fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                Spacer(Modifier.height(2.dp))
+                Text("Enable update notifications", fontSize = hubSp(14), fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(hubDp(2)))
                 Text(
                     text = if (allowed) {
                         "Shows one notification for each new Hub version, never repeated."
                     } else {
                         "Android has not allowed Hub to post notifications yet."
                     },
-                    fontSize = 11.sp,
+                    fontSize = hubSp(11),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Switch(
+            HubSwitch(
                 checked = wantsNotifications,
                 onCheckedChange = { enabled ->
                     if (!enabled) {
@@ -1439,8 +1441,8 @@ private fun AppUpdateNotificationEntry(page: SettingsPage) {
             )
         }
         if (!wantsNotifications) {
-            Spacer(Modifier.height(4.dp))
-            TextButton(onClick = { settingsLauncher.launch(notificationSettingsIntent(context)) }) {
+            Spacer(Modifier.height(hubDp(4)))
+            HubTextButton(onClick = { settingsLauncher.launch(notificationSettingsIntent(context)) }) {
                 Text("Open system settings")
             }
         }
@@ -1459,11 +1461,11 @@ private fun UpdateDownloadControls(page: SettingsPage, update: AppUpdate) {
             } else {
                 0f
             }
-            LinearProgressIndicator(
+            HubLinearProgress(
                 progress = { fraction },
                 modifier = Modifier.fillMaxWidth(),
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(hubDp(4)))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = buildString {
@@ -1475,50 +1477,50 @@ private fun UpdateDownloadControls(page: SettingsPage, update: AppUpdate) {
                             append(formatBytes(total))
                         }
                     },
-                    fontSize = 11.sp,
+                    fontSize = hubSp(11),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = page.actions.cancelAppDownload) { Text("Cancel") }
+                HubTextButton(onClick = page.actions.cancelAppDownload) { Text("Cancel") }
             }
         }
 
         download.ready -> {
-            Button(onClick = page.actions.installAppUpdate) { Text("Install update") }
-            Spacer(Modifier.height(4.dp))
+            HubButton(onClick = page.actions.installAppUpdate) { Text("Install update") }
+            Spacer(Modifier.height(hubDp(4)))
             Text(
                 "Checked against ${apkChecksSummary(update.apkDigest != null, update.apkBytes > 0)}. " +
                     "Android shows its own confirmation screen before anything is installed: " +
                     "tap Install update there to finish, and Hub never installs silently. If " +
                     "Android asks, allow Hub to install unknown apps and tap Install again.",
-                fontSize = 11.sp,
+                fontSize = hubSp(11),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
 
         download.error != null -> {
-            Text(download.error, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
-            Spacer(Modifier.height(6.dp))
-            Button(onClick = page.actions.downloadAppUpdate, enabled = update.apkUrl != null) {
+            Text(download.error, fontSize = hubSp(12), color = MaterialTheme.colorScheme.error)
+            Spacer(Modifier.height(hubDp(6)))
+            HubButton(onClick = page.actions.downloadAppUpdate, enabled = update.apkUrl != null) {
                 Text("Try again")
             }
         }
 
         update.apkUrl != null -> {
-            Button(onClick = page.actions.downloadAppUpdate) {
+            HubButton(onClick = page.actions.downloadAppUpdate) {
                 Text(if (update.apkBytes > 0) "Download update (${formatBytes(update.apkBytes)})" else "Download update")
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(hubDp(4)))
             Text(
                 "Downloads the APK to Hub's cache, then opens Android's installer so you can approve it.",
-                fontSize = 11.sp,
+                fontSize = hubSp(11),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
 
         else -> Text(
             "That release has no APK attached. Open the release page to download it yourself.",
-            fontSize = 11.sp,
+            fontSize = hubSp(11),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -1529,66 +1531,66 @@ private fun AppUpdateCheckEntry(page: SettingsPage) {
     val context = LocalContext.current
     val state = page.appUpdate
     val update = state.available
-    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-        Text("Check for updates", fontSize = 14.sp)
-        Spacer(Modifier.height(2.dp))
+    Column(Modifier.padding(horizontal = hubDp(14), vertical = hubDp(12))) {
+        Text("Check for updates", fontSize = hubSp(14))
+        Spacer(Modifier.height(hubDp(2)))
         Text(
             "Hub compares this build with the latest GitHub release. Nothing is downloaded or installed automatically.",
-            fontSize = 11.sp,
+            fontSize = hubSp(11),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(hubDp(8)))
         when {
             state.checking -> Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                Spacer(Modifier.size(8.dp))
-                Text("Checking GitHub…", fontSize = 13.sp)
+                HubCircularProgress(modifier = Modifier.size(hubDp(18)), strokeWidth = hubDp(2))
+                Spacer(Modifier.size(hubDp(8)))
+                Text("Checking GitHub…", fontSize = hubSp(13))
             }
 
             update != null -> {
                 Text(
                     "Version ${update.version} is available.",
-                    fontSize = 13.sp,
+                    fontSize = hubSp(13),
                     fontWeight = FontWeight.Medium,
                 )
                 if (update.notes.isNotBlank()) {
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(hubDp(4)))
                     Text(
                         update.notes,
-                        fontSize = 11.sp,
+                        fontSize = hubSp(11),
                         maxLines = 4,
                         overflow = TextOverflow.Ellipsis,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(hubDp(8)))
                 UpdateDownloadControls(page = page, update = update)
-                Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { openRelease(context, update.releaseUrl) }) {
+                Spacer(Modifier.height(hubDp(6)))
+                Row(horizontalArrangement = Arrangement.spacedBy(hubDp(8))) {
+                    HubTextButton(onClick = { openRelease(context, update.releaseUrl) }) {
                         Text("Release page")
                     }
-                    TextButton(onClick = page.actions.checkAppUpdate) { Text("Check again") }
+                    HubTextButton(onClick = page.actions.checkAppUpdate) { Text("Check again") }
                 }
             }
 
             state.error != null -> {
                 Text(
                     state.error,
-                    fontSize = 12.sp,
+                    fontSize = hubSp(12),
                     color = MaterialTheme.colorScheme.error,
                 )
-                Spacer(Modifier.height(6.dp))
-                TextButton(onClick = page.actions.checkAppUpdate) { Text("Try again") }
+                Spacer(Modifier.height(hubDp(6)))
+                HubTextButton(onClick = page.actions.checkAppUpdate) { Text("Try again") }
             }
 
             state.upToDate -> {
-                Text("You are on the latest version.", fontSize = 13.sp)
-                Spacer(Modifier.height(6.dp))
-                TextButton(onClick = page.actions.checkAppUpdate) { Text("Check again") }
+                Text("You are on the latest version.", fontSize = hubSp(13))
+                Spacer(Modifier.height(hubDp(6)))
+                HubTextButton(onClick = page.actions.checkAppUpdate) { Text("Check again") }
             }
 
-            else -> Button(onClick = page.actions.checkAppUpdate) { Text("Check for updates") }
+            else -> HubButton(onClick = page.actions.checkAppUpdate) { Text("Check for updates") }
         }
     }
 }
@@ -1625,16 +1627,16 @@ private fun DiagnosticsEntry(page: SettingsPage) {
             rootLog = page.rootLog,
         )
     }
-    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-        Text("Share diagnostics", fontSize = 14.sp)
-        Spacer(Modifier.height(2.dp))
+    Column(Modifier.padding(horizontal = hubDp(14), vertical = hubDp(12))) {
+        Text("Share diagnostics", fontSize = hubSp(14))
+        Spacer(Modifier.height(hubDp(2)))
         Text(
             "Creates a redacted text file and opens the system share/save dialog. Nothing is sent automatically.",
-            fontSize = 11.sp,
+            fontSize = hubSp(11),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(8.dp))
-        Button(onClick = {
+        Spacer(Modifier.height(hubDp(8)))
+        HubButton(onClick = {
             // Keep each export under its own name so a still-open share of an earlier report
             // cannot be overwritten by a later one. Clean up only files older than a week so a
             // recipient that still holds a URI keeps working.
@@ -1670,14 +1672,14 @@ private fun SettingRow(
     content: @Composable RowScope.() -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = hubDp(14), vertical = hubDp(12)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 14.sp)
+            Text(title, fontSize = hubSp(14))
             if (!subtitle.isNullOrBlank()) {
-                Spacer(Modifier.height(2.dp))
-                Text(subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(hubDp(2)))
+                Text(subtitle, fontSize = hubSp(11), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         content()
@@ -1692,16 +1694,16 @@ private fun SwitchRow(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = hubDp(14), vertical = hubDp(12)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 14.sp)
-            Spacer(Modifier.height(2.dp))
-            Text(subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, fontSize = hubSp(14))
+            Spacer(Modifier.height(hubDp(2)))
+            Text(subtitle, fontSize = hubSp(11), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Spacer(Modifier.size(12.dp))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Spacer(Modifier.size(hubDp(12)))
+        HubSwitch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 
@@ -1729,12 +1731,7 @@ private val HubPalette.label: String
 
 /** The color shown in the picker, matching each palette's primary accent. */
 private val HubPalette.preview: Color
-    get() = when (this) {
-        HubPalette.AURORA -> Color(0xFF7CE7C4)
-        HubPalette.SUNSET -> Color(0xFFFFB59B)
-        HubPalette.VIOLET -> Color(0xFFD3BBFF)
-        HubPalette.OCEAN -> Color(0xFF8FD0FF)
-    }
+    get() = accents(this, dark = true).primary
 
 /** One core icon per category; material-icons-core has no palette icon, so pencil/refresh stand in. */
 private fun SettingsCategory.icon(): ImageVector = when (this) {
@@ -1760,12 +1757,12 @@ private fun TextEditDialog(
     onSave: (String) -> Unit,
 ) {
     var value by remember { mutableStateOf(initial) }
-    AlertDialog(
+    HubDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             Column {
-                OutlinedTextField(
+                HubTextField(
                     value = value,
                     onValueChange = { value = it },
                     modifier = Modifier.fillMaxWidth(),
@@ -1773,15 +1770,15 @@ private fun TextEditDialog(
                     singleLine = true,
                     visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(hubDp(6)))
                 Text(
                     "Leave empty to use the default.",
-                    fontSize = 11.sp,
+                    fontSize = hubSp(11),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },
-        confirmButton = { Button(onClick = { onSave(value) }) { Text("Save") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { HubButton(onClick = { onSave(value) }) { Text("Save") } },
+        dismissButton = { HubTextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

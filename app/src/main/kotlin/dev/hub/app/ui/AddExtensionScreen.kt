@@ -1,5 +1,7 @@
 package dev.hub.app.ui
 
+import dev.hub.app.ui.theme.*
+
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -99,16 +101,9 @@ fun AddExtensionScreen(
         // HubApp's outer Scaffold already consumed the system bar insets.
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                title = { Text(if (state.pending?.updating != null) "Update extension" else "Add extension") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                ),
+            HubTopBar(
+                title = if (state.pending?.updating != null) "Update extension" else "Add extension",
+                onBack = onBack,
             )
         },
     ) { padding ->
@@ -117,7 +112,7 @@ fun AddExtensionScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = hubDp(16), vertical = hubDp(8)),
         ) {
             // Fades between fetch, review and result so the install flow does not snap.
             Crossfade(targetState = state.phase, label = "install-phase") { phase ->
@@ -182,47 +177,47 @@ private fun Intro(
         if (uri != null) manifestPick = PickedFile(uri, pickedName(context, uri))
     }
 
-    Text("Add from GitHub", fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
-    Spacer(Modifier.height(6.dp))
+    Text("Add from GitHub", fontWeight = FontWeight.SemiBold, fontSize = hubSp(20))
+    Spacer(Modifier.height(hubDp(6)))
     Text(
         text = "Paste the repository, or a Hub share link, for this extension. Hub downloads the latest release.",
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        fontSize = 13.sp,
+        fontSize = hubSp(13),
     )
-    Spacer(Modifier.height(16.dp))
-    OutlinedTextField(
+    Spacer(Modifier.height(hubDp(16)))
+    HubTextField(
         value = url,
         onValueChange = onUrlChange,
         modifier = Modifier.fillMaxWidth(),
         label = { Text("Repository or Hub link") },
         placeholder = { Text("https://github.com/owner/hub-extension") },
         singleLine = true,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(hubDp(14)),
         trailingIcon = {
             val clipboard = LocalClipboardManager.current
-            TextButton(onClick = {
+            HubTextButton(onClick = {
                 clipboard.getText()?.text?.trim()?.takeIf { it.isNotEmpty() }?.let(onUrlChange)
             }) { Text("Paste") }
         },
     )
-    Spacer(Modifier.height(16.dp))
-    Button(
+    Spacer(Modifier.height(hubDp(16)))
+    HubButton(
         onClick = onFetch,
         modifier = Modifier.fillMaxWidth(),
         enabled = url.isNotBlank(),
     ) { Text("Fetch plugin") }
 
-    Spacer(Modifier.height(28.dp))
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-    Spacer(Modifier.height(16.dp))
-    Text("Install a local APK", fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
-    Spacer(Modifier.height(6.dp))
+    Spacer(Modifier.height(hubDp(28)))
+    HubDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    Spacer(Modifier.height(hubDp(16)))
+    Text("Install a local APK", fontWeight = FontWeight.SemiBold, fontSize = hubSp(20))
+    Spacer(Modifier.height(hubDp(6)))
     if (!developerMode) {
         Text(
             text = "Local builds have no signature, so this needs Developer mode. Turn on " +
                 "Settings → Extensions → Developer mode, then come back.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 13.sp,
+            fontSize = hubSp(13),
         )
     } else {
         Text(
@@ -230,21 +225,21 @@ private fun Intro(
                 "manifest.json. Nothing is downloaded, and Hub still checks the manifest, " +
                 "permissions, Android version and entry class.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 13.sp,
+            fontSize = hubSp(13),
         )
-        Spacer(Modifier.height(12.dp))
-        OutlinedButton(onClick = { apkPicker.launch("*/*") }, modifier = Modifier.fillMaxWidth()) {
+        Spacer(Modifier.height(hubDp(12)))
+        HubOutlinedButton(onClick = { apkPicker.launch("*/*") }, modifier = Modifier.fillMaxWidth()) {
             Text(if (apkPick == null) "Choose APK file" else "APK: ${apkPick?.name ?: "chosen file"}")
         }
-        Spacer(Modifier.height(8.dp))
-        OutlinedButton(onClick = { manifestPicker.launch("*/*") }, modifier = Modifier.fillMaxWidth()) {
+        Spacer(Modifier.height(hubDp(8)))
+        HubOutlinedButton(onClick = { manifestPicker.launch("*/*") }, modifier = Modifier.fillMaxWidth()) {
             Text(
                 if (manifestPick == null) "Choose manifest.json"
                 else "Manifest: ${manifestPick?.name ?: "chosen file"}",
             )
         }
-        Spacer(Modifier.height(12.dp))
-        Button(
+        Spacer(Modifier.height(hubDp(12)))
+        HubButton(
             onClick = {
                 val apk = apkPick
                 val manifest = manifestPick
@@ -257,11 +252,11 @@ private fun Intro(
         ) { Text("Review local install") }
     }
 
-    Spacer(Modifier.height(28.dp))
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-    Spacer(Modifier.height(16.dp))
-    Text("What Hub checks before installing", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(hubDp(28)))
+    HubDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    Spacer(Modifier.height(hubDp(16)))
+    Text("What Hub checks before installing", fontWeight = FontWeight.SemiBold, fontSize = hubSp(14))
+    Spacer(Modifier.height(hubDp(8)))
     listOf(
         "The repository has a published release with manifest.json and a compiled .apk",
         "The manifest fields are valid and the entry class really exists in the plugin",
@@ -269,28 +264,28 @@ private fun Intro(
         "The extension's minHubVersion is not newer than this Hub",
         "You see every permission it asks for before anything is written to disk",
     ).forEach { line ->
-        Row(Modifier.padding(vertical = 3.dp)) {
-            Text("•", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
-            Spacer(Modifier.size(8.dp))
-            Text(line, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.padding(vertical = hubDp(3))) {
+            Text("•", color = MaterialTheme.colorScheme.primary, fontSize = hubSp(13))
+            Spacer(Modifier.size(hubDp(8)))
+            Text(line, fontSize = hubSp(13), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
 @Composable
 private fun LoadingCard(message: String) {
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+    HubCard(
+        modifier = Modifier.fillMaxWidth().padding(top = hubDp(12)),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(hubDp(16)),
     ) {
         Row(
-            modifier = Modifier.padding(20.dp),
+            modifier = Modifier.padding(hubDp(20)),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(hubDp(16)),
         ) {
-            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
-            Text(message, fontSize = 14.sp)
+            HubCircularProgress(modifier = Modifier.size(hubDp(22)), strokeWidth = hubDp(2))
+            Text(message, fontSize = hubSp(14))
         }
     }
 }
@@ -307,33 +302,33 @@ private fun PreviewCard(
     val permissions = manifest.permissionIds.mapNotNull { HubPermission.fromId(it) }
     val needsRoot = permissions.any { it == HubPermission.ROOT }
 
-    Card(
+    HubCard(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(hubDp(18)),
     ) {
-        Column(Modifier.padding(18.dp)) {
+        Column(Modifier.padding(hubDp(18))) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(manifest.icon.ifBlank { "🧩" }, fontSize = 42.sp)
-                Spacer(Modifier.size(14.dp))
+                Text(manifest.icon.ifBlank { "🧩" }, fontSize = hubSp(42))
+                Spacer(Modifier.size(hubDp(14)))
                 Column(Modifier.weight(1f)) {
-                    Text(manifest.name, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                    Text(manifest.name, fontWeight = FontWeight.Bold, fontSize = hubSp(20))
                     Text(
                         text = "v${manifest.version} · ${manifest.author.ifBlank { "unknown author" }}",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 12.sp,
+                        fontSize = hubSp(12),
                     )
                 }
             }
 
             if (manifest.description.isNotBlank()) {
-                Spacer(Modifier.height(12.dp))
-                Text(manifest.description, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
+                Spacer(Modifier.height(hubDp(12)))
+                Text(manifest.description, fontSize = hubSp(13), color = MaterialTheme.colorScheme.onSurface)
             }
 
-            Spacer(Modifier.height(12.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(hubDp(12)))
+            HubDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Spacer(Modifier.height(hubDp(12)))
 
             DetailLine("Repository", pending.repo?.slug ?: "Local file")
             DetailLine(if (pending.local) "Build" else "Release", pending.releaseTag)
@@ -348,10 +343,10 @@ private fun PreviewCard(
             if (publisher != null) {
                 FingerprintLine(publisher.fingerprint)
                 if (publisher.newPublisher) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(hubDp(8)))
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(hubDp(12)),
                     ) {
                         Text(
                             text = if (pending.updating != null) {
@@ -362,47 +357,47 @@ private fun PreviewCard(
                                 "First install from this publisher. Approving pins this key: Hub will " +
                                     "refuse any future update that is signed by a different one."
                             },
-                            fontSize = 12.sp,
+                            fontSize = hubSp(12),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(12.dp),
+                            modifier = Modifier.padding(hubDp(12)),
                         )
                     }
                 }
             } else {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(hubDp(8)))
                 Surface(
                     color = MaterialTheme.colorScheme.errorContainer,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(hubDp(12)),
                 ) {
                     Text(
                         text = "Unsigned build allowed by Developer mode. Hub cannot prove who made " +
                             "it, and it cannot be updated over a signed install.",
-                        fontSize = 12.sp,
+                        fontSize = hubSp(12),
                         color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.padding(hubDp(12)),
                     )
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
-            Text("Permissions requested", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(hubDp(14)))
+            Text("Permissions requested", fontWeight = FontWeight.SemiBold, fontSize = hubSp(13))
+            Spacer(Modifier.height(hubDp(6)))
             if (permissions.isEmpty()) {
-                Text("None. This extension runs without special access.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                Text("None. This extension runs without special access.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = hubSp(13))
             } else {
                 permissions.forEach { permission ->
                     val dangerous = permission == HubPermission.ROOT
-                    Row(Modifier.padding(vertical = 4.dp)) {
-                        Icon(
+                    Row(Modifier.padding(vertical = hubDp(4))) {
+                        HubIcon(
                             Icons.Default.Warning,
                             contentDescription = null,
                             tint = if (dangerous) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(hubDp(16)),
                         )
-                        Spacer(Modifier.size(8.dp))
+                        Spacer(Modifier.size(hubDp(8)))
                         Column {
-                            Text(permission.title, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                            Text(permission.description, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(permission.title, fontSize = hubSp(13), fontWeight = FontWeight.Medium)
+                            Text(permission.description, fontSize = hubSp(11), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -411,62 +406,62 @@ private fun PreviewCard(
             if (pending.updating != null) {
                 val newPermissions = manifest.permissionIds.filter { it !in pending.updating.permissions }
                 if (newPermissions.isNotEmpty()) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(hubDp(8)))
                     Surface(
                         color = MaterialTheme.colorScheme.tertiaryContainer,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(hubDp(12)),
                     ) {
-                        Column(Modifier.padding(12.dp)) {
+                        Column(Modifier.padding(hubDp(12))) {
                             Text(
                                 "New permissions in this update",
                                 fontWeight = FontWeight.SemiBold,
-                                fontSize = 12.sp,
+                                fontSize = hubSp(12),
                                 color = MaterialTheme.colorScheme.onTertiaryContainer,
                             )
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(hubDp(4)))
                             newPermissions.forEach { id ->
-                                Text("• $id", fontSize = 12.sp, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                                Text("• $id", fontSize = hubSp(12), color = MaterialTheme.colorScheme.onTertiaryContainer)
                             }
                         }
                     }
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(hubDp(14)))
             Surface(
                 color = if (needsRoot) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(hubDp(12)),
             ) {
-                Column(Modifier.padding(12.dp)) {
+                Column(Modifier.padding(hubDp(12))) {
                     Text(
                         text = if (needsRoot) "This extension can run as root" else "Extensions run native code",
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.sp,
+                        fontSize = hubSp(12),
                         color = if (needsRoot) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(hubDp(4)))
                     Text(
                         text = installWarningText(needsRoot),
-                        fontSize = 12.sp,
+                        fontSize = hubSp(12),
                         color = if (needsRoot) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(hubDp(12)))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = acknowledged, onCheckedChange = onAcknowledgedChange)
-                Spacer(Modifier.size(4.dp))
+                HubCheckbox(checked = acknowledged, onCheckedChange = onAcknowledgedChange)
+                Spacer(Modifier.size(hubDp(4)))
                 Text(
                     text = if (pending.updating != null) "I trust this publisher and want to update" else "I understand and want to install",
-                    fontSize = 13.sp,
+                    fontSize = hubSp(13),
                 )
             }
 
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Cancel") }
-                Button(
+            Spacer(Modifier.height(hubDp(10)))
+            Row(horizontalArrangement = Arrangement.spacedBy(hubDp(10))) {
+                HubOutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Cancel") }
+                HubButton(
                     onClick = onInstall,
                     modifier = Modifier.weight(1f),
                     enabled = acknowledged,
@@ -480,29 +475,29 @@ private fun PreviewCard(
 
 @Composable
 private fun SuccessCard(extension: InstalledExtension, onOpen: () -> Unit, onDone: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+    HubCard(
+        modifier = Modifier.fillMaxWidth().padding(top = hubDp(12)),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(hubDp(18)),
     ) {
-        Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
+        Column(Modifier.padding(hubDp(20)), horizontalAlignment = Alignment.CenterHorizontally) {
+            HubIcon(
                 Icons.Default.CheckCircle,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(44.dp),
+                modifier = Modifier.size(hubDp(44)),
             )
-            Spacer(Modifier.height(10.dp))
-            Text("${extension.name} is installed", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+            Spacer(Modifier.height(hubDp(10)))
+            Text("${extension.name} is installed", fontWeight = FontWeight.SemiBold, fontSize = hubSp(18))
             Text(
                 "v${extension.version} · added to your home screen",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 13.sp,
+                fontSize = hubSp(13),
             )
-            Spacer(Modifier.height(18.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick = onDone, modifier = Modifier.weight(1f)) { Text("Done") }
-                Button(onClick = onOpen, modifier = Modifier.weight(1f)) { Text("Open") }
+            Spacer(Modifier.height(hubDp(18)))
+            Row(horizontalArrangement = Arrangement.spacedBy(hubDp(10))) {
+                HubOutlinedButton(onClick = onDone, modifier = Modifier.weight(1f)) { Text("Done") }
+                HubButton(onClick = onOpen, modifier = Modifier.weight(1f)) { Text("Open") }
             }
         }
     }
@@ -510,28 +505,28 @@ private fun SuccessCard(extension: InstalledExtension, onOpen: () -> Unit, onDon
 
 @Composable
 private fun ErrorCard(message: String, onRetry: () -> Unit, onDismiss: () -> Unit, canRetry: Boolean) {
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+    HubCard(
+        modifier = Modifier.fillMaxWidth().padding(top = hubDp(12)),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(hubDp(16)),
     ) {
-        Column(Modifier.padding(18.dp)) {
+        Column(Modifier.padding(hubDp(18))) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
-                Spacer(Modifier.size(10.dp))
+                HubIcon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
+                Spacer(Modifier.size(hubDp(10)))
                 Text(
                     "Install failed",
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onErrorContainer,
                 )
             }
-            Spacer(Modifier.height(8.dp))
-            Text(message, fontSize = 13.sp, color = MaterialTheme.colorScheme.onErrorContainer)
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TextButton(onClick = onDismiss) { Text("Dismiss") }
+            Spacer(Modifier.height(hubDp(8)))
+            Text(message, fontSize = hubSp(13), color = MaterialTheme.colorScheme.onErrorContainer)
+            Spacer(Modifier.height(hubDp(12)))
+            Row(horizontalArrangement = Arrangement.spacedBy(hubDp(10))) {
+                HubTextButton(onClick = onDismiss) { Text("Dismiss") }
                 if (canRetry) {
-                    Button(onClick = onRetry) { Text("Try again") }
+                    HubButton(onClick = onRetry) { Text("Try again") }
                 }
             }
         }
@@ -540,13 +535,13 @@ private fun ErrorCard(message: String, onRetry: () -> Unit, onDismiss: () -> Uni
 
 @Composable
 private fun FingerprintLine(fingerprint: String) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = hubDp(6))) {
         Text(
             "Publisher key fingerprint (SHA-256)",
-            fontSize = 12.sp,
+            fontSize = hubSp(12),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Text(fingerprint, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+        Text(fingerprint, fontSize = hubSp(12), fontFamily = FontFamily.Monospace)
     }
 }
 
@@ -560,14 +555,14 @@ private fun pickedName(context: Context, uri: Uri): String? = runCatching {
 
 @Composable
 private fun DetailLine(label: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+    Row(Modifier.fillMaxWidth().padding(vertical = hubDp(2))) {
         Text(
             label,
-            fontSize = 12.sp,
+            fontSize = hubSp(12),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             // No fixed height: with a large system font size the label was cut in half.
-            modifier = Modifier.width(108.dp),
+            modifier = Modifier.width(hubDp(108)),
         )
-        Text(value, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        Text(value, fontSize = hubSp(12), modifier = Modifier.weight(1f))
     }
 }

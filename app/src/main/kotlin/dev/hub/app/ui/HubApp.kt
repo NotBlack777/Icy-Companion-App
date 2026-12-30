@@ -1,5 +1,7 @@
 package dev.hub.app.ui
 
+import dev.hub.app.ui.theme.*
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -82,7 +84,7 @@ fun HubApp(container: AppContainer) {
                     Modifier
                         .align(Alignment.TopStart)
                         .windowInsetsPadding(WindowInsets.statusBars)
-                        .padding(start = 10.dp, top = 6.dp),
+                        .padding(start = hubDp(10), top = hubDp(6)),
                 )
             }
         }
@@ -101,9 +103,9 @@ private fun LoadingScreen() {
                 style = MaterialTheme.typography.headlineLarge,
                 color = MaterialTheme.colorScheme.onBackground,
             )
-            Spacer(Modifier.height(16.dp))
-            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(hubDp(16)))
+            HubCircularProgress(color = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.height(hubDp(12)))
             Text(
                 text = "Loading...",
                 style = MaterialTheme.typography.bodyMedium,
@@ -245,7 +247,7 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
 
         else -> Scaffold(
             containerColor = Color.Transparent,
-            snackbarHost = { SnackbarHost(snackbar) },
+            snackbarHost = { HubSnackbarHost(snackbar) },
             bottomBar = {
                 if (current.isTab) {
                     HubBottomBar(current, updateAvailable = vm.appUpdate.available != null) { route = it }
@@ -253,12 +255,10 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
             },
             floatingActionButton = {
                 if (current is Route.Home) {
-                    ExtendedFloatingActionButton(
+                    HubExtendedFab(
                         onClick = { route = Route.Add },
-                        icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                        text = { Text("Add extension") },
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        icon = Icons.Default.Add,
+                        text = "Add extension",
                     )
                 }
             },
@@ -331,6 +331,7 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                                 theme = vm::setTheme,
                                 palette = vm::setPalette,
                                 themePack = vm::setThemePack,
+                                resetTheme = vm::resetTheme,
                                 removeThemePack = vm::removeThemePack,
                                 backgroundEffects = vm::setBackgroundEffects,
                                 autoUpdate = vm::setAutoUpdate,
@@ -416,7 +417,7 @@ private fun KeepInCacheDialog(
     onDismiss: () -> Unit,
 ) {
     var remember by remember(extension.id) { mutableStateOf(false) }
-    AlertDialog(
+    HubDialog(
         onDismissRequest = onDismiss,
         title = { Text("Keep ${extension.name} in cache?") },
         text = {
@@ -425,21 +426,21 @@ private fun KeepInCacheDialog(
                     "A cached extension stays loaded but paused, so opening it again is instant. " +
                         "It keeps using memory until you remove it or Hub closes it.",
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(hubDp(8)))
                 Row(
                     modifier = Modifier.clickable { remember = !remember },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Checkbox(checked = remember, onCheckedChange = { remember = it })
-                    Text("Remember my choice for this extension", fontSize = 13.sp)
+                    HubCheckbox(checked = remember, onCheckedChange = { remember = it })
+                    Text("Remember my choice for this extension", fontSize = hubSp(13))
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onAnswer(true, remember) }) { Text("Keep in cache") }
+            HubTextButton(onClick = { onAnswer(true, remember) }) { Text("Keep in cache") }
         },
         dismissButton = {
-            TextButton(onClick = { onAnswer(false, remember) }) { Text("Close") }
+            HubTextButton(onClick = { onAnswer(false, remember) }) { Text("Close") }
         },
     )
 }
@@ -450,39 +451,26 @@ private fun HubBottomBar(
     updateAvailable: Boolean,
     onSelect: (Route) -> Unit,
 ) {
-    NavigationBar(
-        // Slightly translucent so the ambient backdrop continues behind the bar.
-        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-        tonalElevation = 0.dp,
-    ) {
-        BottomTab("Home", Icons.Default.Home, current is Route.Home) { onSelect(Route.Home) }
-        BottomTab("Store", Icons.Default.ShoppingCart, current is Route.Store) { onSelect(Route.Store) }
+    HubBottomBar {
+        HubBottomItem(
+            label = "Home",
+            icon = Icons.Default.Home,
+            selected = current is Route.Home,
+            onClick = { onSelect(Route.Home) },
+        )
+        HubBottomItem(
+            label = "Store",
+            icon = Icons.Default.ShoppingCart,
+            selected = current is Route.Store,
+            onClick = { onSelect(Route.Store) },
+        )
         // The badge is the quiet signal that a newer Hub release is waiting in Settings → Updater.
-        BottomTab(
+        HubBottomItem(
             label = "Settings",
             icon = Icons.Default.Settings,
             selected = current is Route.Settings,
-            showBadge = updateAvailable,
-        ) { onSelect(Route.Settings) }
+            badge = updateAvailable,
+            onClick = { onSelect(Route.Settings) },
+        )
     }
-}
-
-@Composable
-private fun androidx.compose.foundation.layout.RowScope.BottomTab(
-    label: String,
-    icon: ImageVector,
-    selected: Boolean,
-    showBadge: Boolean = false,
-    onClick: () -> Unit,
-) {
-    NavigationBarItem(
-        selected = selected,
-        onClick = onClick,
-        icon = {
-            BadgedBox(
-                badge = { if (showBadge) Badge() },
-            ) { Icon(icon, contentDescription = label) }
-        },
-        label = { Text(label) },
-    )
 }

@@ -44,9 +44,13 @@ data class ThemePack(
     val author: String = "",
     val version: String = "",
     val dark: Boolean = true,
+    /** 1 for the original pack (colors + shape + border), 2 when [tokens] are supplied. */
+    val format: Int = 1,
     val colors: ThemeColors = ThemeColors(),
     val shape: ThemeShape = ThemeShape(),
     val border: ThemeBorder = ThemeBorder(),
+    /** Format v2 tokens for every UI element. v1 packs get normalized defaults derived from [colors]. */
+    val tokens: ThemeTokens = ThemeTokens(),
 )
 
 /** A rejected pack, with a message that can be shown to the user as-is. */
@@ -64,6 +68,7 @@ object ThemePacks {
     const val DEFAULT_CARD_RADIUS = 16
     const val DEFAULT_BUTTON_RADIUS = 12
     const val MIN_CONTRAST = 4.5
+    const val MIN_UI_CONTRAST = 3.0
 
     private const val MAX_NAME_CHARS = 60
     private const val MAX_AUTHOR_CHARS = 60
@@ -109,16 +114,31 @@ object ThemePacks {
                     "(${"%.1f".format(ratio)}:1, needs ${MIN_CONTRAST}:1). Darken or lighten one of them.",
             )
         }
+        val shape = ThemeShape(
+            cardRadius = raw.shape.cardRadius.coerceIn(0, MAX_RADIUS),
+            buttonRadius = raw.shape.buttonRadius.coerceIn(0, MAX_RADIUS),
+        )
+        val border = ThemeBorder(raw.border.width.coerceIn(0, MAX_BORDER))
+        // A v1 pack has no tokens block; a v2 pack (format 2 or any token supplied) uses them.
+        // Unknown future formats are treated as v2 so newer packs keep loading.
+        val tokensSupplied = raw.format >= 2 || !raw.tokens.looksAbsent()
+        val tokens = normalizeTokens(
+            raw = raw.tokens,
+            base = colors,
+            shape = shape,
+            border = border,
+            dark = raw.dark,
+            tokensSupplied = tokensSupplied,
+        )
         return raw.copy(
             name = name,
             author = author,
             version = version,
+            format = if (tokensSupplied) 2 else 1,
             colors = colors,
-            shape = ThemeShape(
-                cardRadius = raw.shape.cardRadius.coerceIn(0, MAX_RADIUS),
-                buttonRadius = raw.shape.buttonRadius.coerceIn(0, MAX_RADIUS),
-            ),
-            border = ThemeBorder(raw.border.width.coerceIn(0, MAX_BORDER)),
+            shape = shape,
+            border = border,
+            tokens = tokens,
         )
     }
 
@@ -220,8 +240,12 @@ fun themeColorScheme(pack: ThemePack): ColorScheme {
         onSurface = text,
         surfaceVariant = card,
         onSurfaceVariant = secondaryText,
-        outline = secondaryText,
-        outlineVariant = surface,
+        outline = themeColor(pack.tokens.border.color),
+        outlineVariant = themeColor(pack.tokens.divider.color),
+        error = themeColor(pack.tokens.error.color),
+        onError = themeColor(pack.tokens.error.onColor),
+        errorContainer = themeColor(pack.tokens.error.containerColor),
+        onErrorContainer = themeColor(pack.tokens.error.onContainerColor),
     )
 }
 

@@ -16,6 +16,8 @@ class SettingsActions(
     val palette: (HubPalette) -> Unit,
     /** Applies an installed theme pack by id; blank goes back to the built-in palette. */
     val themePack: (String) -> Unit,
+    /** Clears the applied pack and returns the palette, theme mode and tokens to defaults. */
+    val resetTheme: () -> Unit,
     val removeThemePack: (String) -> Unit,
     val backgroundEffects: (Boolean) -> Unit,
     val autoUpdate: (Boolean) -> Unit,

@@ -3,6 +3,7 @@ package dev.hub.app.ui.theme
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.runtime.Composable
@@ -16,12 +17,11 @@ import dev.hub.app.data.HubPalette
 import dev.hub.app.data.ThemeMode
 import dev.hub.app.display.findActivity
 import dev.hub.app.theme.ThemePack
-import dev.hub.app.theme.themeColorScheme
 
-/** Card outline width from the applied theme pack; zero means no outline. */
+/** Card outline width from the active tokens; zero means no outline. */
 val LocalHubBorderWidth = staticCompositionLocalOf { 0.dp }
 
-/** Corner shape for Hub's cards. Matches the old hardcoded 16 dp until a pack changes it. */
+/** Corner shape for Hub's cards, taken from the active token set. */
 val LocalHubCardShape = staticCompositionLocalOf { RoundedCornerShape(16.dp) }
 
 /** True when the current mode resolves to dark, which the backdrop and bars need to know. */
@@ -41,19 +41,31 @@ fun HubTheme(
 ) {
     // A theme pack declares its own light/dark base; without one the user's mode decides.
     val dark = themePack?.dark ?: isHubDarkTheme(mode)
-    val scheme = if (themePack != null) themeColorScheme(themePack) else hubColorScheme(palette, dark)
-    val cardShape = RoundedCornerShape((themePack?.shape?.cardRadius ?: 16).dp)
-    val buttonShape = RoundedCornerShape((themePack?.shape?.buttonRadius ?: 12).dp)
-    // No pack keeps Material's own shapes exactly as they were before themes existed.
-    val shapes = if (themePack == null) {
-        Shapes()
+    val tokens = if (themePack != null) {
+        HubTokens.from(themePack)
     } else {
+        HubTokens.builtIn(palette, dark)
+    }
+    val scheme = tokens.colorScheme
+    val cardShape = RoundedCornerShape(tokens.radii.card)
+    val buttonShape = RoundedCornerShape(tokens.radii.button)
+    val shapes = if (themePack == null) {
+        // Built-in palettes still use tokens for every shared component; Material's own shapes
+        // follow the same radii so the two never disagree.
         Shapes(
             extraSmall = buttonShape,
             small = buttonShape,
             medium = cardShape,
             large = cardShape,
             extraLarge = cardShape,
+        )
+    } else {
+        Shapes(
+            extraSmall = buttonShape,
+            small = buttonShape,
+            medium = cardShape,
+            large = cardShape,
+            extraLarge = RoundedCornerShape(tokens.radii.dialog),
         )
     }
 
@@ -70,13 +82,20 @@ fun HubTheme(
     }
 
     // Compose's default content color is black, so a Text without its own color used to render
-    // black on a dark background (the extension names on the home cards, for one). The screens sit
-    // on the background, so this is the color they inherit.
+    // black on a dark background. Text without an explicit style inherits the token font family
+    // from LocalTextStyle.
     CompositionLocalProvider(
         LocalContentColor provides scheme.onBackground,
-        LocalHubBorderWidth provides (themePack?.border?.width ?: 0).dp,
+        LocalTextStyle provides tokens.materialTypography.bodyLarge,
+        LocalHubTokens provides tokens,
+        LocalHubBorderWidth provides tokens.borders.width,
         LocalHubCardShape provides cardShape,
     ) {
-        MaterialTheme(colorScheme = scheme, shapes = shapes, content = content)
+        MaterialTheme(
+            colorScheme = scheme,
+            shapes = shapes,
+            typography = tokens.materialTypography,
+            content = content,
+        )
     }
 }

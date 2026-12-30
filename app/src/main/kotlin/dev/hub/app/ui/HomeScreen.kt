@@ -1,5 +1,7 @@
 package dev.hub.app.ui
 
+import dev.hub.app.ui.theme.*
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -137,6 +139,7 @@ fun HomeScreen(
     var dragOrder by remember { mutableStateOf<List<String>?>(null) }
     var draggingId by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
+    val dragShadowPx = with(androidx.compose.ui.platform.LocalDensity.current) { hubDp(12).toPx() }
     LaunchedEffect(homeOrder) { dragOrder = null }
 
     // Pinned first, then the dragged order, then names. Search and filter are applied on top, so
@@ -167,18 +170,18 @@ fun HomeScreen(
         columns = GridCells.Fixed(2),
         state = gridState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(start = hubDp(16), end = hubDp(16), bottom = hubDp(120)),
+        horizontalArrangement = Arrangement.spacedBy(hubDp(12)),
+        verticalArrangement = Arrangement.spacedBy(hubDp(12)),
     ) {
         item(key = "home-header", span = { GridItemSpan(maxLineSpan) }) {
             Column(Modifier.fillMaxWidth()) {
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(hubDp(10)))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(
                             text = stringResource(R.string.app_name),
-                            fontSize = 26.sp,
+                            fontSize = hubSp(26),
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -190,67 +193,67 @@ fun HomeScreen(
                                 else -> "${extensions.size} installed"
                             },
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 13.sp,
+                            fontSize = hubSp(13),
                         )
                     }
                     if (safeMode) {
-                        AssistChip(
+                        HubAssistChip(
                             onClick = {},
                             label = { Text("Safe mode") },
-                            leadingIcon = { Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            leadingIcon = { HubIcon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.size(hubDp(16))) },
                         )
                     }
                 }
 
                 if (updatesAvailable > 0) {
-                    Spacer(Modifier.height(10.dp))
-                    Button(
+                    Spacer(Modifier.height(hubDp(10)))
+                    HubButton(
                         onClick = onUpdateAll,
                         enabled = !updatingAll,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(hubDp(14)),
                     ) {
-                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
+                        HubIcon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(hubDp(18)))
+                        Spacer(Modifier.width(hubDp(8)))
                         Text(if (updatingAll) "Updating…" else "Update all ($updatesAvailable)")
                     }
                 }
 
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(hubDp(12)))
 
-                OutlinedTextField(
+                HubTextField(
                     value = query,
                     onValueChange = { query = it },
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = { Text("Search extensions") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    leadingIcon = { HubIcon(Icons.Default.Search, contentDescription = null) },
                     trailingIcon = {
                         if (query.isNotEmpty()) {
-                            IconButton(onClick = { query = "" }) {
-                                Icon(Icons.Default.Close, contentDescription = "Clear search")
+                            HubIconButton(onClick = { query = "" }) {
+                                HubIcon(Icons.Default.Close, contentDescription = "Clear search")
                             }
                         }
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(hubDp(14)),
                 )
 
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(hubDp(10)))
 
                 // Filter chips: one tap narrows the grid, and each chip carries the number it will show.
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(hubDp(8)),
                 ) {
                     ExtensionFilter.entries.forEach { option ->
                         val count = ExtensionFilter.count(extensions, option, cachedIds)
-                        FilterChip(
+                        HubFilterChip(
                             selected = filter == option,
                             onClick = { filterId = option.name },
                             label = {
                                 Text(
                                     text = if (option == ExtensionFilter.ALL) option.label else "${option.label} $count",
-                                    fontSize = 12.sp,
+                                    fontSize = hubSp(12),
                                 )
                             },
                         )
@@ -258,15 +261,15 @@ fun HomeScreen(
                 }
 
                 if (canDrag && draggingId == null) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(hubDp(8)))
                     Text(
                         text = "Long-press a tile to drag it into your order.",
-                        fontSize = 11.sp,
+                        fontSize = hubSp(11),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
 
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(hubDp(14)))
             }
         }
 
@@ -276,7 +279,7 @@ fun HomeScreen(
             }
             filtered.isEmpty() -> item(key = "home-no-match", span = { GridItemSpan(maxLineSpan) }) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(top = 20.dp, start = 12.dp, end = 12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = hubDp(20), start = hubDp(12), end = hubDp(12)),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
@@ -287,11 +290,11 @@ fun HomeScreen(
                             else -> filter.emptyMessage
                         },
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 13.sp,
+                        fontSize = hubSp(13),
                         textAlign = TextAlign.Center,
                     )
-                    Spacer(Modifier.height(10.dp))
-                    TextButton(onClick = {
+                    Spacer(Modifier.height(hubDp(10)))
+                    HubTextButton(onClick = {
                         query = ""
                         filterId = ExtensionFilter.ALL.name
                     }) { Text("Show all") }
@@ -313,7 +316,7 @@ fun HomeScreen(
                                         translationY = dragOffset.y
                                         scaleX = 1.04f
                                         scaleY = 1.04f
-                                        shadowElevation = 12.dp.toPx()
+                                        shadowElevation = dragShadowPx
                                     }
                                 }
                                 .pointerInput(extension.id) {
@@ -383,23 +386,23 @@ fun HomeScreen(
     }
 
     actionsFor?.let { extension ->
-        ModalBottomSheet(
+        HubBottomSheet(
             onDismissRequest = { actionsFor = null },
             containerColor = MaterialTheme.colorScheme.surface,
         ) {
-            Column(Modifier.padding(bottom = 24.dp)) {
+            Column(Modifier.padding(bottom = hubDp(24))) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = hubDp(20), vertical = hubDp(8)),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(extension.icon, fontSize = 34.sp)
-                    Spacer(Modifier.size(14.dp))
+                    Text(extension.icon, fontSize = hubSp(34))
+                    Spacer(Modifier.size(hubDp(14)))
                     Column {
-                        Text(extension.name, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+                        Text(extension.name, fontWeight = FontWeight.SemiBold, fontSize = hubSp(18))
                         Text(
                             "v${extension.version} · ${extension.source}",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 12.sp,
+                            fontSize = hubSp(12),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -444,23 +447,23 @@ fun HomeScreen(
                 // Read the live record so the switch reflects the change immediately after a tap.
                 val live = extensions.firstOrNull { it.id == extension.id } ?: extension
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = hubDp(20), vertical = hubDp(10)),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("Don't auto-update this extension", fontSize = 15.sp)
+                        Text("Don't auto-update this extension", fontSize = hubSp(15))
                         Text(
                             text = if (live.autoUpdate) {
                                 "Automatic updates on: Hub will replace this version when a new one is ready."
                             } else {
                                 "Pinned: keep v${live.version} until you update by hand."
                             },
-                            fontSize = 11.sp,
+                            fontSize = hubSp(11),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Spacer(Modifier.size(12.dp))
-                    Switch(
+                    Spacer(Modifier.size(hubDp(12)))
+                    HubSwitch(
                         checked = !live.autoUpdate,
                         onCheckedChange = { pinned -> onSetAutoUpdate(live, !pinned) },
                     )
@@ -477,17 +480,17 @@ fun HomeScreen(
                     uninstallFor = extension
                 }
 
-                HorizontalDivider(
+                HubDivider(
                     color = MaterialTheme.colorScheme.outlineVariant,
-                    modifier = Modifier.padding(vertical = 6.dp),
+                    modifier = Modifier.padding(vertical = hubDp(6)),
                 )
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = hubDp(20), vertical = hubDp(4)),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = "Cache status",
-                        fontSize = 12.sp,
+                        fontSize = hubSp(12),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.weight(1f))
@@ -498,7 +501,7 @@ fun HomeScreen(
                         } else {
                             "Not cached"
                         },
-                        fontSize = 12.sp,
+                        fontSize = hubSp(12),
                         fontWeight = FontWeight.Medium,
                     )
                 }
@@ -512,17 +515,17 @@ fun HomeScreen(
                 }
                 Text(
                     text = "Cache behavior",
-                    fontSize = 12.sp,
+                    fontSize = hubSp(12),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 20.dp, top = 6.dp, bottom = 2.dp),
+                    modifier = Modifier.padding(start = hubDp(20), top = hubDp(6), bottom = hubDp(2)),
                 )
                 FlowRow(
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(horizontal = hubDp(20)),
+                    horizontalArrangement = Arrangement.spacedBy(hubDp(8)),
                 ) {
                     val chosen = cacheChoices[extension.id] ?: CacheBehavior.ASK
                     CacheBehavior.entries.forEach { behavior ->
-                        FilterChip(
+                        HubFilterChip(
                             selected = chosen == behavior,
                             onClick = { onCacheChoice(extension.id, behavior) },
                             label = { Text(behavior.label) },
@@ -531,22 +534,22 @@ fun HomeScreen(
                 }
                 Text(
                     text = "Refresh rate while open",
-                    fontSize = 12.sp,
+                    fontSize = hubSp(12),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 20.dp, top = 10.dp, bottom = 2.dp),
+                    modifier = Modifier.padding(start = hubDp(20), top = hubDp(10), bottom = hubDp(2)),
                 )
                 FlowRow(
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(horizontal = hubDp(20)),
+                    horizontalArrangement = Arrangement.spacedBy(hubDp(8)),
                 ) {
                     val chosenRate = refreshRates[extension.id]
-                    FilterChip(
+                    HubFilterChip(
                         selected = chosenRate == null,
                         onClick = { onSetRefreshRate(extension, null) },
                         label = { Text("Global") },
                     )
                     RefreshRateMode.entries.forEach { mode ->
-                        FilterChip(
+                        HubFilterChip(
                             selected = chosenRate == mode,
                             onClick = { onSetRefreshRate(extension, mode) },
                             label = { Text(RefreshRates.label(mode, emptyList())) },
@@ -576,7 +579,7 @@ fun HomeScreen(
     }
 
     rollbackFor?.let { (extension, version) ->
-        AlertDialog(
+        HubDialog(
             onDismissRequest = { rollbackFor = null },
             title = { Text("Roll back ${extension.name} to v$version?") },
             text = {
@@ -586,32 +589,32 @@ fun HomeScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                HubTextButton(onClick = {
                     rollbackFor = null
                     onRollback(extension, version)
                 }) { Text("Roll back") }
             },
             dismissButton = {
-                TextButton(onClick = { rollbackFor = null }) { Text("Cancel") }
+                HubTextButton(onClick = { rollbackFor = null }) { Text("Cancel") }
             },
         )
     }
 
     uninstallFor?.let { extension ->
-        AlertDialog(
+        HubDialog(
             onDismissRequest = { uninstallFor = null },
             title = { Text("Uninstall ${extension.name}?") },
             text = {
                 Text("The plugin code and its private storage are deleted. This cannot be undone.")
             },
             confirmButton = {
-                TextButton(onClick = {
+                HubTextButton(onClick = {
                     uninstallFor = null
                     onUninstall(extension)
                 }) { Text("Uninstall", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { uninstallFor = null }) { Text("Cancel") }
+                HubTextButton(onClick = { uninstallFor = null }) { Text("Cancel") }
             },
         )
     }
@@ -628,14 +631,14 @@ private fun ExtensionTile(
     onLongClick: (() -> Unit)?,
     onMenu: () -> Unit,
 ) {
-    Card(
+    HubCard(
         // A minimum height instead of a fixed aspect ratio: with a large system font the fixed
         // height was shorter than the name, version and menu button and clipped the bottom row.
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 128.dp)
+            .heightIn(min = hubDp(128))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(hubDp(18)),
         colors = CardDefaults.cardColors(
             // Translucent so the ambient backdrop warms the cards without hurting legibility.
             containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
@@ -644,15 +647,15 @@ private fun ExtensionTile(
             contentColor = MaterialTheme.colorScheme.onSurface,
         ),
         border = BorderStroke(
-            width = 1.dp,
+            width = hubDp(1),
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
         ),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(hubDp(14)),
+            verticalArrangement = Arrangement.spacedBy(hubDp(10)),
         ) {
             Row(verticalAlignment = Alignment.Top) {
                 ExtensionGlyph(extension.icon)
@@ -660,20 +663,20 @@ private fun ExtensionTile(
                 // Badges stack in the top-right corner, clear of the icon, the name and the dots.
                 Column(
                     horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(hubDp(4)),
                 ) {
                     if (pinned) {
-                        Icon(
+                        HubIcon(
                             Icons.Default.Star,
                             contentDescription = "Pinned to the top",
-                            modifier = Modifier.size(14.dp),
+                            modifier = Modifier.size(hubDp(14)),
                             tint = MaterialTheme.colorScheme.primary,
                         )
                     }
                     when {
                         busy -> Text(
                             "…",
-                            fontSize = 12.sp,
+                            fontSize = hubSp(12),
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold,
                         )
@@ -683,10 +686,10 @@ private fun ExtensionTile(
                         ) {
                             Text(
                                 text = "  UPDATE  ",
-                                fontSize = 9.sp,
+                                fontSize = hubSp(9),
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.padding(vertical = 3.dp),
+                                modifier = Modifier.padding(vertical = hubDp(3)),
                             )
                         }
                     }
@@ -699,13 +702,13 @@ private fun ExtensionTile(
                         text = extension.name,
                         color = MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 15.sp,
+                        fontSize = hubSp(15),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = if (extension.enabled) "v${extension.version}" else "disabled",
-                        fontSize = 11.sp,
+                        fontSize = hubSp(11),
                         color = if (extension.enabled) {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         } else {
@@ -714,11 +717,11 @@ private fun ExtensionTile(
                         maxLines = 1,
                     )
                 }
-                IconButton(onClick = onMenu, modifier = Modifier.size(36.dp)) {
-                    Icon(
+                HubIconButton(onClick = onMenu, modifier = Modifier.size(hubDp(36))) {
+                    HubIcon(
                         Icons.Default.MoreVert,
                         contentDescription = "Options for ${extension.name}",
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(hubDp(20)),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -733,21 +736,21 @@ private fun EmptyHub(onAdd: () -> Unit, modifier: Modifier = Modifier) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 24.dp, bottom = 24.dp),
+                .padding(top = hubDp(24), bottom = hubDp(24)),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            ExtensionGlyph("🧩", size = 76.dp, fontSize = 38)
-            Spacer(Modifier.height(14.dp))
-            Text("Nothing installed yet", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-            Spacer(Modifier.height(6.dp))
+            ExtensionGlyph("🧩", size = hubDp(76), fontSize = 38)
+            Spacer(Modifier.height(hubDp(14)))
+            Text("Nothing installed yet", fontWeight = FontWeight.SemiBold, fontSize = hubSp(18))
+            Spacer(Modifier.height(hubDp(6)))
             Text(
                 text = "Add an extension from any GitHub repository that publishes a release with a manifest.json and a compiled plugin .apk.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 13.sp,
+                fontSize = hubSp(13),
                 textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(20.dp))
-            Button(onClick = onAdd) { Text("Add extension") }
+            Spacer(Modifier.height(hubDp(20)))
+            HubButton(onClick = onAdd) { Text("Add extension") }
         }
     }
 }
@@ -760,10 +763,10 @@ private fun CachedBadge() {
     ) {
         Text(
             text = "CACHED",
-            fontSize = 8.sp,
+            fontSize = hubSp(8),
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onPrimaryContainer,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = hubDp(6), vertical = hubDp(2)),
         )
     }
 }
@@ -789,10 +792,10 @@ private fun SheetAction(
                 onClick = onClick,
                 onLongClick = onClick,
             )
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = hubDp(20), vertical = hubDp(14)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
+        HubIcon(
             icon,
             contentDescription = null,
             tint = if (danger) {
@@ -800,10 +803,10 @@ private fun SheetAction(
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.38f)
             },
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(hubDp(20)),
         )
-        Spacer(Modifier.size(16.dp))
-        Text(text = label, color = contentColor, fontSize = 15.sp)
+        Spacer(Modifier.size(hubDp(16)))
+        Text(text = label, color = contentColor, fontSize = hubSp(15))
     }
 }
 
@@ -822,7 +825,7 @@ private fun ExtensionInfoDialog(
     onManagePermissions: () -> Unit = {},
 ) {
     val context = LocalContext.current
-    AlertDialog(
+    HubDialog(
         onDismissRequest = onDismiss,
         title = { Text("${extension.icon} ${extension.name}") },
         text = {
@@ -844,53 +847,53 @@ private fun ExtensionInfoDialog(
                 if (extension.permissions.isEmpty()) {
                     InfoRow("Permissions", "none")
                 } else {
-                    Text("Permissions", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 3.dp))
+                    Text("Permissions", fontSize = hubSp(12), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = hubDp(3)))
                     extension.permissions.forEach { permissionId ->
                         Row(
-                            Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                            Modifier.fillMaxWidth().padding(vertical = hubDp(3)),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
                                 HubPermission.fromId(permissionId)?.title ?: permissionId,
-                                fontSize = 12.sp,
+                                fontSize = hubSp(12),
                                 modifier = Modifier.weight(1f),
                             )
-                            TextButton(onClick = { onRevokePermission(permissionId) }) { Text("Revoke") }
+                            HubTextButton(onClick = { onRevokePermission(permissionId) }) { Text("Revoke") }
                         }
                     }
                 }
-                Spacer(Modifier.height(4.dp))
-                TextButton(
+                Spacer(Modifier.height(hubDp(4)))
+                HubTextButton(
                     onClick = onManagePermissions,
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Manage permissions") }
                 InfoRow("Launch crashes", "${extension.launchCrashes}")
                 extension.lastCrash?.let { crash ->
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(hubDp(8)))
                     Text(
                         "Last crash",
-                        fontSize = 12.sp,
+                        fontSize = hubSp(12),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     InfoRow("When", formatDate(crash.timestamp))
                     InfoRow("Version", crash.version.ifBlank { "unknown" })
                     Text(
                         text = "${crash.exception}${if (crash.message.isBlank()) "" else ": ${crash.message}"}",
-                        fontSize = 12.sp,
+                        fontSize = hubSp(12),
                         color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(vertical = 3.dp),
+                        modifier = Modifier.padding(vertical = hubDp(3)),
                     )
                     crash.frames.forEach { frame ->
                         Text(
                             text = "at $frame",
-                            fontSize = 10.sp,
+                            fontSize = hubSp(10),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 8.dp, top = 1.dp),
+                            modifier = Modifier.padding(start = hubDp(8), top = hubDp(1)),
                         )
                     }
-                    TextButton(onClick = {
+                    HubTextButton(onClick = {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            ?: return@TextButton
+                            ?: return@HubTextButton
                         clipboard.setPrimaryClip(
                             ClipData.newPlainText(
                                 "Hub crash details",
@@ -900,25 +903,25 @@ private fun ExtensionInfoDialog(
                     }) { Text("Copy crash details") }
                 }
                 if (extension.description.isNotBlank()) {
-                    Spacer(Modifier.height(10.dp))
-                    Text(extension.description, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(hubDp(10)))
+                    Text(extension.description, fontSize = hubSp(13), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        confirmButton = { HubTextButton(onClick = onDismiss) { Text("Close") } },
     )
 }
 
 @Composable
 private fun InfoRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+    Row(Modifier.fillMaxWidth().padding(vertical = hubDp(3))) {
         Text(
             text = label,
-            fontSize = 12.sp,
+            fontSize = hubSp(12),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             // No fixed height: with a large system font size the label was cut in half.
-            modifier = Modifier.width(96.dp),
+            modifier = Modifier.width(hubDp(96)),
         )
-        Text(value, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        Text(value, fontSize = hubSp(12), modifier = Modifier.weight(1f))
     }
 }

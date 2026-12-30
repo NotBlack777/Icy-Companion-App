@@ -1,5 +1,7 @@
 package dev.hub.app.ui
 
+import dev.hub.app.ui.theme.*
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -92,11 +94,11 @@ fun PermissionsScreen(
 
     Column(Modifier.fillMaxSize()) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 6.dp, end = 16.dp, top = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = hubDp(6), end = hubDp(16), top = hubDp(6)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) {
-                Icon(
+            HubIconButton(onClick = onBack) {
+                HubIcon(
                     Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Back",
                     tint = MaterialTheme.colorScheme.onSurface,
@@ -104,7 +106,7 @@ fun PermissionsScreen(
             }
             Text(
                 text = "App permissions",
-                fontSize = 22.sp,
+                fontSize = hubSp(22),
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -115,48 +117,48 @@ fun PermissionsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = hubDp(16)),
         ) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(hubDp(8)))
 
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                ExtensionGlyph(extension.icon, size = 72.dp, fontSize = 34)
-                Spacer(Modifier.height(10.dp))
+                ExtensionGlyph(extension.icon, size = hubDp(72), fontSize = 34)
+                Spacer(Modifier.height(hubDp(10)))
                 Text(
                     text = extension.name,
-                    fontSize = 22.sp,
+                    fontSize = hubSp(22),
                     fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
                 )
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(hubDp(2)))
                 Text(
                     text = "v${extension.version} · ${extension.source}",
-                    fontSize = 12.sp,
+                    fontSize = hubSp(12),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
                 if (usedInBackground) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(hubDp(8)))
                     Surface(
                         color = MaterialTheme.colorScheme.errorContainer,
                         shape = RoundedCornerShape(50),
                     ) {
                         Text(
                             text = "ACTIVITY IN THE BACKGROUND",
-                            fontSize = 9.sp,
+                            fontSize = hubSp(9),
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            modifier = Modifier.padding(horizontal = hubDp(8), vertical = hubDp(3)),
                         )
                     }
                 }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(hubDp(10)))
                 Text(
                     text = if (requested.isEmpty()) "No permissions declared" else "${allowed.size} of ${requested.size} allowed",
-                    fontSize = 12.sp,
+                    fontSize = hubSp(12),
                     fontWeight = FontWeight.Medium,
                     color = if (denied.isEmpty() && requested.isNotEmpty()) {
                         MaterialTheme.colorScheme.primary
@@ -166,40 +168,40 @@ fun PermissionsScreen(
                 )
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(hubDp(16)))
 
             when {
                 loaded == null || loaded.loading -> Box(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = hubDp(40)),
                     contentAlignment = Alignment.Center,
-                ) { CircularProgressIndicator() }
+                ) { HubCircularProgress() }
 
                 loaded.error != null -> Text(
                     text = loaded.error,
-                    fontSize = 13.sp,
+                    fontSize = hubSp(13),
                     color = MaterialTheme.colorScheme.error,
                 )
 
                 requested.isEmpty() -> Text(
                     text = "This extension does not ask for any permission, so there is nothing to grant.",
-                    fontSize = 13.sp,
+                    fontSize = hubSp(13),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
                 else -> {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
+                    Row(horizontalArrangement = Arrangement.spacedBy(hubDp(8))) {
+                        HubButton(
                             onClick = { onAllowAll(extension) },
                             enabled = denied.isNotEmpty(),
                         ) { Text("Allow all") }
-                        TextButton(
+                        HubTextButton(
                             onClick = { onDenyAll(extension) },
                             enabled = allowed.isNotEmpty(),
                         ) { Text("Deny all") }
                     }
 
                     if (allowed.isNotEmpty()) {
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(hubDp(16)))
                         PermissionSection(
                             title = "Allowed",
                             permissions = allowed,
@@ -210,7 +212,7 @@ fun PermissionsScreen(
                     }
 
                     if (denied.isNotEmpty()) {
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(hubDp(16)))
                         PermissionSection(
                             title = "Not allowed",
                             permissions = denied,
@@ -225,24 +227,24 @@ fun PermissionsScreen(
             // Always render the activity section and Clear log, even when no permissions
             // are declared, so the page is not empty for an extension with no manifest
             // permission requests.
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(hubDp(18)))
             UsageSection(usage = usage, onClear = onClearUsage)
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(hubDp(18)))
             Text(
                 text = "Changes take effect immediately: an open extension gets the new access " +
                     "without reinstalling. Hub can only offer what the extension declares in " +
                     "its manifest." +
                     if (hasRoot) " Root access is off unless you turn it on here." else "",
-                fontSize = 11.sp,
+                fontSize = hubSp(11),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(hubDp(32)))
         }
     }
 
     if (confirmRoot) {
-        AlertDialog(
+        HubDialog(
             onDismissRequest = { confirmRoot = false },
             title = { Text("Allow root access?") },
             text = {
@@ -253,13 +255,13 @@ fun PermissionsScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                HubTextButton(onClick = {
                     confirmRoot = false
                     onSetPermission(extension, HubPermission.ROOT, true)
                 }) { Text("Allow root", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmRoot = false }) { Text("Cancel") }
+                HubTextButton(onClick = { confirmRoot = false }) { Text("Cancel") }
             },
         )
     }
@@ -275,14 +277,14 @@ private fun PermissionSection(
 ) {
     Text(
         text = "$title (${permissions.size})",
-        fontSize = 12.sp,
+        fontSize = hubSp(12),
         fontWeight = FontWeight.Medium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 2.dp, bottom = 6.dp),
+        modifier = Modifier.padding(start = hubDp(2), bottom = hubDp(6)),
     )
-    Card(
+    HubCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(hubDp(16)),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -314,12 +316,12 @@ private fun PermissionRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = hubDp(14), vertical = hubDp(12)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(38.dp)
+                .size(hubDp(38))
                 .background(
                     when {
                         danger -> MaterialTheme.colorScheme.errorContainer
@@ -330,13 +332,13 @@ private fun PermissionRow(
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            Text(permission.glyph, fontSize = 18.sp)
+            Text(permission.glyph, fontSize = hubSp(18))
         }
-        Spacer(Modifier.size(12.dp))
+        Spacer(Modifier.size(hubDp(12)))
         Column(Modifier.weight(1f)) {
             Text(
                 text = permission.title,
-                fontSize = 14.sp,
+                fontSize = hubSp(14),
                 fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
                 color = when {
                     danger -> MaterialTheme.colorScheme.error
@@ -344,40 +346,40 @@ private fun PermissionRow(
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 },
             )
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(hubDp(2)))
             Text(
                 text = permission.description,
-                fontSize = 11.sp,
+                fontSize = hubSp(11),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (needsAndroidApproval) {
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(hubDp(2)))
                 Text(
                     text = "Also needs Android's permission; turning it on asks once.",
-                    fontSize = 10.sp,
+                    fontSize = hubSp(10),
                     color = MaterialTheme.colorScheme.tertiary,
                 )
             } else if (!checked && permission.androidPermissions.isNotEmpty()) {
                 // The permission needs Android approval but is currently off. Show a brief
                 // explanation so the user knows why it is denied and how to enable it.
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(hubDp(2)))
                 Text(
                     text = "Denied: Android has not allowed this permission for Hub.",
-                    fontSize = 10.sp,
+                    fontSize = hubSp(10),
                     color = MaterialTheme.colorScheme.error,
                 )
             }
         }
-        Spacer(Modifier.size(12.dp))
+        Spacer(Modifier.size(hubDp(12)))
         if (needsAndroidApproval && !checked) {
             // This permission needs Android approval and is currently off. Use a button that
             // requests the Android permission directly, rather than toggling the grant switch.
             // This never revokes a saved grant (there is none to revoke).
-            TextButton(onClick = { onCheckedChange(true) }) {
+            HubTextButton(onClick = { onCheckedChange(true) }) {
                 Text("Enable", color = MaterialTheme.colorScheme.primary)
             }
         } else {
-            Switch(checked = checked, onCheckedChange = onCheckedChange)
+            HubSwitch(checked = checked, onCheckedChange = onCheckedChange)
         }
     }
 }
@@ -391,26 +393,26 @@ private fun UsageSection(usage: List<dev.hub.app.data.PermissionUsageEvent>, onC
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = "Permission requests and activity (${usage.size})",
-            fontSize = 12.sp,
+            fontSize = hubSp(12),
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
         if (usage.isNotEmpty()) {
-            TextButton(onClick = onClear) { Text("Clear log") }
+            HubTextButton(onClick = onClear) { Text("Clear log") }
         }
     }
     if (usage.isEmpty()) {
         Text(
             text = "No permission requests or recorded activity yet.",
-            fontSize = 11.sp,
+            fontSize = hubSp(11),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         return
     }
-    Card(
+    HubCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(hubDp(16)),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -420,31 +422,31 @@ private fun UsageSection(usage: List<dev.hub.app.data.PermissionUsageEvent>, onC
             usage.takeLast(10).reversed().forEach { event ->
                 val permission = HubPermission.fromId(event.capability)
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = hubDp(14), vertical = hubDp(8)),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(permission?.glyph ?: "•", fontSize = 14.sp)
-                    Spacer(Modifier.size(10.dp))
+                    Text(permission?.glyph ?: "•", fontSize = hubSp(14))
+                    Spacer(Modifier.size(hubDp(10)))
                     Text(
                         text = "${permission?.title ?: event.capability} · " + when (event.kind) {
                             "request" -> "permission request"
                             "use" -> "use"
                             else -> "permission request or use"
                         },
-                        fontSize = 12.sp,
+                        fontSize = hubSp(12),
                         modifier = Modifier.weight(1f),
                     )
                     if (!event.foreground) {
                         Text(
                             text = "background",
-                            fontSize = 10.sp,
+                            fontSize = hubSp(10),
                             color = MaterialTheme.colorScheme.error,
                         )
-                        Spacer(Modifier.size(8.dp))
+                        Spacer(Modifier.size(hubDp(8)))
                     }
                     Text(
                         text = formatTime(event.timestamp),
-                        fontSize = 10.sp,
+                        fontSize = hubSp(10),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

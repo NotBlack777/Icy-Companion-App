@@ -1,5 +1,7 @@
 package dev.hub.app.ui
 
+import dev.hub.app.ui.theme.*
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -24,7 +26,7 @@ import dev.hub.app.ui.theme.LocalHubBorderWidth
 @Composable
 fun Modifier.hubCardBorder(shape: Shape): Modifier {
     val width = LocalHubBorderWidth.current
-    return if (width > 0.dp) border(width, MaterialTheme.colorScheme.outline, shape) else this
+    return if (width > hubDp(0)) border(width, MaterialTheme.colorScheme.outline, shape) else this
 }
 
 /**
@@ -32,7 +34,7 @@ fun Modifier.hubCardBorder(shape: Shape): Modifier {
  * gradient so the screens read as part of the theme instead of a plain card list.
  */
 @Composable
-fun ExtensionGlyph(icon: String, size: Dp = 46.dp, fontSize: Int = 24) {
+fun ExtensionGlyph(icon: String, size: Dp = hubDp(46), fontSize: Int = 24) {
     Box(
         modifier = Modifier
             .size(size)

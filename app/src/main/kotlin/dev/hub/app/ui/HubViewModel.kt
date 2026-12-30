@@ -823,6 +823,14 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         message = if (id.isBlank()) "Back to your palette." else "Theme applied."
     }
 
+    /** Clears the applied pack and resets palette and light/dark mode to their defaults. */
+    fun resetTheme() = launchSetting {
+        container.settings.setActiveThemePack("")
+        container.settings.setPalette(HubPalette.AURORA)
+        container.settings.setTheme(ThemeMode.SYSTEM)
+        message = "Theme reset to default."
+    }
+
     fun removeThemePack(id: String) = launchSetting {
         container.settings.removeThemePack(id)
         message = "Theme removed."

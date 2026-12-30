@@ -1,5 +1,7 @@
 package dev.hub.app.ui
 
+import dev.hub.app.ui.theme.*
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -111,31 +113,31 @@ fun StoreScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(bottom = 110.dp),
+            .padding(horizontal = hubDp(16)),
+        verticalArrangement = Arrangement.spacedBy(hubDp(10)),
+        contentPadding = PaddingValues(bottom = hubDp(110)),
     ) {
         item(key = "store-header") {
-            Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+            Column(Modifier.fillMaxWidth().padding(top = hubDp(10))) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(state.index?.title ?: "Store", fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                        Text(state.index?.title ?: "Store", fontSize = hubSp(30), fontWeight = FontWeight.Bold)
                         Text(
                             text = "Curated extensions and themes, installed from their sources",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 13.sp,
+                            fontSize = hubSp(13),
                         )
                     }
-                    IconButton(onClick = onRefresh, enabled = !state.loading) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Refresh store")
+                    HubIconButton(onClick = onRefresh, enabled = !state.loading) {
+                        HubIcon(Icons.Default.Refresh, contentDescription = "Refresh store")
                     }
                 }
 
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(hubDp(10)))
 
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(hubDp(8))) {
                     StoreFilter.entries.forEach { option ->
-                        FilterChip(
+                        HubFilterChip(
                             selected = option == filter,
                             onClick = { filter = option },
                             label = { Text(option.label) },
@@ -143,35 +145,35 @@ fun StoreScreen(
                     }
                 }
 
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(hubDp(10)))
 
-                OutlinedTextField(
+                HubTextField(
                     value = query,
                     onValueChange = { query = it },
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = { Text("Search the store") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    leadingIcon = { HubIcon(Icons.Default.Search, contentDescription = null) },
                     trailingIcon = {
                         if (query.isNotEmpty()) {
-                            IconButton(onClick = { query = "" }) {
-                                Icon(Icons.Default.Close, contentDescription = "Clear search")
+                            HubIconButton(onClick = { query = "" }) {
+                                HubIcon(Icons.Default.Close, contentDescription = "Clear search")
                             }
                         }
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(hubDp(14)),
                 )
 
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(hubDp(8)))
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(hubDp(8)),
                 ) {
                     StoreSort.entries.forEach { option ->
-                        FilterChip(
+                        HubFilterChip(
                             selected = sort == option,
                             onClick = { sortId = option.name },
-                            label = { Text(option.label, fontSize = 12.sp) },
+                            label = { Text(option.label, fontSize = hubSp(12)) },
                         )
                     }
                 }
@@ -180,33 +182,33 @@ fun StoreScreen(
 
         when {
             state.loading -> item(key = "store-loading") {
-                Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(26.dp))
+                Box(Modifier.fillMaxWidth().padding(top = hubDp(40)), contentAlignment = Alignment.Center) {
+                    HubCircularProgress(strokeWidth = hubDp(2), modifier = Modifier.size(hubDp(26)))
                 }
             }
 
             state.error != null -> item(key = "store-error") {
-                Card(
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                HubCard(
+                    modifier = Modifier.fillMaxWidth().padding(top = hubDp(8)),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(hubDp(16)),
                 ) {
-                    Column(Modifier.padding(16.dp)) {
+                    Column(Modifier.padding(hubDp(16))) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
-                            Spacer(Modifier.size(8.dp))
+                            HubIcon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
+                            Spacer(Modifier.size(hubDp(8)))
                             Text("Store unavailable", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onErrorContainer)
                         }
-                        Spacer(Modifier.height(6.dp))
-                        Text(state.error, fontSize = 13.sp, color = MaterialTheme.colorScheme.onErrorContainer)
-                        Spacer(Modifier.height(12.dp))
-                        OutlinedButton(onClick = onRefresh) { Text("Try again") }
+                        Spacer(Modifier.height(hubDp(6)))
+                        Text(state.error, fontSize = hubSp(13), color = MaterialTheme.colorScheme.onErrorContainer)
+                        Spacer(Modifier.height(hubDp(12)))
+                        HubOutlinedButton(onClick = onRefresh) { Text("Try again") }
                     }
                 }
             }
 
             visible.isEmpty() -> item(key = "store-empty") {
-                Box(Modifier.fillMaxWidth().padding(top = 40.dp, start = 12.dp, end = 12.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().padding(top = hubDp(40), start = hubDp(12), end = hubDp(12)), contentAlignment = Alignment.Center) {
                     Text(
                         text = when {
                             entries.isEmpty() -> "The store is empty. Add entries to store/store.json and refresh."
@@ -215,7 +217,7 @@ fun StoreScreen(
                             else -> "No themes in the store yet."
                         },
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 13.sp,
+                        fontSize = hubSp(13),
                     )
                 }
             }
@@ -268,51 +270,51 @@ private fun ThemeCard(
     ).joinToString(" · ")
 
     val cardShape = LocalHubCardShape.current
-    Card(
+    HubCard(
         modifier = Modifier
             .fillMaxWidth()
             .hubCardBorder(cardShape),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         shape = cardShape,
     ) {
-        Column(Modifier.padding(14.dp)) {
+        Column(Modifier.padding(hubDp(14))) {
             ThemeStrip(preview ?: installed)
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(hubDp(10)))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(entry.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Text(entry.name, fontWeight = FontWeight.SemiBold, fontSize = hubSp(15))
                     Text(
                         text = author,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 11.sp,
+                        fontSize = hubSp(11),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Spacer(Modifier.size(8.dp))
+                Spacer(Modifier.size(hubDp(8)))
                 when {
-                    busy -> CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
-                    installed == null -> Button(onClick = onInstall) { Text("Install") }
-                    id == activeThemeId -> OutlinedButton(onClick = {}, enabled = false) {
+                    busy -> HubCircularProgress(strokeWidth = hubDp(2), modifier = Modifier.size(hubDp(20)))
+                    installed == null -> HubButton(onClick = onInstall) { Text("Install") }
+                    id == activeThemeId -> HubOutlinedButton(onClick = {}, enabled = false) {
                         Text("Installed")
                     }
-                    else -> Button(onClick = { onApply(id) }) { Text("Apply") }
+                    else -> HubButton(onClick = { onApply(id) }) { Text("Apply") }
                 }
             }
 
             if (entry.description.isNotBlank()) {
-                Spacer(Modifier.height(6.dp))
-                Text(entry.description, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
+                Spacer(Modifier.height(hubDp(6)))
+                Text(entry.description, fontSize = hubSp(12), color = MaterialTheme.colorScheme.onSurface)
             }
 
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(hubDp(6)))
             Text(
                 text = when {
                     error != null -> "Theme unavailable: $error"
                     preview == null -> "Reading the theme…"
                     else -> "Colors and shapes only. No code, images or fonts."
                 },
-                fontSize = 10.sp,
+                fontSize = hubSp(10),
                 color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -326,8 +328,8 @@ private fun ThemeStrip(pack: ThemePack?) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(26.dp)
-            .clip(RoundedCornerShape(8.dp)),
+            .height(hubDp(26))
+            .clip(RoundedCornerShape(hubDp(8))),
     ) {
         if (colors == null) {
             Box(Modifier.fillMaxWidth().fillMaxHeight().background(MaterialTheme.colorScheme.surfaceVariant))
@@ -360,123 +362,123 @@ private fun StoreCard(
     val keyMismatch = keyDiffersFromPinned(trust?.publicKey, installed?.publisherKey)
 
     val cardShape = LocalHubCardShape.current
-    Card(
+    HubCard(
         modifier = Modifier
             .fillMaxWidth()
             .hubCardBorder(cardShape),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         shape = cardShape,
     ) {
-        Column(Modifier.padding(14.dp)) {
+        Column(Modifier.padding(hubDp(14))) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                ExtensionGlyph(entry.icon, size = 44.dp, fontSize = 22)
-                Spacer(Modifier.size(12.dp))
+                ExtensionGlyph(entry.icon, size = hubDp(44), fontSize = 22)
+                Spacer(Modifier.size(hubDp(12)))
                 Column(Modifier.weight(1f)) {
-                    Text(entry.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Text(entry.name, fontWeight = FontWeight.SemiBold, fontSize = hubSp(15))
                     Text(
                         text = listOfNotNull(entry.author.takeIf { it.isNotBlank() }, entry.repo).joinToString(" · "),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 11.sp,
+                        fontSize = hubSp(11),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Spacer(Modifier.size(8.dp))
+                Spacer(Modifier.size(hubDp(8)))
                 val context = LocalContext.current
                 val shareText = ShareLinks.shareText(entry.name, entry.repo)
                 if (shareText != null) {
-                    IconButton(onClick = { shareLink(context, shareText, entry.name) }) {
-                        Icon(
+                    HubIconButton(onClick = { shareLink(context, shareText, entry.name) }) {
+                        HubIcon(
                             Icons.Default.Share,
                             contentDescription = "Share ${entry.name}",
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(hubDp(18)),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
                 if (installed != null) {
-                    OutlinedButton(onClick = onInstall) { Text("Reinstall") }
+                    HubOutlinedButton(onClick = onInstall) { Text("Reinstall") }
                 } else {
-                    Button(onClick = onInstall) { Text("Install") }
+                    HubButton(onClick = onInstall) { Text("Install") }
                 }
             }
 
             if (entry.description.isNotBlank()) {
-                Spacer(Modifier.height(6.dp))
-                Text(entry.description, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
+                Spacer(Modifier.height(hubDp(6)))
+                Text(entry.description, fontSize = hubSp(12), color = MaterialTheme.colorScheme.onSurface)
             }
 
             // The release notes GitHub holds, collapsed until asked for.
             val changelog = trust?.changelog
             if (changelog != null) {
                 var showChangelog by remember { mutableStateOf(false) }
-                Spacer(Modifier.height(2.dp))
-                TextButton(
+                Spacer(Modifier.height(hubDp(2)))
+                HubTextButton(
                     onClick = { showChangelog = !showChangelog },
-                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp),
+                    contentPadding = PaddingValues(horizontal = hubDp(0), vertical = hubDp(2)),
                 ) {
-                    Text(if (showChangelog) "Hide what's new" else "What's new", fontSize = 11.sp)
+                    Text(if (showChangelog) "Hide what's new" else "What's new", fontSize = hubSp(11))
                 }
                 if (showChangelog) {
                     Text(
                         text = changelog,
-                        fontSize = 11.sp,
+                        fontSize = hubSp(11),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(hubDp(8)))
             when {
                 checking -> Text(
                     "Checking the release signature…",
-                    fontSize = 10.sp,
+                    fontSize = hubSp(10),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
                 trust?.error != null -> Text(
                     "Release details unavailable: ${trust.error}",
-                    fontSize = 10.sp,
+                    fontSize = hubSp(10),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
                 trust != null -> {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TrustBadge(text = trust.signatureState.name, signed = trust.signed)
-                        Spacer(Modifier.size(8.dp))
+                        Spacer(Modifier.size(hubDp(8)))
                         val released = shortReleaseDate(trust.publishedAt)
                         if (released.isNotBlank()) {
                             Text(
                                 "Released $released",
-                                fontSize = 10.sp,
+                                fontSize = hubSp(10),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
                     if (trust.signed && trust.fingerprint != null) {
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(hubDp(4)))
                         Text(
                             text = "Key ${shortFingerprint(trust.fingerprint)}",
-                            fontSize = 10.sp,
+                            fontSize = hubSp(10),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(hubDp(4)))
                     Text(
                         text = if (permissions.isEmpty()) {
                             "Asks for no permissions"
                         } else {
                             "Asks for ${permissions.joinToString(" · ")}"
                         },
-                        fontSize = 10.sp,
+                        fontSize = hubSp(10),
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     if (keyMismatch) {
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(hubDp(4)))
                         Text(
                             text = "Signed by a different key than the installed version. Hub will refuse this " +
                                 "release until the extension is uninstalled and installed again.",
-                            fontSize = 10.sp,
+                            fontSize = hubSp(10),
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
@@ -498,14 +500,14 @@ private fun TrustBadge(text: String, signed: Boolean) {
     ) {
         Text(
             text = text,
-            fontSize = 9.sp,
+            fontSize = hubSp(9),
             fontWeight = FontWeight.Bold,
             color = if (signed) {
                 MaterialTheme.colorScheme.onPrimaryContainer
             } else {
                 MaterialTheme.colorScheme.onErrorContainer
             },
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = hubDp(8), vertical = hubDp(3)),
         )
     }
 }

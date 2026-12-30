@@ -1,5 +1,7 @@
 package dev.hub.app.ui
 
+import dev.hub.app.ui.theme.*
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.padding
@@ -49,7 +51,7 @@ fun FpsOverlay(modifier: Modifier = Modifier) {
 
     Text(
         text = "$fps fps",
-        fontSize = 11.sp,
+        fontSize = hubSp(11),
         fontWeight = FontWeight.SemiBold,
         fontFamily = FontFamily.Monospace,
         color = MaterialTheme.colorScheme.onSurface,
@@ -59,11 +61,11 @@ fun FpsOverlay(modifier: Modifier = Modifier) {
                 shape = RoundedCornerShape(50),
             )
             .border(
-                width = 1.dp,
+                width = hubDp(1),
                 color = MaterialTheme.colorScheme.outlineVariant,
                 shape = RoundedCornerShape(50),
             )
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+            .padding(horizontal = hubDp(8), vertical = hubDp(3)),
     )
 }
 
