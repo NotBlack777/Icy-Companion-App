@@ -434,3 +434,9 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
 - Test result: `:app:compileDebugKotlin` and `:app:testDebugUnitTest` passed locally (0 failures). Parity tests pass in the JVM environment, where Rust tasks fall back to Kotlin when the native library is absent.
 - Untested on a phone: actual Rust speedups and whether any Rust path is slower.
 - NEEDS REVIEW: no Rust part was removed. All three paths are kept; phone measurements are still needed before deciding whether to drop a slower Rust path.
+
+### 2026-12-30 — fix/rust-crash-reset — Rust mode crash reset
+- Changed: added a crash marker that is written before each Rust call and cleared after it returns. If the marker is still present at startup, Rust mode is turned off and the user sees a message. Added RustCrashReset and RustCrashResetTest. Added docs/BENCHMARKS.md with exact phone steps for the side-by-side benchmarks. No Rust path was removed; real phone measurements are still required.
+- Test result: `:app:compileDebugKotlin` and `:app:testDebugUnitTest` passed locally, including `RustCrashResetTest` (2 tests).
+- Untested on a phone: native crash recovery and the benchmark timing steps.
+- NEEDS REVIEW: Rust speedup and removal of slower paths still need real phone measurements.

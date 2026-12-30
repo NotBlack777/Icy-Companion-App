@@ -1,5 +1,8 @@
 package dev.hub.app.rust
 
+import dev.hub.app.plugin.PluginSessionMarker
+import java.io.File
+
 object RustBridge {
 
     @Volatile
@@ -9,6 +12,13 @@ object RustBridge {
     @Volatile
     var loadError: String? = null
         private set
+
+    /**
+     * Marker file written while a Rust call is in progress. If Hub starts and finds it still
+     * present, the previous launch died inside native code; Rust mode is turned off then.
+     */
+    @Volatile
+    var crashMarker: PluginSessionMarker? = null
 
     init {
         try {
@@ -41,5 +51,24 @@ object RustBridge {
     external fun effectSimulation(iterations: Int, layers: Int, density: Float): Double
 
     fun safePing(): String? =
-        if (!loaded) null else try { ping() } catch (e: Throwable) { loadError = e.toString(); null }
+        if (!loaded) null else try {
+            markRustCall()
+            ping()
+        } catch (e: Throwable) {
+            loadError = e.toString()
+            null
+        } finally {
+            clearRustCall()
+        }
+
+    fun markRustCall() {
+        crashMarker?.mark("rust")
+    }
+
+    fun clearRustCall() {
+        crashMarker?.clear()
+    }
+
+    @Suppress("unused")
+    fun crashMarkerFile(root: File): File = File(root, ".rust-crash")
 }

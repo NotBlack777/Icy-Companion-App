@@ -28,6 +28,8 @@ import dev.hub.app.plugin.ExtensionStorage
 import dev.hub.app.plugin.PermissionBridge
 import dev.hub.app.plugin.PluginRuntime
 import dev.hub.app.plugin.PluginSessionMarker
+import dev.hub.app.rust.RustBridge
+import dev.hub.app.rust.RustCrashReset
 import dev.hub.app.root.RootAuditLog
 import dev.hub.app.root.RootManager
 import dev.hub.app.store.StoreRepository
@@ -85,6 +87,9 @@ class AppContainer(app: Application) {
     var currentSettings: HubSettings = HubSettings()
         private set
 
+    @Volatile
+    var rustModeResetPending: Boolean = false
+
     /**
      * The automatic cache limit is read once: the device's free memory moves constantly and a
      * limit that jumps around would evict extensions for no visible reason.
@@ -107,6 +112,8 @@ class AppContainer(app: Application) {
     }
     val cache = ExtensionCache(runtime) { cacheLimitBytes() }
     val sessionMarker = PluginSessionMarker(File(storage.root, ".session"))
+    val rustCrashMarker = PluginSessionMarker(File(storage.root, ".rust-crash"))
+    init { RustBridge.crashMarker = rustCrashMarker }
     val bundled = BundledExtensionInstaller(app, settings, installer, registry, json)
     val autoUpdater = AutoUpdater(settings, installer, registry) { id -> installedManifest(id) }
     val appUpdates = AppUpdateChecker(github)
@@ -152,6 +159,11 @@ class AppContainer(app: Application) {
         scope.launch {
             // Migrate any legacy plaintext GitHub token to encrypted storage first.
             runCatching { settings.migrateGithubToken() }
+            // If the last launch died inside a Rust call, turn Rust mode off.
+            val reset = runCatching {
+                RustCrashReset.resetIfNeeded(rustCrashMarker) { settings.setRustMode(false) }
+            }.getOrDefault(false)
+            if (reset) rustModeResetPending = true
             // A marker left behind means the previous launch died inside a plugin.
             sessionMarker.pending()?.let { crashedId ->
                 val known = registry.get(crashedId)

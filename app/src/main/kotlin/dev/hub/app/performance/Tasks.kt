@@ -19,8 +19,15 @@ object KotlinHashTask : HashTask {
 }
 
 object RustHashTask : HashTask {
-    override fun sha256(input: ByteArray): ByteArray =
-        if (RustBridge.loaded) RustBridge.sha256(input) else KotlinHashTask.sha256(input)
+    override fun sha256(input: ByteArray): ByteArray {
+        if (!RustBridge.loaded) return KotlinHashTask.sha256(input)
+        RustBridge.markRustCall()
+        return try {
+            RustBridge.sha256(input)
+        } finally {
+            RustBridge.clearRustCall()
+        }
+    }
 }
 
 interface StoreSearchTask {
@@ -49,14 +56,19 @@ object RustStoreSearchTask : StoreSearchTask {
         releaseDates: Map<String, String?>,
     ): List<StoreEntry> {
         if (!RustBridge.loaded) return KotlinStoreSearchTask.search(entries, query, sort, releaseDates)
-        val names = entries.map { it.name }.toTypedArray()
-        val authors = entries.map { it.author }.toTypedArray()
-        val repos = entries.map { it.repo }.toTypedArray()
-        val descriptions = entries.map { it.description }.toTypedArray()
-        val addedAt = entries.map { it.addedAt }.toTypedArray()
-        val releaseArray = entries.map { releaseDates[it.repo.trim()] ?: "" }.toTypedArray()
-        val indices = RustBridge.storeSearch(names, authors, repos, descriptions, addedAt, releaseArray, query, sort.ordinal)
-        return indices.map { entries[it] }
+        RustBridge.markRustCall()
+        return try {
+            val names = entries.map { it.name }.toTypedArray()
+            val authors = entries.map { it.author }.toTypedArray()
+            val repos = entries.map { it.repo }.toTypedArray()
+            val descriptions = entries.map { it.description }.toTypedArray()
+            val addedAt = entries.map { it.addedAt }.toTypedArray()
+            val releaseArray = entries.map { releaseDates[it.repo.trim()] ?: "" }.toTypedArray()
+            val indices = RustBridge.storeSearch(names, authors, repos, descriptions, addedAt, releaseArray, query, sort.ordinal)
+            indices.map { entries[it] }
+        } finally {
+            RustBridge.clearRustCall()
+        }
     }
 }
 
@@ -92,6 +104,13 @@ object KotlinEffectTask : EffectTask {
 
 object RustEffectTask : EffectTask {
     override fun run(iterations: Int, layers: Int, density: Float): Double =
-        if (RustBridge.loaded) RustBridge.effectSimulation(iterations, layers, density)
-        else KotlinEffectTask.run(iterations, layers, density)
+        if (!RustBridge.loaded) KotlinEffectTask.run(iterations, layers, density)
+        else {
+            RustBridge.markRustCall()
+            try {
+                RustBridge.effectSimulation(iterations, layers, density)
+            } finally {
+                RustBridge.clearRustCall()
+            }
+        }
 }
