@@ -62,4 +62,6 @@ class SettingsActions(
     val panicSwitch: () -> Unit,
     /** Reveals or hides the Advanced page and the power-user switches. */
     val advancedMode: (Boolean) -> Unit,
+    /** Opens the benchmark screen used for Rust-mode baseline numbers. */
+    val openBenchmark: () -> Unit,
 )

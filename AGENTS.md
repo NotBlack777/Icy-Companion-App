@@ -203,7 +203,7 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
   DONE WHEN: two extensions per run are built, with phone steps for their repos and releases.
   NOT TOUCH: signature checks, key pinning.
 
-- [ ] TASK: Rust mode — Phase 1: measure first
+- [x] TASK: Rust mode — Phase 1: measure first (feature/rust-benchmarks, 2026-12-30)
   BRANCH: feature/rust-benchmarks
   WHAT: Run only after master prompt 1 is merged. Add a benchmark screen (startup, frame time and jank, store search, file hashing, effect simulation). Record Kotlin numbers from a release build.
   DONE WHEN: the benchmark screen exists and the Kotlin numbers are recorded.
@@ -401,3 +401,9 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
 - Test result: `:app:testDebugUnitTest` passed locally with JDK 21 and Android SDK 37 (363 tests, 0 failures, 0 errors), including the new `NewExtensionsRun4Test` (3 tests: valid manifests with only their needed permission, template release pipeline kept, store untouched). Extension unit tests passed too: `SoundMeterEngineTest` (6 tests) and `LevelEngineTest` (5 tests). `assembleRelease` built `extensions/soundmeter/plugin/build/outputs/apk/release/plugin-release-unsigned.apk` (16 KB) and `extensions/level/plugin/build/outputs/apk/release/plugin-release-unsigned.apk` (15 KB).
 - Untested on a phone: microphone level readings and permission handling, sensor tilt and bubble movement, and the release workflow in the new standalone repos (repos and signing keys do not exist yet).
 - NEEDS REVIEW: the sound meter reports dBFS, not calibrated SPL; the level uses rotation-vector math implemented in Kotlin for testability. `store/store.json` stays unchanged until signed releases exist.
+
+### 2026-12-30 — feature/rust-benchmarks — Rust mode, Phase 1: measure first
+- Changed: added `BenchmarkEngine` in `app/src/main/kotlin/dev/hub/app/data` (frame stats, SHA-256 file hashing, store search timing, effect simulation) and `BenchmarkScreen` in `app/src/main/kotlin/dev/hub/app/ui`, reachable from Settings -> About -> Run benchmarks in advanced mode. `AppContainer` now records startup duration from container creation to startup completion. Added `BenchmarkEngineTest` (5 tests). The screen runs four baselines: 120 frames, store search over 10,000 entries for 100 runs, 8 MB SHA-256 hashing, and 60 frames of 3 effect layers.
+- Test result: `:app:testDebugUnitTest` passed locally with JDK 21 and Android SDK 37 (365 tests, 0 failures, 0 errors), including the 5 new `BenchmarkEngineTest` tests. `:app:assembleRelease` built successfully (R8 warnings about Kotlin metadata only). JVM-only baseline numbers from this sandbox: SHA-256 of 8 MB = 40 ms, store search (10,000 entries, 100 runs) = 355 ms, effect simulation (60 frames, 3 layers) = 2 ms. Startup and frame-time numbers need a real device.
+- Untested on a phone: the benchmark screen layout, the 120-frame collection, startup duration on a real launch, and any jank measurements.
+- NEEDS REVIEW: benchmark results are not persisted yet; the screen only shows the current run. Startup and frame benchmarks cannot be exercised in this sandbox (no device or emulator).

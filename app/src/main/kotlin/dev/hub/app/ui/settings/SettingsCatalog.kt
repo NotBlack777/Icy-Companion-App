@@ -82,6 +82,7 @@ object SettingsCatalog {
         SettingEntry("about.version", SettingsCategory.ABOUT, "Hub version", "version sdk api level about"),
         SettingEntry("about.plugins", SettingsCategory.ABOUT, "How plugins run", "dexclassloader sandbox security"),
         SettingEntry("about.diagnostics", SettingsCategory.ABOUT, "Share diagnostics", "crash logs export share save file", advanced = true),
+        SettingEntry("about.benchmarks", SettingsCategory.ABOUT, "Run benchmarks", "performance startup frame jank store search hash effects rust", advanced = true),
         SettingEntry("advanced.mode", SettingsCategory.ABOUT, "Advanced mode", "power user developer options unhide"),
     )
 

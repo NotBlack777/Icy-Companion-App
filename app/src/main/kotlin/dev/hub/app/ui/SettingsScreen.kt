@@ -777,6 +777,12 @@ private fun EntryContent(entry: SettingEntry, page: SettingsPage) {
         )
 
         "about.diagnostics" -> DiagnosticsEntry(page)
+        "about.benchmarks" -> SettingRow(
+            title = "Run benchmarks",
+            subtitle = "Startup, frame time, store search, file hashing and effect simulation.",
+        ) {
+            HubTextButton(onClick = page.actions.openBenchmark) { Text("Open") }
+        }
 
         "about.plugins" -> Column(Modifier.padding(horizontal = hubDp(14), vertical = hubDp(12))) {
             Text("How plugins run", fontSize = hubSp(14))
