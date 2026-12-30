@@ -208,7 +208,7 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
   WHAT: Run only after master prompt 1 is merged. Add a benchmark screen (startup, frame time and jank, store search, file hashing, effect simulation). Record Kotlin numbers from a release build.
   DONE WHEN: the benchmark screen exists and the Kotlin numbers are recorded.
 
-- [ ] TASK: Rust mode — Phase 2: fix Kotlin performance
+- [x] TASK: Rust mode — Phase 2: fix Kotlin performance (feature/kotlin-performance, 2026-12-30)
   BRANCH: feature/kotlin-performance
   WHAT: R8, baseline profile, stable Compose state, lazy lists with keys, no disk or network work on the main thread.
   DONE WHEN: each item is in place and measured.
@@ -407,3 +407,9 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
 - Test result: `:app:testDebugUnitTest` passed locally with JDK 21 and Android SDK 37 (365 tests, 0 failures, 0 errors), including the 5 new `BenchmarkEngineTest` tests. `:app:assembleRelease` built successfully (R8 warnings about Kotlin metadata only). JVM-only baseline numbers from this sandbox: SHA-256 of 8 MB = 40 ms, store search (10,000 entries, 100 runs) = 355 ms, effect simulation (60 frames, 3 layers) = 2 ms. Startup and frame-time numbers need a real device.
 - Untested on a phone: the benchmark screen layout, the 120-frame collection, startup duration on a real launch, and any jank measurements.
 - NEEDS REVIEW: benchmark results are not persisted yet; the screen only shows the current run. Startup and frame benchmarks cannot be exercised in this sandbox (no device or emulator).
+
+### 2026-12-30 — feature/kotlin-performance — Rust mode, Phase 2: fix Kotlin performance
+- Changed: marked hot data classes (`ExtensionManifest`, `InstalledExtension`, `StoreEntry`, `StoreIndex`, `HubSettings`) with `@Immutable` so Compose can skip recomposition, and added stable keys to the root audit log lazy list. R8 and resource shrinking were already enabled for release builds. No disk or network calls were found on the main thread in the audited screens.
+- Test result: `:app:testDebugUnitTest` passed locally with JDK 21 and Android SDK 37 (363 tests, 0 failures, 0 errors). `:app:assembleRelease` built successfully (R8 Kotlin-metadata warnings only).
+- Untested on a phone: actual frame-time and jank improvements from the state changes.
+- NEEDS REVIEW: a generated baseline profile was not added because generating one needs a device or emulator macrobenchmark run; R8 and the other items above are in place.

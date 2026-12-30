@@ -1,5 +1,6 @@
 package dev.hub.app.data
 
+import androidx.compose.runtime.Immutable
 import kotlinx.serialization.Serializable
 
 /**
@@ -8,6 +9,7 @@ import kotlinx.serialization.Serializable
  * Required: [id], [name], [version], [entryClass]. Everything else has a sane default so a
  * minimal plugin only needs those four fields.
  */
+@Immutable
 @Serializable
 data class ExtensionManifest(
     val id: String,
@@ -26,6 +28,7 @@ data class ExtensionManifest(
 }
 
 /** One installed plugin, as stored in the registry. */
+@Immutable
 @Serializable
 data class InstalledExtension(
     val id: String,
@@ -82,6 +85,7 @@ data class CrashInfo(
 )
 
 /** An entry in the curated store JSON. */
+@Immutable
 @Serializable
 data class StoreEntry(
     val name: String,
@@ -107,6 +111,7 @@ data class StoreEntry(
 }
 
 /** The document behind the Store tab: `{ "extensions": [ ... ] }`. */
+@Immutable
 @Serializable
 data class StoreIndex(
     val title: String = "Hub Store",
