@@ -25,7 +25,7 @@ Status key: `[x]` done in this repository (CI or local tests pass), `[ ]` still 
 - [x] TASK 4: One shared release workflow for all extensions
   - WHAT: Replace the 8 copied extension release workflows with one reusable workflow in the Hub repo so a future change means editing one file, and the missing tag check cannot drift.
   - DONE: `.github/workflows/extension-release.yml` (workflow_call with `extension` and `hub_ref` inputs) checks out `extensions/<name>` from Hub at `hub_ref`, checks the tag against `manifest.json`, builds, signs and publishes `plugin.apk`, `manifest.json`, `extension.sig`. `docs/RELEASING.md` and `docs/SDK.md` explain it. The 8 extension repos call it with `uses: …/extension-release.yml@v1.6.0`.
-  - LEFT: Run one real extension tag after this Hub tag exists and confirm the shared pipeline publishes.
+  - LEFT: A workflow_dispatch run of hub-calculator (run 52926940532) built and signed through the shared workflow successfully; the publish step waits for the next real extension tag (for example v1.0.1 after a version bump).
 
 - [x] TASK 5: Open performance limits from the audit
   - WHAT: Move the first plugin open off the main thread, and make the Store open fast and work offline from a saved copy.
