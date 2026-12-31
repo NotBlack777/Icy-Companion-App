@@ -431,6 +431,10 @@ private fun UsageSection(usage: List<dev.hub.app.data.PermissionUsageEvent>, onC
                         text = "${permission?.title ?: event.capability} · " + when (event.kind) {
                             "request" -> "permission request"
                             "use" -> "use"
+                            "granted" -> "allowed"
+                            "revoked" -> "turned off"
+                            "allowed" -> "root allowed at open"
+                            "denied" -> "root denied at open"
                             else -> "permission request or use"
                         },
                         fontSize = hubSp(12),

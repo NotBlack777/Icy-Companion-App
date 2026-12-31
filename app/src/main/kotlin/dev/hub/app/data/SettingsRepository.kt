@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import dev.hub.app.theme.ThemePack
+import dev.hub.app.theme.ThemePacks
 import dev.hub.app.theme.activeThemePackId
 import dev.hub.app.theme.decodeThemePacks
 import dev.hub.app.theme.encodeThemePacks
@@ -71,6 +72,10 @@ data class HubSettings(
     val developerMode: Boolean = false,
     /** When Hub asks for the phone's lock. Off by default. */
     val appLock: AppLockScope = AppLockScope.OFF,
+    /** When Hub asks for the lock again after the user leaves it. */
+    val appLockTimeout: LockTimeout = LockTimeout.ONE_MINUTE,
+    /** Per-extension first-use root answers: id to "allowed" or "denied". */
+    val rootConsents: Map<String, String> = emptyMap(),
     /** When on, Hub picks the cache limit from the device's free memory. */
     val cacheAuto: Boolean = true,
     /** The user's own cache limit in megabytes. Ignored while [cacheAuto] is on. */
@@ -138,6 +143,8 @@ class SettingsRepository(
                 advancedMode = prefs[HubKeys.ADVANCED_MODE] ?: false,
                 developerMode = prefs[HubKeys.DEVELOPER_MODE] ?: false,
                 appLock = AppLockScope.fromId(prefs[HubKeys.APP_LOCK]),
+                appLockTimeout = LockTimeout.fromId(prefs[HubKeys.APP_LOCK_TIMEOUT]),
+                rootConsents = decodeConsents(prefs[HubKeys.ROOT_CONSENTS]),
                 cacheAuto = prefs[HubKeys.CACHE_AUTO] ?: true,
                 cacheLimitMb = CacheLimits.clampMb(prefs[HubKeys.CACHE_LIMIT_MB] ?: CacheLimits.DEFAULT_MB),
                 cacheChoices = decodeChoices(prefs[HubKeys.CACHE_CHOICES]),
@@ -250,6 +257,125 @@ class SettingsRepository(
     suspend fun setDeveloperMode(enabled: Boolean) = store.edit { it[HubKeys.DEVELOPER_MODE] = enabled }
 
     suspend fun setAppLock(scope: AppLockScope) = store.edit { it[HubKeys.APP_LOCK] = scope.name }
+
+    suspend fun setAppLockTimeout(timeout: LockTimeout) =
+        store.edit { it[HubKeys.APP_LOCK_TIMEOUT] = timeout.name }
+
+    /** Saves the first-use root answer for one extension, or clears it when [decision] is null. */
+    suspend fun setRootConsent(extensionId: String, decision: String?) = store.edit { prefs ->
+        val map = decodeConsents(prefs[HubKeys.ROOT_CONSENTS]).toMutableMap()
+        val value = decision?.trim()?.lowercase()
+        if (value == "allowed" || value == "denied") {
+            map[extensionId] = value
+        } else {
+            map.remove(extensionId)
+        }
+        if (map.isEmpty()) {
+            prefs.remove(HubKeys.ROOT_CONSENTS)
+        } else {
+            prefs[HubKeys.ROOT_CONSENTS] = json.encodeToString(choicesSerializer, map)
+        }
+    }
+
+    suspend fun clearRootConsents() = store.edit { it.remove(HubKeys.ROOT_CONSENTS) }
+
+    /** Settings-only backup: never includes the GitHub token, the registry or any log. */
+    suspend fun exportBackup(hubVersion: String, now: Long = System.currentTimeMillis()): SettingsBackup {
+        val s = current()
+        return SettingsBackup(
+            exportedAt = now,
+            hubVersion = hubVersion,
+            theme = s.theme.name,
+            palette = s.palette.name,
+            themePacks = s.themePacks.mapValues { json.encodeToString(ThemePack.serializer(), it.value) },
+            activeThemePackId = s.activeThemePackId,
+            backgroundEffects = s.backgroundEffects,
+            safeMode = s.safeMode,
+            storeUrl = s.storeUrl,
+            allowRoot = s.allowRoot,
+            autoUpdate = s.autoUpdate,
+            advancedMode = s.advancedMode,
+            developerMode = s.developerMode,
+            appLock = s.appLock.name,
+            appLockTimeout = s.appLockTimeout.name,
+            cacheAuto = s.cacheAuto,
+            cacheLimitMb = s.cacheLimitMb,
+            cacheChoices = s.cacheChoices.mapValues { it.value.name },
+            pinnedIds = s.pinnedIds,
+            homeOrder = s.homeOrder,
+            refreshRate = s.refreshRate.name,
+            extensionRefreshRates = s.extensionRefreshRates.mapValues { it.value.name },
+            showFps = s.showFps,
+            rustMode = s.rustMode,
+            appAutoCheck = s.appAutoCheck,
+            appUpdateNotifications = s.appUpdateNotifications,
+            appUpdateBeta = s.appUpdateBeta,
+            rootConsents = s.rootConsents,
+        )
+    }
+
+    /** Applies a validated backup. The token, installed registry and logs are left untouched. */
+    suspend fun restoreBackup(backup: SettingsBackup) = store.edit { prefs ->
+        val packs = backup.themePacks.mapNotNull { (id, text) ->
+            runCatching { id to ThemePacks.parse(text) }.getOrNull()
+        }.toMap()
+        val activePack = backup.activeThemePackId.takeIf { packs.containsKey(it) }.orEmpty()
+        prefs[HubKeys.THEME] = ThemeMode.fromId(backup.theme).name
+        prefs[HubKeys.PALETTE] = HubPalette.fromId(backup.palette).name
+        if (packs.isEmpty()) prefs.remove(HubKeys.THEME_PACKS) else {
+            prefs[HubKeys.THEME_PACKS] = encodeThemePacks(packs, json)
+        }
+        if (activePack.isEmpty()) prefs.remove(HubKeys.ACTIVE_THEME_PACK) else {
+            prefs[HubKeys.ACTIVE_THEME_PACK] = activePack
+        }
+        prefs[HubKeys.BACKGROUND_EFFECTS] = backup.backgroundEffects
+        prefs[HubKeys.SAFE_MODE] = backup.safeMode
+        val url = backup.storeUrl.trim()
+        if (url.startsWith("https://")) prefs[HubKeys.STORE_URL] = url else prefs.remove(HubKeys.STORE_URL)
+        prefs[HubKeys.ALLOW_ROOT] = backup.allowRoot
+        prefs[HubKeys.AUTO_UPDATE] = backup.autoUpdate
+        prefs[HubKeys.ADVANCED_MODE] = backup.advancedMode
+        prefs[HubKeys.DEVELOPER_MODE] = backup.developerMode
+        prefs[HubKeys.APP_LOCK] = AppLockScope.fromId(backup.appLock).name
+        prefs[HubKeys.APP_LOCK_TIMEOUT] = LockTimeout.fromId(backup.appLockTimeout).name
+        prefs[HubKeys.CACHE_AUTO] = backup.cacheAuto
+        prefs[HubKeys.CACHE_LIMIT_MB] = CacheLimits.clampMb(backup.cacheLimitMb)
+        val choices = backup.cacheChoices.mapValues { CacheBehavior.fromId(it.value) }
+            .filterValues { it != CacheBehavior.ASK }
+        if (choices.isEmpty()) prefs.remove(HubKeys.CACHE_CHOICES) else {
+            prefs[HubKeys.CACHE_CHOICES] = json.encodeToString(
+                choicesSerializer,
+                choices.mapValues { it.value.name },
+            )
+        }
+        val pinned = backup.pinnedIds.filter { it.isNotBlank() }.distinct()
+        if (pinned.isEmpty()) prefs.remove(HubKeys.HOME_PINNED) else {
+            prefs[HubKeys.HOME_PINNED] = json.encodeToString(idsSerializer, pinned)
+        }
+        val order = backup.homeOrder.filter { it.isNotBlank() }.distinct()
+        if (order.isEmpty()) prefs.remove(HubKeys.HOME_ORDER) else {
+            prefs[HubKeys.HOME_ORDER] = json.encodeToString(idsSerializer, order)
+        }
+        prefs[HubKeys.REFRESH_RATE] = RefreshRateMode.fromId(backup.refreshRate).name
+        val rates = backup.extensionRefreshRates.mapValues { RefreshRateMode.fromId(it.value) }
+        if (rates.isEmpty()) prefs.remove(HubKeys.EXTENSION_REFRESH_RATES) else {
+            prefs[HubKeys.EXTENSION_REFRESH_RATES] = json.encodeToString(
+                choicesSerializer,
+                rates.mapValues { it.value.name },
+            )
+        }
+        prefs[HubKeys.SHOW_FPS] = backup.showFps
+        prefs[HubKeys.RUST_MODE] = backup.rustMode
+        prefs[HubKeys.APP_AUTO_CHECK] = backup.appAutoCheck
+        prefs[HubKeys.APP_UPDATE_NOTIFICATIONS] = backup.appUpdateNotifications
+        prefs[HubKeys.APP_UPDATE_BETA] = backup.appUpdateBeta
+        val consents = backup.rootConsents.filterKeys { it.isNotBlank() }
+            .mapValues { it.value.trim().lowercase() }
+            .filterValues { it == "allowed" || it == "denied" }
+        if (consents.isEmpty()) prefs.remove(HubKeys.ROOT_CONSENTS) else {
+            prefs[HubKeys.ROOT_CONSENTS] = json.encodeToString(choicesSerializer, consents)
+        }
+    }
 
     suspend fun setAdvancedMode(enabled: Boolean) = store.edit { it[HubKeys.ADVANCED_MODE] = enabled }
 
@@ -378,6 +504,17 @@ class SettingsRepository(
                 .mapValues { RefreshRateMode.fromId(it.value) }
         } catch (_: Exception) {
             emptyMap() // A broken value must never stop Hub from starting.
+        }
+    }
+
+    private fun decodeConsents(raw: String?): Map<String, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return try {
+            json.decodeFromString(choicesSerializer, raw)
+                .filterKeys { it.isNotBlank() }
+                .filterValues { it == "allowed" || it == "denied" }
+        } catch (_: Exception) {
+            emptyMap() // A broken consent map must never stop Hub from starting.
         }
     }
 

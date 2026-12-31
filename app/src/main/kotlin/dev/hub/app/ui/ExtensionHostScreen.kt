@@ -32,6 +32,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,7 +47,9 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.hub.app.AppContainer
 import dev.hub.app.data.InstalledExtension
 import dev.hub.app.plugin.PluginRuntime
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Hosts one plugin fullscreen.
@@ -65,25 +68,37 @@ fun ExtensionHostScreen(
     onCrash: (dev.hub.app.data.CrashInfo?, Boolean) -> Unit,
 ) {
     var attempt by remember(record.id) { mutableIntStateOf(0) }
+    // Loading a plugin the first time reads the APK and runs onCreate. That happens on the IO
+    // dispatcher so a slow plugin cannot freeze the screen; a cached session still returns fast.
+    var opened by remember(record.id) { mutableStateOf<PluginRuntime.OpenResult?>(null) }
+    var loading by remember(record.id) { mutableStateOf(!(safeMode || !record.enabled)) }
 
-    val opened = remember(record.id, attempt, safeMode) {
+    LaunchedEffect(record.id, attempt, safeMode) {
         if (safeMode || !record.enabled) {
-            null
-        } else {
+            opened = null
+            loading = false
+            return@LaunchedEffect
+        }
+        loading = true
+        opened = null
+        val result = withContext(Dispatchers.IO) {
             // Mark the launch before any plugin code runs: if loading or onCreate kills the
             // process, the next start still counts a strike against this extension.
             container.sessionMarker.mark(record.id)
             // A cached extension comes back instantly; otherwise the APK is loaded here.
-            val result = container.cache.open(record, onClose)
-            if (result is PluginRuntime.OpenResult.Failed) container.sessionMarker.clear()
-            result
+            val open = container.cache.open(record, onClose)
+            if (open is PluginRuntime.OpenResult.Failed) container.sessionMarker.clear()
+            open
         }
+        opened = result
+        loading = false
     }
     val session = (opened as? PluginRuntime.OpenResult.Ready)?.session
     val openError = (opened as? PluginRuntime.OpenResult.Failed)?.message
 
     LaunchedEffect(opened) {
-        if (opened is PluginRuntime.OpenResult.Failed) onCrash(opened.crash, opened.countsAsCrash)
+        val result = opened
+        if (result is PluginRuntime.OpenResult.Failed) onCrash(result.crash, result.countsAsCrash)
     }
 
     // The marker stays on disk for as long as the plugin is on screen. If the process dies here,
@@ -132,6 +147,19 @@ fun ExtensionHostScreen(
             onClose = onClose,
             onUninstall = onUninstall,
         )
+
+        loading -> Box(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                HubCircularProgress()
+                Spacer(Modifier.height(hubDp(12)))
+                Text("Opening ${record.name}…", fontSize = hubSp(13), color = MaterialTheme.colorScheme.onBackground)
+            }
+        }
 
         session == null -> CrashScreen(
             name = record.name,

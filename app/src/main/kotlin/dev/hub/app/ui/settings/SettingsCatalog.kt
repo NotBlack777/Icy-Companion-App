@@ -72,6 +72,8 @@ object SettingsCatalog {
         SettingEntry("security.developer", SettingsCategory.EXTENSIONS, "Developer mode", "Testing", "unsigned local installs testing", advanced = true),
 
         SettingEntry("security.lock", SettingsCategory.SECURITY, "Lock Hub", "Protection", "pin biometric lock screen privacy"),
+        SettingEntry("security.lock-timeout", SettingsCategory.SECURITY, "Lock again after leaving", "Protection", "lock timeout background away minutes"),
+        SettingEntry("security.backup", SettingsCategory.SECURITY, "Backup and restore", "Backup", "backup restore export import passphrase settings file"),
         SettingEntry("security.panic", SettingsCategory.SECURITY, "Panic switch", "Protection", "disable all permissions root drop cache emergency"),
         SettingEntry("security.root", SettingsCategory.SECURITY, "Allow extensions to use root", "Root access", "superuser su permission"),
         SettingEntry("security.root-status", SettingsCategory.SECURITY, "Root status", "Root access", "su check recheck"),
@@ -86,6 +88,7 @@ object SettingsCatalog {
         SettingEntry("about.version", SettingsCategory.ABOUT, "Hub version", "About", "version sdk api level about"),
         SettingEntry("about.plugins", SettingsCategory.ABOUT, "How plugins run", "About", "dexclassloader sandbox security"),
         SettingEntry("advanced.mode", SettingsCategory.ABOUT, "Advanced mode", "Advanced mode", "power user developer options unhide"),
+        SettingEntry("about.uicheck", SettingsCategory.ABOUT, "Check UI", "About", "ui layout bugs report look design font contrast accessibility benchmark check", advanced = false),
         SettingEntry("about.diagnostics", SettingsCategory.ABOUT, "Share diagnostics", "Advanced", "crash logs export share save file", advanced = true),
         SettingEntry("about.benchmarks", SettingsCategory.ABOUT, "Run benchmarks", "Advanced", "performance startup frame jank store search hash effects rust", advanced = true),
         SettingEntry("security.rust-mode", SettingsCategory.ADVANCED, "Rust mode", "Advanced", "rust performance native speed benchmark", advanced = true),

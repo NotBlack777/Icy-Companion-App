@@ -1,8 +1,21 @@
 # Hub extension template
 
-A complete, forkable Hub extension: one Kotlin class, one Compose screen, a toast, haptics and
-private storage. Push a tag and GitHub Actions builds the plugin and attaches it to a Release, which
-is exactly what Hub's **Add extension** screen downloads.
+A complete starter Hub extension: one Kotlin class, one Compose screen, a toast, haptics and
+private storage. Copy this folder into a new repository (or fork it), then push a tag. GitHub
+Actions builds the plugin, signs it and attaches it to a Release, which is exactly what Hub's
+**Add extension** screen downloads. (A separate GitHub template repository with the **Use this
+template** button is still to do; see `TASK.md`.)
+
+Check it before you tag:
+
+```bash
+scripts/check-extension.py . --tag v1.0.0
+scripts/check-extension.py . --apk plugin/build/outputs/apk/release/plugin-release-unsigned.apk --sig out/extension.sig
+```
+
+The checker repeats Hub's manifest rules (id, version, entry class source file, allowed
+permissions, size limits) and verifies `extension.sig` when you pass the built APK, manifest and
+signature. It needs Python 3; the signature check needs `pip install pynacl`.
 
 ```
 .
@@ -24,12 +37,14 @@ is exactly what Hub's **Add extension** screen downloads.
 2. **Point at the SDK.** `gradle.properties` has a single line:
 
    ```properties
-   hubSdk=com.github.NotBlack777.Icy-Companion-App:hub-sdk:v1.0.0
+   hubSdk=com.github.NotBlack777.Icy-Companion-App:hub-sdk:v1.6.0
    ```
 
-   The trailing segment is the git tag `v1.0.0`, `v` included: JitPack publishes the tag name
+   The trailing segment is the git tag `v1.6.0`, `v` included: JitPack publishes the tag name
    verbatim, so the tag and the coordinate must match exactly. That coordinate is built by JitPack
-   from the Hub repository's `hub-sdk` module at tag `v1.0.0`.
+   from the Hub repository's `hub-sdk` module at tag `v1.6.0` (SDK version 1.1.0, API level 1).
+   The eight Store extensions instead carry a local `hub-sdk` copy so they build without JitPack;
+   copy that folder from any of them if you want the same offline build.
    If you work from a Hub fork, push a tag there first and change the owner/repository. JitPack
    builds the module the first time it is requested, so the very first CI run can fail while JitPack
    is still compiling; re-run it.

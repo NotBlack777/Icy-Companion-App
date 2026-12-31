@@ -100,6 +100,7 @@ import androidx.core.content.FileProvider
 import dev.hub.app.BuildConfig
 import dev.hub.app.R
 import dev.hub.app.data.AppLockScope
+import dev.hub.app.data.LockTimeout
 import dev.hub.app.data.CacheBehavior
 import dev.hub.app.data.DiagnosticsReport
 import dev.hub.app.data.DisplayMode
@@ -711,6 +712,34 @@ private fun EntryContent(entry: SettingEntry, page: SettingsPage) {
             }
         }
 
+        "security.lock-timeout" -> Column(Modifier.padding(horizontal = hubDp(14), vertical = hubDp(12))) {
+            Text("Lock again after leaving", fontSize = hubSp(14), fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(hubDp(2)))
+            Text(
+                text = if (page.settings.appLock == AppLockScope.OFF) {
+                    "Turn on Lock Hub above to choose when the lock comes back."
+                } else {
+                    "Hub asks for your phone's lock again ${page.settings.appLockTimeout.description}."
+                },
+                fontSize = hubSp(11),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (page.settings.appLock != AppLockScope.OFF) {
+                Spacer(Modifier.height(hubDp(8)))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(hubDp(8))) {
+                    LockTimeout.entries.forEach { timeout ->
+                        HubFilterChip(
+                            selected = page.settings.appLockTimeout == timeout,
+                            onClick = { page.actions.lockTimeout(timeout) },
+                            label = { Text(timeout.label) },
+                        )
+                    }
+                }
+            }
+        }
+
+        "security.backup" -> BackupEntry(page)
+
         // One tap that closes and denies everything, without uninstalling a thing.
         "security.panic" -> SettingRow(
             title = "Disable all permissions & drop cache",
@@ -807,6 +836,13 @@ private fun EntryContent(entry: SettingEntry, page: SettingsPage) {
             checked = page.settings.advancedMode,
             onCheckedChange = page.actions.advancedMode,
         )
+
+        "about.uicheck" -> SettingRow(
+            title = "Check UI",
+            subtitle = "Checks screen size, font size, contrast, effects and app lock for this device. Creates a report you can share. Run benchmarks from the same screen.",
+        ) {
+            HubTextButton(onClick = page.actions.openUiCheck) { Text("Open") }
+        }
 
         "about.diagnostics" -> DiagnosticsEntry(page)
         "about.benchmarks" -> SettingRow(
@@ -1934,6 +1970,161 @@ private fun openRelease(context: android.content.Context, url: String) {
     }.onFailure {
         Toast.makeText(context, "No app can open that link", Toast.LENGTH_SHORT).show()
     }
+}
+
+/**
+ * Encrypted settings-only backup and restore. The passphrase is used once in memory and is
+ * never saved; the file is written or read through Android's own document picker.
+ */
+@Composable
+private fun BackupEntry(page: SettingsPage) {
+    val context = LocalContext.current
+    var pendingExport by remember { mutableStateOf<String?>(null) }
+    var pendingRestore by remember { mutableStateOf<String?>(null) }
+    var askExportPass by remember { mutableStateOf(false) }
+    var askRestorePass by remember { mutableStateOf(false) }
+
+    val createLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        val text = pendingExport
+        pendingExport = null
+        if (uri != null && text != null) {
+            val saved = runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+            }.isSuccess
+            Toast.makeText(
+                context,
+                if (saved) "Backup saved" else "Could not save the backup",
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    val openLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            val text = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    val bytes = input.readNBytes(512 * 1024 + 1)
+                    if (bytes.size > 512 * 1024) null else String(bytes, Charsets.UTF_8)
+                }
+            }.getOrNull()
+            if (text == null) {
+                Toast.makeText(context, "Could not read that file", Toast.LENGTH_SHORT).show()
+            } else {
+                pendingRestore = text
+                askRestorePass = true
+            }
+        }
+    }
+
+    Column(Modifier.padding(horizontal = hubDp(14), vertical = hubDp(12))) {
+        Text("Backup and restore", fontSize = hubSp(14), fontWeight = FontWeight.Medium)
+        Spacer(Modifier.height(hubDp(2)))
+        Text(
+            "Saves your settings and themes in one file, locked with a passphrase you choose. " +
+                "The GitHub token, installed extensions and logs are never included.",
+            fontSize = hubSp(11),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(hubDp(8)))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(hubDp(8))) {
+            HubButton(onClick = { askExportPass = true }) { Text("Back up settings") }
+            HubOutlinedButton(onClick = {
+                openLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+            }) { Text("Restore settings") }
+        }
+    }
+
+    if (askExportPass) {
+        PassphraseDialog(
+            title = "Protect the backup",
+            hint = "Choose a passphrase. You need it to restore this backup.",
+            onDismiss = { askExportPass = false },
+            onConfirm = { passphrase, setError ->
+                page.actions.createBackup(passphrase) { result ->
+                    result.onSuccess { text ->
+                        pendingExport = text
+                        askExportPass = false
+                        val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+                            .format(java.util.Date())
+                        createLauncher.launch("hub-backup-$day.json")
+                    }.onFailure { setError(it.message ?: "Could not make the backup.") }
+                }
+            },
+        )
+    }
+
+    if (askRestorePass && pendingRestore != null) {
+        val text = pendingRestore.orEmpty()
+        PassphraseDialog(
+            title = "Open the backup",
+            hint = "Enter the passphrase you used when you saved this backup.",
+            onDismiss = {
+                askRestorePass = false
+                pendingRestore = null
+            },
+            onConfirm = { passphrase, setError ->
+                page.actions.restoreBackup(text, passphrase) { ok ->
+                    if (ok) {
+                        askRestorePass = false
+                        pendingRestore = null
+                        Toast.makeText(context, "Settings restored", Toast.LENGTH_SHORT).show()
+                    } else {
+                        setError("Could not open the backup. Check the passphrase and try again.")
+                    }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun PassphraseDialog(
+    title: String,
+    hint: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String, (String) -> Unit) -> Unit,
+) {
+    var value by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    HubDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                Text(hint, fontSize = hubSp(11), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(hubDp(8)))
+                HubTextField(
+                    value = value,
+                    onValueChange = {
+                        value = it
+                        error = null
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Passphrase") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                )
+                error?.let {
+                    Spacer(Modifier.height(hubDp(6)))
+                    Text(it, fontSize = hubSp(11), color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = {
+            HubButton(onClick = {
+                if (value.isBlank()) {
+                    error = "Enter a passphrase first."
+                } else {
+                    onConfirm(value) { message -> error = message }
+                }
+            }) { Text("Continue") }
+        },
+        dismissButton = { HubTextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable

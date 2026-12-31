@@ -150,3 +150,33 @@ That message comes from Android, not from Hub, and it has two usual causes:
    handing Android a file it will reject.
 
 Hub never installs silently: the last step is always Android's own installer screen.
+
+
+## Extension releases (shared workflow)
+
+The eight Store extensions live in their own repositories (`hub-calculator`, `hub-unit-converter`,
+`hub-notes`, `hub-stopwatch`, `hub-qr`, `hub-flashlight`, `hub-soundmeter`, `hub-level`). Their
+release workflow is a short caller for the shared pipeline in this repository:
+
+```yaml
+jobs:
+  release:
+    uses: NotBlack777/Icy-Companion-App/.github/workflows/extension-release.yml@v1.6.0
+    with:
+      extension: calculator
+      hub_ref: v1.6.0
+    secrets: inherit
+```
+
+`EXT_SIGNING_KEY` is a repository secret in each extension repository. The shared workflow:
+checks out `extensions/<name>` from this repository at `hub_ref`, checks that the tag matches
+`manifest.json`, builds `:plugin:assembleRelease`, signs the APK and publishes `plugin.apk`,
+`manifest.json` and `extension.sig`.
+
+To release an extension: bump `version` in its `manifest.json` inside this repository, push a new
+Hub tag (for example `v1.6.1`), then update `hub_ref` (and the workflow `@ref` if you want the
+latest pipeline) in the extension repository and push a matching tag there (for example `v1.0.1`).
+CI's **Check Store releases and signatures** job verifies every Store entry against the latest
+published release, so a broken or unsigned release fails the build.
+
+Key safety and recovery steps: `docs/KEYS.md`. Phone test steps: `docs/RELEASE_CHECKLIST.md`.

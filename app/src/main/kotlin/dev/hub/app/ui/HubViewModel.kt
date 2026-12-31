@@ -8,6 +8,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.hub.app.AppContainer
 import dev.hub.app.BuildConfig
+import dev.hub.app.data.BackupCodec
+import dev.hub.app.data.BackupCrypto
 import dev.hub.app.data.CacheBehavior
 import dev.hub.app.data.CrashInfo
 import dev.hub.app.data.CacheLimits
@@ -69,6 +71,8 @@ data class StoreState(
     val error: String? = null,
     /** Release facts per repository (`owner/repo`), filled in after the index loads. */
     val trust: Map<String, dev.hub.app.store.StoreTrust> = emptyMap(),
+    /** True when the list shown is the last saved copy because the network failed. */
+    val fromCache: Boolean = false,
     val trustLoading: Set<String> = emptySet(),
     /** Parsed theme packs per theme URL, so theme cards can show their colors and version. */
     val themes: Map<String, ThemePack> = emptyMap(),
@@ -424,7 +428,32 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
                 return@launch
             }
             applyApproved(extension.id, newPermissions)
+            if (permissionId == HubPermission.ROOT.id) container.settings.setRootConsent(extension.id, null)
+            logActivity(extension.id, permissionId, "revoked")
             message = "Revoked $permissionId for ${extension.name}"
+        }
+    }
+
+    /** Notes a grant, revoke or root answer in the extension's bounded activity history. */
+    private fun logActivity(extensionId: String, capability: String, kind: String) {
+        viewModelScope.launch {
+            runCatching {
+                container.usageLog.record(
+                    extensionId,
+                    capability,
+                    foreground = false,
+                    generation = container.usageLog.generation(extensionId),
+                    kind = kind,
+                )
+            }
+        }
+    }
+
+    /** Saves the first-use root answer for one extension and records it in its history. */
+    fun setRootConsent(extensionId: String, allowed: Boolean) {
+        launchSetting {
+            container.settings.setRootConsent(extensionId, if (allowed) "allowed" else "denied")
+            logActivity(extensionId, HubPermission.ROOT.id, if (allowed) "allowed" else "denied")
         }
     }
 
@@ -541,6 +570,8 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             container.registry.setPermissions(extension.id, emptyList())
             applyApproved(extension.id, emptyList())
+            container.settings.setRootConsent(extension.id, null)
+            logActivity(extension.id, "all", "revoked")
             message = "All permissions turned off for ${extension.name}"
         }
     }
@@ -552,6 +583,7 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
             return
         }
         applyApproved(extension.id, saved)
+        logActivity(extension.id, permission.id, "granted")
         message = "${permission.title} allowed for ${extension.name}"
     }
 
@@ -569,6 +601,7 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
             return
         }
         applyApproved(extension.id, saved)
+        ids.forEach { logActivity(extension.id, it, "granted") }
         message = "Allowed ${ids.size} permission(s) for ${extension.name}"
     }
 
@@ -718,9 +751,10 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         val request = ++storeRequest
         viewModelScope.launch {
             try {
-                val index = container.store.load()
+                val loaded = container.store.load()
+                val index = loaded.index
                 if (request == storeRequest) {
-                    store = StoreState(loading = false, index = index)
+                    store = StoreState(loading = false, index = index, fromCache = loaded.fromCache)
                     loadStoreTrust(request, index)
                     loadStoreThemes(request, index)
                 }
@@ -1153,6 +1187,48 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    /** How long Hub waits after leaving before it asks for the lock again. */
+    fun setAppLockTimeout(timeout: dev.hub.app.data.LockTimeout) = launchSetting {
+        container.settings.setAppLockTimeout(timeout)
+        message = if (timeout == dev.hub.app.data.LockTimeout.NEVER) {
+            "Hub will ask for your lock only when it restarts."
+        } else {
+            "Hub will ask for your lock again ${timeout.description}."
+        }
+    }
+
+    /** Encrypts a settings-only backup with [passphrase]; the callback gets the file text. */
+    fun createBackup(passphrase: String, onReady: (Result<String>) -> Unit) {
+        viewModelScope.launch {
+            val result = runCatching {
+                val backup = container.settings.exportBackup(BuildConfig.VERSION_NAME)
+                BackupCrypto.encrypt(BackupCodec.encode(backup), passphrase.toCharArray())
+            }
+            onReady(result)
+            if (result.isSuccess) message = "Backup ready to save."
+        }
+    }
+
+    /** Decrypts and applies a backup file. The GitHub token and installed extensions stay as they are. */
+    fun restoreBackup(text: String, passphrase: String, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val payload = BackupCrypto.decrypt(text, passphrase.toCharArray())
+                val backup = BackupCodec.decode(payload)
+                container.settings.restoreBackup(backup)
+                storeRequest++
+                store = StoreState()
+                message = "Settings restored from the backup."
+                onDone(true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                message = e.message ?: "Could not restore the backup."
+                onDone(false)
+            }
+        }
+    }
+
     fun setAdvancedMode(enabled: Boolean) = launchSetting {
         container.settings.setAdvancedMode(enabled)
         message = if (enabled) "Advanced mode is on: power-user switches are shown." else "Advanced mode is off."
@@ -1336,6 +1412,7 @@ class HubViewModel(private val container: AppContainer) : ViewModel() {
                 records.forEach { container.registry.setPermissions(it.id, emptyList()) }
             }
             container.settings.setAllowRoot(false)
+            container.settings.clearRootConsents()
             message = panicMessage(records.size, rootWasOn)
         }
     }

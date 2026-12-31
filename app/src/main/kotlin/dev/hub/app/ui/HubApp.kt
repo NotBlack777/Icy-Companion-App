@@ -2,6 +2,7 @@ package dev.hub.app.ui
 
 import dev.hub.app.ui.theme.*
 
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -47,6 +48,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -54,7 +57,10 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.hub.app.AppContainer
 import dev.hub.app.data.AppLockScope
 import dev.hub.app.data.HubSettings
+import dev.hub.app.data.RootConsentDecision
 import dev.hub.app.data.lockRequired
+import dev.hub.app.data.relockAfterBackground
+import dev.hub.app.data.rootConsentDecision
 import dev.hub.app.data.usesRootPermission
 import dev.hub.app.data.InstalledExtension
 import dev.hub.app.ui.settings.SettingsActions
@@ -121,6 +127,7 @@ private sealed interface Route {
     data object Settings : Route
     data object Add : Route
     data object Benchmark : Route
+    data object UiCheck : Route
     data class Open(val extension: InstalledExtension) : Route
     data class Permissions(val extensionId: String) : Route
 }
@@ -167,6 +174,45 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                 unlockedExtensionId = lockedExtension?.id
             }
         })
+        return
+    }
+
+    // Re-lock after the chosen time away: ON_STOP remembers when Hub left the screen, ON_START
+    // clears the unlocked flags when enough time passed, so the lock asks again.
+    var backgroundAt by remember { mutableStateOf<Long?>(null) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        backgroundAt = SystemClock.elapsedRealtime()
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
+        val leftAt = backgroundAt
+        backgroundAt = null
+        if (relockAfterBackground(leftAt, SystemClock.elapsedRealtime(), settings.appLockTimeout.seconds)) {
+            unlockedApp = false
+            unlockedExtensionId = null
+        }
+    }
+
+    // First-use root consent: an extension that uses root asks once before it opens with root on.
+    val openExtension = lockedExtension
+    val consentDecision = if (openExtension != null) {
+        rootConsentDecision(
+            openExtension.permissions,
+            settings.allowRoot,
+            settings.rootConsents[openExtension.id],
+        )
+    } else {
+        RootConsentDecision.NOT_NEEDED
+    }
+    if (openExtension != null && (consentDecision == RootConsentDecision.ASK || consentDecision == RootConsentDecision.DENIED)) {
+        RootConsentGate(
+            extensionName = openExtension.name,
+            deniedBefore = consentDecision == RootConsentDecision.DENIED,
+            onAllow = { vm.setRootConsent(openExtension.id, true) },
+            onDeny = {
+                vm.setRootConsent(openExtension.id, false)
+                route = Route.Home
+            },
+        )
         return
     }
 
@@ -375,9 +421,13 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                                 clearExtensionData = vm::clearExtensionData,
                                 clearExtensionCache = vm::clearExtensionCacheFiles,
                                 appLock = vm::setAppLock,
+                                lockTimeout = vm::setAppLockTimeout,
+                                createBackup = vm::createBackup,
+                                restoreBackup = vm::restoreBackup,
                                 panicSwitch = vm::panicSwitch,
                                 advancedMode = vm::setAdvancedMode,
                                 openBenchmark = { route = Route.Benchmark },
+                                openUiCheck = { route = Route.UiCheck },
                             )
                         },
                     )
@@ -405,6 +455,13 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
                         container = container,
                         onBack = { route = Route.Settings },
                     )
+
+                    Route.UiCheck -> UiCheckScreen(
+                        settings = settings,
+                        extensions = extensions,
+                        onBack = { route = Route.Settings },
+                        onOpenBenchmark = { route = Route.Benchmark },
+                    )
                 }
             }
         }
@@ -416,6 +473,48 @@ private fun HubRoot(vm: HubViewModel, container: AppContainer, settings: HubSett
             onAnswer = { keepInCache, remember -> vm.confirmLeave(keepInCache, remember) },
             onDismiss = vm::dismissLeavePrompt,
         )
+    }
+}
+
+@Composable
+private fun RootConsentGate(
+    extensionName: String,
+    deniedBefore: Boolean,
+    onAllow: () -> Unit,
+    onDeny: () -> Unit,
+) {
+    Box(
+        modifier = Modifier.fillMaxSize().padding(hubDp(24)),
+        contentAlignment = Alignment.Center,
+    ) {
+        HubCard {
+            Column(Modifier.padding(hubDp(20))) {
+                Text(
+                    text = if (deniedBefore) "Root is off for $extensionName" else "Allow root for $extensionName?",
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    fontSize = hubSp(18),
+                )
+                Spacer(Modifier.height(hubDp(8)))
+                Text(
+                    text = if (deniedBefore) {
+                        "You said no to root the first time this extension opened. Turn 'Allow root' on in Settings and allow it here to use root."
+                    } else {
+                        "This extension has root permission approved. Root lets it run commands as the superuser on this phone. Allow it only if you trust it."
+                    },
+                    fontSize = hubSp(13),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(hubDp(16)))
+                Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(hubDp(10))) {
+                    HubOutlinedButton(onClick = onDeny, modifier = Modifier.weight(1f)) {
+                        Text(if (deniedBefore) "Back to Home" else "Don't allow")
+                    }
+                    HubButton(onClick = onAllow, modifier = Modifier.weight(1f)) {
+                        Text("Allow root")
+                    }
+                }
+            }
+        }
     }
 }
 

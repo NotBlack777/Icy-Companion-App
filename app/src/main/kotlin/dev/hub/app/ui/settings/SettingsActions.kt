@@ -4,6 +4,7 @@ import dev.hub.app.data.AppLockScope
 import dev.hub.app.data.CacheBehavior
 import dev.hub.app.data.HubPalette
 import dev.hub.app.data.InstalledExtension
+import dev.hub.app.data.LockTimeout
 import dev.hub.app.data.RefreshRateMode
 import dev.hub.app.data.ThemeMode
 import dev.hub.app.theme.ThemePack
@@ -61,6 +62,14 @@ class SettingsActions(
     val clearExtensionCache: (InstalledExtension) -> Unit,
     /** Chooses when Hub asks for the phone's lock. */
     val appLock: (AppLockScope) -> Unit,
+    /** Chooses when Hub asks for the lock again after leaving it. */
+    val lockTimeout: (LockTimeout) -> Unit,
+    /** Encrypts a settings-only backup; the callback gets the text to save. */
+    val createBackup: (String, (Result<String>) -> Unit) -> Unit,
+    /** Decrypts and applies a backup file; the callback gets true on success. */
+    val restoreBackup: (String, String, (Boolean) -> Unit) -> Unit,
+    /** Opens the UI check screen with the report. */
+    val openUiCheck: () -> Unit,
     /**
      * The panic switch: closes every cached session, turns off Allow root and revokes every
      * extension permission, without uninstalling anything.

@@ -164,6 +164,15 @@ fun StoreScreen(
                     shape = RoundedCornerShape(hubDp(14)),
                 )
 
+                if (state.fromCache) {
+                    Spacer(Modifier.height(hubDp(6)))
+                    Text(
+                        text = "Showing the last saved store list. Tap Refresh to try the network again.",
+                        fontSize = hubSp(11),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
                 Spacer(Modifier.height(hubDp(8)))
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -410,11 +419,21 @@ private fun StoreCard(
                         )
                     }
                 }
-                if (installed != null) {
-                    HubOutlinedButton(onClick = onInstall) { Text("Reinstall") }
+                val label = StoreInstallMatch.actionLabel(installed)
+                if (label == "Install") {
+                    HubButton(onClick = onInstall) { Text(label) }
                 } else {
-                    HubButton(onClick = onInstall) { Text("Install") }
+                    HubOutlinedButton(onClick = onInstall) { Text(label) }
                 }
+            }
+
+            StoreInstallMatch.sourceNote(installed)?.let { note ->
+                Spacer(Modifier.height(hubDp(4)))
+                Text(
+                    text = note,
+                    fontSize = hubSp(10),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
 
             if (entry.description.isNotBlank()) {
