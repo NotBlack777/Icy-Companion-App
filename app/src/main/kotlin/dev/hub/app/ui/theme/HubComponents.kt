@@ -70,6 +70,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -121,6 +123,7 @@ fun HubTopBar(
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() },
             )
         },
         modifier = modifier.heightIn(min = t.sizes.topBarHeight),
@@ -180,7 +183,7 @@ fun RowScope.HubBottomItem(
                     }
                 },
             ) {
-                Icon(icon, contentDescription = label, modifier = Modifier.size(t.sizes.bottomBarIconSize))
+                Icon(icon, contentDescription = null, modifier = Modifier.size(t.sizes.bottomBarIconSize))
             }
         },
         label = { Text(label, fontSize = t.sizes.bottomBarLabelSize) },

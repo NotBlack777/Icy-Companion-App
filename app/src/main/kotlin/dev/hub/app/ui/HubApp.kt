@@ -5,6 +5,7 @@ import dev.hub.app.ui.theme.*
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -46,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -536,10 +538,14 @@ private fun KeepInCacheDialog(
                 )
                 Spacer(Modifier.height(hubDp(8)))
                 Row(
-                    modifier = Modifier.clickable { remember = !remember },
+                    modifier = Modifier.toggleable(
+                        value = remember,
+                        role = Role.Checkbox,
+                        onValueChange = { remember = it },
+                    ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    HubCheckbox(checked = remember, onCheckedChange = { remember = it })
+                    HubCheckbox(checked = remember, onCheckedChange = null)
                     Text("Remember my choice for this extension", fontSize = hubSp(13))
                 }
             }

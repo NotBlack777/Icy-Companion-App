@@ -27,6 +27,12 @@ data class UiAuditInput(
     val installed: Int,
     val disabled: Int,
     val updatesWaiting: Int,
+    /** True when TalkBack or another screen reader is active on this device. */
+    val screenReaderOn: Boolean = false,
+    /** Smallest tappable control size in dp (48 dp after the accessibility audit fixes). */
+    val touchTargetDp: Int = 48,
+    /** Smallest caption text size in sp from the active look. */
+    val smallestTextSp: Float = 12f,
 )
 
 enum class UiCheckStatus { PASS, WARN, FAIL }
@@ -99,11 +105,74 @@ object UiAudit {
             },
         )
         add(
-            UiCheck(
-                "Touch targets",
-                UiCheckStatus.PASS,
-                "Hub buttons, chips, switches and icon buttons ask for at least ${MIN_TOUCH_DP} dp of height. Check that each control is easy to tap with a thumb.",
-            ),
+            when {
+                input.touchTargetDp < MIN_TOUCH_DP -> UiCheck(
+                    "Touch targets",
+                    UiCheckStatus.WARN,
+                    "Smallest control is ${input.touchTargetDp} dp, below ${MIN_TOUCH_DP} dp. Check that each control is easy to tap with a thumb.",
+                )
+                else -> UiCheck(
+                    "Touch targets",
+                    UiCheckStatus.PASS,
+                    "Smallest control is ${input.touchTargetDp} dp. Hub buttons, chips, switches, horizontal rows and icon buttons ask for at least ${MIN_TOUCH_DP} dp. Check that each control is easy to tap with a thumb.",
+                )
+            },
+        )
+        add(
+            when {
+                input.smallestTextSp < 11f -> UiCheck(
+                    "Text size",
+                    UiCheckStatus.WARN,
+                    "Smallest text in this look is ${"%.1f".format(input.smallestTextSp)} sp. Small captions may be hard to read; raise the caption size in the theme or use a larger font scale.",
+                )
+                else -> UiCheck(
+                    "Text size",
+                    UiCheckStatus.PASS,
+                    "Smallest text in this look is ${"%.1f".format(input.smallestTextSp)} sp.",
+                )
+            },
+        )
+        add(
+            if (input.screenReaderOn) {
+                UiCheck(
+                    "Screen reader",
+                    UiCheckStatus.PASS,
+                    "TalkBack is on. Walk Home, Store, Settings, Add extension and the dialogs by ear; each control must speak its name, role and state.",
+                )
+            } else {
+                UiCheck(
+                    "Screen reader",
+                    UiCheckStatus.PASS,
+                    "TalkBack is off. Turn it on in Android Settings → Accessibility to test spoken labels on this phone.",
+                )
+            },
+        )
+        add(
+            when {
+                input.touchTargetDp < MIN_TOUCH_DP || input.smallestTextSp < 11f -> UiCheck(
+                    "Labels and state",
+                    UiCheckStatus.WARN,
+                    buildString {
+                        if (input.touchTargetDp < MIN_TOUCH_DP) {
+                            append("Touch targets are ${input.touchTargetDp} dp, below ${MIN_TOUCH_DP} dp; some controls may be hard to tap. ")
+                        }
+                        if (input.smallestTextSp < 11f) {
+                            append("Smallest text is ${"%.1f".format(input.smallestTextSp)} sp, below 11 sp; captions may be hard to read. ")
+                        }
+                        append("Check content descriptions, focus order and TalkBack-visible state on every screen.")
+                    },
+                )
+                input.screenReaderOn -> UiCheck(
+                    "Labels and state",
+                    UiCheckStatus.PASS,
+                    "TalkBack is on. Walk Home, Store, Settings, Add extension and the dialogs by ear; each control must speak its name, role and state. Back, search clear, store refresh, share, extension options, close, open, install, uninstall and dialog buttons have spoken labels. Switches, checkboxes, permission rows and filter chips report their label and checked or selected state; decorative icons are skipped. Screen titles are headings.",
+                )
+                else -> UiCheck(
+                    "Labels and state",
+                    UiCheckStatus.PASS,
+                    "Back, search clear, store refresh, share, extension options, close, open, install, uninstall and dialog buttons have spoken labels. Switches, checkboxes, permission rows and filter chips report their label and checked or selected state; decorative icons are skipped. Screen titles are headings. Turn on TalkBack in Android Settings → Accessibility to test spoken labels on this phone.",
+                )
+            },
         )
         add(
             UiCheck(
@@ -215,6 +284,8 @@ object UiAudit {
         appendLine("  App lock: ${input.appLock.label}, timeout: ${input.appLockTimeout.label}")
         appendLine("  Extensions: ${input.installed} installed, ${input.disabled} disabled, ${input.updatesWaiting} update(s) waiting")
         appendLine("  Advanced mode: ${if (input.advancedMode) "on" else "off"}")
+        appendLine("  Screen reader: ${if (input.screenReaderOn) "on" else "off"}")
+        appendLine("  Smallest touch target: ${input.touchTargetDp} dp; smallest text: ${"%.1f".format(input.smallestTextSp)} sp")
         appendLine()
         appendLine("Checks (${checks.size}):")
         checks.forEach { check ->

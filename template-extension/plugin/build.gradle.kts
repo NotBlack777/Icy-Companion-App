@@ -7,7 +7,8 @@ plugins {
 }
 
 // The Hub SDK coordinate comes from gradle.properties so a fork only edits one line.
-val hubSdkCoordinate: String = providers.gradleProperty("hubSdk").get()
+// The local :hub-sdk module is used by default; the coordinate is the JitPack fallback.
+val hubSdkCoordinate: String = providers.gradleProperty("hubSdk").orNull ?: ""
 
 android {
     namespace = "dev.hub.template"
@@ -62,7 +63,11 @@ configurations.matching { it.name.endsWith("RuntimeClasspath") }.configureEach {
 dependencies {
     // compileOnly is the whole trick: these classes already exist in Hub's process at runtime.
     // Packaging them here would create duplicate classes and break the plugin.
-    compileOnly(hubSdkCoordinate)
+    if (findProject(":hub-sdk") != null) {
+        compileOnly(project(":hub-sdk"))
+    } else {
+        compileOnly(hubSdkCoordinate)
+    }
     compileOnly(platform(libs.androidx.compose.bom))
     compileOnly(libs.androidx.compose.runtime)
     compileOnly(libs.androidx.compose.ui)

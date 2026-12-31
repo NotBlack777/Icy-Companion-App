@@ -76,6 +76,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -466,6 +469,9 @@ fun HomeScreen(
                     HubSwitch(
                         checked = !live.autoUpdate,
                         onCheckedChange = { pinned -> onSetAutoUpdate(live, !pinned) },
+                        modifier = Modifier.semantics {
+                            contentDescription = "Pause automatic updates for ${live.name}"
+                        },
                     )
                 }
                 SheetAction(
@@ -637,7 +643,13 @@ private fun ExtensionTile(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = hubDp(128))
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            .combinedClickable(
+                onClickLabel = "Open ${extension.name}",
+                role = Role.Button,
+                onLongClickLabel = if (onLongClick != null) "Show options" else null,
+                onClick = onClick,
+                onLongClick = onLongClick,
+            ),
         shape = RoundedCornerShape(hubDp(18)),
         colors = CardDefaults.cardColors(
             // Translucent so the ambient backdrop warms the cards without hurting legibility.
@@ -717,7 +729,7 @@ private fun ExtensionTile(
                         maxLines = 1,
                     )
                 }
-                HubIconButton(onClick = onMenu, modifier = Modifier.size(hubDp(36))) {
+                HubIconButton(onClick = onMenu) {
                     HubIcon(
                         Icons.Default.MoreVert,
                         contentDescription = "Options for ${extension.name}",
@@ -789,6 +801,8 @@ private fun SheetAction(
             .fillMaxWidth()
             .combinedClickable(
                 enabled = enabled,
+                role = Role.Button,
+                onClickLabel = label,
                 onClick = onClick,
                 onLongClick = onClick,
             )

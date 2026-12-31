@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -54,6 +55,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -460,8 +462,17 @@ private fun PreviewCard(
             }
 
             Spacer(Modifier.height(hubDp(12)))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                HubCheckbox(checked = acknowledged, onCheckedChange = onAcknowledgedChange)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .toggleable(
+                        value = acknowledged,
+                        onValueChange = onAcknowledgedChange,
+                        role = Role.Checkbox,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                HubCheckbox(checked = acknowledged, onCheckedChange = null)
                 Spacer(Modifier.size(hubDp(4)))
                 Text(
                     text = if (pending.updating != null) "I trust this publisher and want to update" else "I understand and want to install",

@@ -38,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -165,7 +166,7 @@ private fun Stepper(
             modifier = Modifier
                 .widthIn(min = hubDp(60))
                 .heightIn(min = hubDp(48))
-                .clickable(enabled = enabled) {
+                .clickable(enabled = enabled, role = Role.Button, onClickLabel = "Edit cache limit") {
                     draft = value.toString()
                     typing = true
                 },

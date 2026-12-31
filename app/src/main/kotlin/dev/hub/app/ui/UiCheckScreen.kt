@@ -1,7 +1,9 @@
 package dev.hub.app.ui
 
+import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.view.accessibility.AccessibilityManager
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings as AndroidSettings
@@ -54,11 +56,12 @@ fun UiCheckScreen(
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current.density
     val scheme = MaterialTheme.colorScheme
+    val tokens = hubTokens()
     val input = remember(
         settings.theme, settings.palette, settings.activeThemePackId, settings.backgroundEffects,
         settings.appLock, settings.appLockTimeout, settings.advancedMode, extensions,
         configuration.screenWidthDp, configuration.screenHeightDp, configuration.fontScale,
-        configuration.orientation, density, scheme,
+        configuration.orientation, density, scheme, tokens.typography.captionSize,
     ) {
         val pack = settings.activeThemePack
         val layers = pack?.effects.orEmpty()
@@ -66,6 +69,8 @@ fun UiCheckScreen(
             AndroidSettings.Global.getFloat(context.contentResolver, AndroidSettings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         }.getOrDefault(false)
         val batterySaver = (context.getSystemService(PowerManager::class.java))?.isPowerSaveMode ?: false
+        val screenReaderOn = (context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager)
+            ?.let { it.isEnabled && it.isTouchExplorationEnabled } ?: false
         UiAuditInput(
             widthDp = configuration.screenWidthDp,
             heightDp = configuration.screenHeightDp,
@@ -94,6 +99,9 @@ fun UiCheckScreen(
             installed = extensions.size,
             disabled = extensions.count { !it.enabled },
             updatesWaiting = extensions.count { it.updateAvailable },
+            screenReaderOn = screenReaderOn,
+            touchTargetDp = 48,
+            smallestTextSp = tokens.typography.captionSize.value,
         )
     }
     val checks = remember(input) { UiAudit.checks(input) }

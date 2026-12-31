@@ -87,6 +87,48 @@ that are hard to tap. Repeat with a large system font (Android Settings → Disp
       microphone; Level asks for sensors; Notes, Calculator, Unit Converter, Stopwatch ask for
       nothing.
 
+## 7. Accessibility (TalkBack)
+
+Run on a phone with TalkBack turned on (Settings → Accessibility → TalkBack). Walk every screen
+and confirm each control speaks its name, role and state. Turn TalkBack off when done.
+
+- [ ] **Home**: header is a heading; search field speaks "Search extensions"; filter chips
+      (All, Cached, Updates, Disabled, Root) speak their label and selected state; tile cards
+      speak "Open <name>" and the long-press sheet speaks "Show options"; the three-dot menu
+      speaks "Show options for <name>"; the update button speaks "Update all".
+- [ ] **Store**: refresh button speaks "Refresh store"; search field speaks "Search store";
+      filter and sort chips speak their label and selected state; extension cards speak the
+      install action (Get from Store / Reinstall / Install); theme cards speak "Apply" or
+      "Applied".
+- [ ] **Add extension**: back button speaks "Back"; the remember-choice checkbox speaks its
+      label and checked state; install/uninstall buttons speak their action.
+- [ ] **Settings**: category rows speak their name and "Manage permissions" where applicable;
+      switches speak their title and checked state; theme pack rows speak their name;
+      HubIconButtons speak their action (open, remove, close).
+- [ ] **Extension host**: close button speaks "Close <name>"; crash screen uninstall text
+      speaks "Uninstall <name>"; loading screen is announced.
+- [ ] **Permissions page**: each permission row is toggleable and speaks its name and granted
+      state; grant/revoke buttons speak their action.
+- [ ] **Dialogs**: every button (OK, Cancel, Apply, Back, Uninstall) speaks its label.
+- [ ] **Decorative icons** (warning, search, refresh, palette) are skipped by TalkBack.
+- [ ] **Touch targets**: every tappable control is at least 48 dp. Run Check UI and confirm
+      "Touch targets" says PASS.
+- [ ] **Large font**: set Android font size to largest and re-check every screen for clipped
+      text or overlapping controls. Run Check UI and confirm "Text size" says PASS.
+- [ ] **All 29 themes**: open Check UI for each theme and confirm "Contrast" says PASS (no FAIL).
+- [ ] **Reduced motion**: enable "Remove animations" in Android Settings → Accessibility and
+      confirm Hub disables heavy effects.
+
+## 8. Extension template
+
+- [ ] Open https://github.com/NotBlack777/hub-extension-template in a browser and confirm the
+      **Use this template** button is visible (repo is public and marked as a template).
+- [ ] Click **Use this template** to create a test repo, clone it, and run
+      `python3 scripts/check-extension.py . --tag v1.0.0`; it must pass.
+- [ ] Run `python3 scripts/sync-sdk.py /path/to/Icy-Companion-App` and confirm hub-sdk updates.
+- [ ] Push a tag and confirm the release workflow builds, signs and attaches plugin.apk,
+      manifest.json and extension.sig.
+
 ## 6. After the checks
 
 - [ ] If something is wrong, run **Check UI → Share report** and **Settings → Advanced → Share

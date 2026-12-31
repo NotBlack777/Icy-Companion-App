@@ -87,6 +87,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -424,7 +427,11 @@ private fun CategoryListPane(
 @Composable
 private fun CategoryRow(category: SettingsCategory, onClick: () -> Unit) {
     HubCard(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth().clickable(
+            role = Role.Button,
+            onClickLabel = "Open ${category.title}",
+            onClick = onClick,
+        ),
         shape = RoundedCornerShape(hubDp(16)),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
@@ -473,7 +480,11 @@ private fun CategoryRow(category: SettingsCategory, onClick: () -> Unit) {
 @Composable
 private fun SearchResultRow(entry: SettingEntry, onClick: () -> Unit) {
     HubCard(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth().clickable(
+            role = Role.Button,
+            onClickLabel = "Open ${entry.title}",
+            onClick = onClick,
+        ),
         shape = RoundedCornerShape(hubDp(16)),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
@@ -1462,7 +1473,11 @@ private fun PermissionOverviewEntry(page: SettingsPage) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { page.actions.managePermissions(extension) }
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = "Manage permissions for ${extension.name}",
+                            onClick = { page.actions.managePermissions(extension) },
+                        )
                         .padding(horizontal = hubDp(14), vertical = hubDp(10)),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1773,6 +1788,7 @@ private fun AppUpdateNotificationEntry(page: SettingsPage) {
             }
             HubSwitch(
                 checked = wantsNotifications,
+                modifier = Modifier.semantics { contentDescription = "Update notifications" },
                 onCheckedChange = { enabled ->
                     if (!enabled) {
                         allowed = notificationsAllowed(context)
@@ -2218,7 +2234,11 @@ private fun SwitchRow(
             Text(subtitle, fontSize = hubSp(11), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.size(hubDp(12)))
-        HubSwitch(checked = checked, onCheckedChange = onCheckedChange)
+        HubSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.semantics { contentDescription = title },
+        )
     }
 }
 

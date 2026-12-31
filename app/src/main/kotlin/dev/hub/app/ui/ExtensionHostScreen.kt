@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -180,8 +181,8 @@ fun ExtensionHostScreen(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(hubDp(10))
-                    .size(hubDp(36))
-                    .clickable(onClick = onClose),
+                    .size(hubDp(48))
+                    .clickable(role = Role.Button, onClickLabel = "Close ${record.name}", onClick = onClose),
                 shape = CircleShape,
                 color = hubTokens().colors.topBar.copy(alpha = hubTokens().opacity.surface),
             ) {
@@ -264,7 +265,7 @@ private fun CrashScreen(
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable(onClick = onUninstall)
+                            .clickable(role = Role.Button, onClickLabel = "Uninstall ${name}", onClick = onUninstall)
                             .padding(vertical = hubDp(6)),
                         textAlign = TextAlign.Center,
                     )

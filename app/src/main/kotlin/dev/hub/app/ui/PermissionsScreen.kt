@@ -5,6 +5,7 @@ import dev.hub.app.ui.theme.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +42,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -312,10 +315,17 @@ private fun PermissionRow(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     val danger = permission == HubPermission.ROOT
+    // One toggle target per row, with role and checked state for TalkBack. When Android still
+    // has to approve the permission, the explicit Enable button below is the only action.
+    val rowAction = if (needsAndroidApproval && !checked) {
+        Modifier
+    } else {
+        Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
+            .then(rowAction)
             .padding(horizontal = hubDp(14), vertical = hubDp(12)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -379,7 +389,8 @@ private fun PermissionRow(
                 Text("Enable", color = MaterialTheme.colorScheme.primary)
             }
         } else {
-            HubSwitch(checked = checked, onCheckedChange = onCheckedChange)
+            // The row is the single toggle target; the switch only draws the state.
+            HubSwitch(checked = checked, onCheckedChange = null)
         }
     }
 }

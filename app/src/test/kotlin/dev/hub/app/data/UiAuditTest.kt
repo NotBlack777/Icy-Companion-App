@@ -16,6 +16,9 @@ class UiAuditTest {
         effectDensity: Float = 0f,
         appLock: AppLockScope = AppLockScope.OFF,
         appLockTimeout: LockTimeout = LockTimeout.ONE_MINUTE,
+        screenReaderOn: Boolean = false,
+        touchTargetDp: Int = 48,
+        smallestTextSp: Float = 12f,
     ) = UiAuditInput(
         widthDp = widthDp,
         heightDp = 891,
@@ -37,6 +40,9 @@ class UiAuditTest {
         installed = 3,
         disabled = 0,
         updatesWaiting = 1,
+        screenReaderOn = screenReaderOn,
+        touchTargetDp = touchTargetDp,
+        smallestTextSp = smallestTextSp,
     )
 
     @Test
@@ -71,6 +77,29 @@ class UiAuditTest {
         )
         assertEquals(UiCheckStatus.FAIL, checks.first { it.title == "Readability: text on background" }.status)
         assertEquals(UiCheckStatus.WARN, checks.first { it.title == "Readability: text on surface" }.status)
+    }
+
+    @Test
+    fun `accessibility checks pass on a normal look and warn on small targets or tiny text`() {
+        val ok = UiAudit.checks(input())
+        assertEquals(UiCheckStatus.PASS, ok.first { it.title == "Touch targets" }.status)
+        assertEquals(UiCheckStatus.PASS, ok.first { it.title == "Text size" }.status)
+        assertEquals(UiCheckStatus.PASS, ok.first { it.title == "Screen reader" }.status)
+        assertEquals(UiCheckStatus.PASS, ok.first { it.title == "Labels and state" }.status)
+
+        val bad = UiAudit.checks(input(touchTargetDp = 36, smallestTextSp = 9f))
+        assertEquals(UiCheckStatus.WARN, bad.first { it.title == "Touch targets" }.status)
+        assertEquals(UiCheckStatus.WARN, bad.first { it.title == "Text size" }.status)
+    }
+
+    @Test
+    fun `screen reader state appears in the report`() {
+        val on = UiAudit.report(input(screenReaderOn = true), "1.6.0")
+        assertTrue(on.contains("TalkBack is on"))
+        assertTrue(on.contains("Screen reader: on"))
+        val off = UiAudit.report(input(screenReaderOn = false), "1.6.0")
+        assertTrue(off.contains("TalkBack is off"))
+        assertFalse(off.contains("Screen reader: on"))
     }
 
     @Test

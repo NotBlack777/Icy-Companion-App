@@ -23,4 +23,6 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "hub-extension-template"
+// The local SDK copy (version 1.1.0) lets the template build without JitPack or a token.
+include(":hub-sdk")
 include(":plugin")

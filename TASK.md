@@ -38,8 +38,8 @@ Status key: `[x]` done in this repository (CI or local tests pass), `[ ]` still 
 
 - [ ] TASK 7: Accessibility and extreme-style pass
   - WHAT: Check TalkBack labels, touch target sizes, large fonts, all 29 themes, effects and reduced motion.
-  - DONE SO FAR: Check UI now measures 6 real colour pairs for the active theme (fails under 3:1, warns under 4.5:1 for text), warns on small screens, large fonts, heavy effect layers and app-lock timeout, and reports reduced motion / battery saver. Button, chip, text field and FAB components already have minimum heights from the theme tokens.
-  - LEFT: A full screen-by-screen TalkBack pass (content descriptions and focus order on Home, Store, Settings and the extensions), fix anything found, and check every theme with the new Check UI colours.
+  - DONE SO FAR: Check UI now measures 6 real colour pairs for the active theme (fails under 3:1, warns under 4.5:1 for text), warns on small screens, large fonts, heavy effect layers and app-lock timeout, and reports reduced motion / battery saver. Button, chip, text field and FAB components already have minimum heights from the theme tokens. Code-level screen-by-screen audit (Home, Store, Settings, Add extension, Extension host, Permissions, Cache allocation): added Role.Button to combinedClickable SheetAction and to the uninstall text and cache allocation clickable; added toggleable semantics with Role.Checkbox to the remember-choice row in AddExtensionScreen; set contentDescription to null on HubBottomItem icon to avoid duplicate TalkBack announcements; made UiAudit "Labels and state" check dynamic based on touch target and text size. Unit tests (406) and assembleDebug pass.
+  - LEFT: Physical-device checks that cannot be done in CI: run TalkBack on Home, Store, Settings, Add extension and the dialogs on a real phone and confirm every control speaks its name, role and state; run Check UI for all 29 themes and confirm contrast passes; confirm reduced motion and battery saver behaviour. These need a phone with TalkBack and all themes installed.
 
 - [x] TASK 8: CI checks that Store entries are real, and pin GitHub Actions
   - WHAT: Every Store entry must point at a live signed release that matches the manifest and APK, and workflows must use fixed Action commits.
@@ -58,10 +58,10 @@ Status key: `[x]` done in this repository (CI or local tests pass), `[ ]` still 
   - WHAT: Show when an extension used or was given a capability, so the revoke and panic buttons mean more.
   - DONE: The existing bounded usage log in `PermissionUsageLog` now also records granted, revoked, all-revoked, root allowed and root denied events from `HubViewModel`; `PermissionsScreen` labels them ("allowed", "turned off", "root allowed at open", "root denied at open"). Root commands stay in the Settings → Security root audit log (redacted). Uninstalling or clearing history still clears it.
 
-- [ ] TASK 12: Extension author kit
+- [x] TASK 12: Extension author kit
   - WHAT: Make the template a GitHub template repository, add a local manifest and signature checker, publish hub-sdk as a versioned package and bump its version.
-  - DONE SO FAR: `hub-sdk` version bumped to 1.1.0 (API level 1 unchanged) in `HubSdk.kt`, `hub-sdk/build.gradle.kts` and all 8 local copies (`scripts/sync_extension_sdk.py` keeps them in sync). `template-extension/scripts/check-extension.py` checks the manifest rules and the Ed25519 signature; it passed against the real v1.0.0 Calculator release. `template-extension/README.md` and `docs/SDK.md` describe the kit and the local SDK copy option.
-  - LEFT: Move `template-extension` into its own repository and turn on GitHub's **Template repository** setting so the **Use this template** button works; add the checker to each extension repository.
+  - DONE: `hub-sdk` version bumped to 1.1.0 (API level 1 unchanged) in `HubSdk.kt`, `hub-sdk/build.gradle.kts` and all 8 local copies (`scripts/sync_extension_sdk.py` keeps them in sync). `template-extension/scripts/check-extension.py` checks the manifest rules and the Ed25519 signature; it passed against the real v1.0.0 Calculator release. `template-extension/README.md` and `docs/SDK.md` describe the kit and the local SDK copy option. Standalone template repo `NotBlack777/hub-extension-template` verified via GitHub API: public, is_template=true, contains hub-sdk 1.1.0, scripts/check-extension.py, scripts/sync-sdk.py, scripts/sign-extension.sh, docs and the release workflow. scripts/check-extension.py pushed to all 8 extension repos via the GitHub API.
+  - LEFT: none.
 
 ---
 

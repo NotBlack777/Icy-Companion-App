@@ -1,16 +1,19 @@
 # Hub extension template
 
 A complete starter Hub extension: one Kotlin class, one Compose screen, a toast, haptics and
-private storage. Copy this folder into a new repository (or fork it), then push a tag. GitHub
-Actions builds the plugin, signs it and attaches it to a Release, which is exactly what Hub's
-**Add extension** screen downloads. (A separate GitHub template repository with the **Use this
-template** button is still to do; see `TASK.md`.)
+private storage. This repository is a GitHub template: click **Use this template** to create your
+own repository, then push a tag. GitHub Actions builds the plugin, signs it and attaches it to a
+Release, which is exactly what Hub's **Add extension** screen downloads.
+
+It carries its own `hub-sdk/` copy (SDK 1.1.0, API level 1) and includes `:hub-sdk` in
+`settings.gradle.kts`, so it builds without JitPack and without any token. `scripts/check-extension.py`
+checks the manifest and a built APK + signature before you publish.
 
 Check it before you tag:
 
 ```bash
-scripts/check-extension.py . --tag v1.0.0
-scripts/check-extension.py . --apk plugin/build/outputs/apk/release/plugin-release-unsigned.apk --sig out/extension.sig
+python3 scripts/check-extension.py . --tag v1.0.0
+python3 scripts/check-extension.py . --apk plugin/build/outputs/apk/release/plugin-release-unsigned.apk --sig out/extension.sig
 ```
 
 The checker repeats Hub's manifest rules (id, version, entry class source file, allowed
@@ -20,21 +23,33 @@ signature. It needs Python 3; the signature check needs `pip install pynacl`.
 ```
 .
 ├── manifest.json                     what Hub reads: id, name, version, entry class, permissions
+├── hub-sdk/                          local copy of Hub SDK 1.1.0 (API level 1), compileOnly
 ├── plugin/
 │   ├── build.gradle.kts              compileOnly Hub SDK + Compose, no shrinking
 │   └── src/main/
 │       ├── AndroidManifest.xml       intentionally empty of components
 │       └── kotlin/dev/hub/template/TemplateExtension.kt
+├── scripts/check-extension.py        checks manifest and APK + signature before release
+├── scripts/sync-sdk.py               copies the SDK from a Hub checkout into hub-sdk/
 ├── scripts/sign-extension.sh         Ed25519-signs the APK and writes extension.sig
+├── docs/SDK.md                       how the SDK works and how to use JitPack instead
 ├── gradle/libs.versions.toml         pinned toolchain, same Compose as Hub
 └── .github/workflows/release.yml     tag → build → sign → attach apk + manifest + signature
 ```
 
 ## Make it yours
 
-1. **Fork or copy** this folder into a new repository. Keep `.github/` and `gradle/` (including the
-   wrapper) so CI can build.
-2. **Point at the SDK.** `gradle.properties` has a single line:
+1. **Use this template** on GitHub (or fork/copy this folder) to make your own repository. Keep
+   `.github/`, `gradle/` (including the wrapper) and `hub-sdk/` so CI can build.
+2. **SDK source.** By default the build uses the local `hub-sdk/` module (SDK 1.1.0, API level 1)
+   through `include(":hub-sdk")` in `settings.gradle.kts`. To update it from a Hub checkout, run:
+
+   ```bash
+   python3 scripts/sync-sdk.py /path/to/Icy-Companion-App
+   ```
+
+   If you would rather use JitPack, remove `include(":hub-sdk")` from `settings.gradle.kts` and
+   keep the fallback coordinate from `gradle.properties`:
 
    ```properties
    hubSdk=com.github.NotBlack777.Icy-Companion-App:hub-sdk:v1.6.0
@@ -43,30 +58,10 @@ signature. It needs Python 3; the signature check needs `pip install pynacl`.
    The trailing segment is the git tag `v1.6.0`, `v` included: JitPack publishes the tag name
    verbatim, so the tag and the coordinate must match exactly. That coordinate is built by JitPack
    from the Hub repository's `hub-sdk` module at tag `v1.6.0` (SDK version 1.1.0, API level 1).
-   The eight Store extensions instead carry a local `hub-sdk` copy so they build without JitPack;
-   copy that folder from any of them if you want the same offline build.
    If you work from a Hub fork, push a tag there first and change the owner/repository. JitPack
    builds the module the first time it is requested, so the very first CI run can fail while JitPack
-   is still compiling; re-run it.
-
-   The Hub repository is currently private. The coordinate above only downloads without a token if
-   the SDK artifacts are shared publicly from that private source, or once the repository is public.
-   If you have been given JitPack access instead, add your token once to
-   `$HOME/.gradle/gradle.properties` (never commit it) and use it as the repository username:
-
-   ```properties
-   authToken=AUTHENTICATION_TOKEN
-   ```
-
-   ```kotlin
-   maven {
-       url = uri("https://jitpack.io")
-       credentials { username = providers.gradleProperty("authToken").get() }
-   }
-   ```
-
-   Otherwise CI fails with `401` (no token) or `403` (token cannot see the repository). The Hub
-   repository's `docs/SDK.md` explains all three options.
+   is still compiling; re-run it. The Hub repository is currently private, so JitPack needs a token
+   until it is public; see `docs/SDK.md` for all options.
 3. **Rename the extension.** Change `applicationId` and `namespace` in `plugin/build.gradle.kts`, the
    package of `TemplateExtension.kt`, and in `manifest.json` the `id`, `name`, `entryClass` and
    `description`. The `id` is the identity Hub stores; changing it later makes Hub treat the plugin
@@ -120,7 +115,7 @@ signature or a missing file is refused, including by auto-update.
 To sign by hand (a laptop, or a local build):
 
 ```bash
-scripts/sign-extension.sh out/plugin.apk out/manifest.json ext-signing.pem out/extension.sig
+bash scripts/sign-extension.sh out/plugin.apk out/manifest.json ext-signing.pem out/extension.sig
 ```
 
 ### What exactly is signed
