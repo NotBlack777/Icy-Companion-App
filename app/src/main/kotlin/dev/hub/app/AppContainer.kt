@@ -99,7 +99,7 @@ class AppContainer(app: Application) {
     val root = RootManager(app, { currentSettings }, rootAudit)
     val installer = ExtensionInstaller(app, registry, github, storage, settings, json)
     val rollback = ExtensionRollback(registry, storage, json)
-    val store = StoreRepository(github, settings, json)
+    val store = StoreRepository(github, settings, json, File(app.filesDir, "store-cache.json"))
     val storeTrust = StoreTrustLoader(github, json)
     val themePacks = ThemePackRepository(github)
     val runtime = PluginRuntime(app, storage, permissions, root, json, usageLog) {

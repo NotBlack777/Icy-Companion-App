@@ -17,7 +17,7 @@ Read this whole file at the start of every task. It replaces the long rules I us
 
 ## Project
 
-**Hub** (repo name `Icy-Companion-App`, package `dev.hub.app`) is an Android "app-in-an-app". Extensions are native Kotlin plugins loaded from GitHub releases. Current version: **v1.5.0**.
+**Hub** (repo name `Icy-Companion-App`, package `dev.hub.app`) is an Android "app-in-an-app". Extensions are native Kotlin plugins loaded from GitHub releases. Current version: **v1.6.0**.
 
 Folder map:
 
@@ -27,7 +27,8 @@ Folder map:
 - `extensions/compass`, `extensions/game2048` — bundled sample extensions.
 - `template-extension/` — starter for extension authors.
 - `store/` — the store catalog (`store.json`).
-- `docs/` — `RELEASING.md`, `SDK.md`.
+- `docs/` — `RELEASING.md`, `SDK.md`, `KEYS.md`, `RELEASE_CHECKLIST.md`, `THEMES.md`, `ISOLATION.md`, `audit.md`.
+- `TASK.md` — the open and done follow-up list for the v1.6 roadmap.
 - `.github/workflows/build.yml` — CI (builds, tests, release checks).
 
 ## Standing rules (always apply)
@@ -244,6 +245,12 @@ Ask me (stop and write it in the LOG) before changing: `install/` signature and 
   BRANCH: freebuff/qol-ui-extensions
   WHAT: Create the standalone GitHub repos and signed releases for the 8 new extensions and list them in store/store.json; fix UI alignment bugs (Add extension overlap, settings page header, theme pack row alignment); add sub-group headings inside each Settings category and move every setting to its one relevant category (root only in Security, app lock in Security, permissions in Extensions, no duplicate category); add loading text for slow screens; update release notes; run CI and publish the new version.
   DONE WHEN: all 8 extensions have repos and signed releases listed in the Store, Settings pages use grouped cards with one home per switch, the Add extension screen no longer overlaps, CI passes and a new GitHub release is published.
+
+- [x] TASK: v1.6 follow-up list — TASK.md items 1–6, 8, 9, 11 (freebuff/v1.6-roadmap, 2026-12-31)
+  BRANCH: freebuff/v1.6-roadmap
+  WHAT: Do the follow-up review items from the v1.5.0 review. `TASK.md` lists all 12 items, ticks the done ones and keeps the open ones (7, 10, 12) for the next run.
+  DONE WHEN: done items are built, tested, documented, released as v1.6.0, and the 8 extension repos call the shared release workflow.
+  NOT TO TOUCH: signature checks, key pinning, permission/revoke logic, root policy, audit log, secret redaction, token storage.
 
 <!-- Add new tasks below this line using the template above. -->
 

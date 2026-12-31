@@ -10,7 +10,7 @@ plugins {
 // Sensible defaults for local/publishToMavenLocal builds. JitPack overrides both with its own
 // coordinates when it builds this module for a tag.
 group = "dev.hub.sdk"
-version = "1.0.0"
+version = "1.1.0"
 
 android {
     namespace = "dev.hub.sdk"

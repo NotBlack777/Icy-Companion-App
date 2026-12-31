@@ -7,7 +7,7 @@ object HubSdk {
      * Hub's own version. A plugin's `minHubVersion` is compared against this string, so plugins
      * can refuse to load on an older host instead of failing at runtime.
      */
-    const val VERSION: String = "1.0.0"
+    const val VERSION: String = "1.1.0"
 
     /** Bumped when the plugin ABI changes. Plugins compiled against an older one still load. */
     const val API_LEVEL: Int = 1

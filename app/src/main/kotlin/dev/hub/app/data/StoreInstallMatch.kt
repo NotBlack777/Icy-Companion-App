@@ -25,4 +25,26 @@ object StoreInstallMatch {
         if (repo.isEmpty()) return null
         return installed.firstOrNull { it.repo?.equals(repo, ignoreCase = true) == true }
     }
+
+    /** True when this installed record is Hub's own built-in copy, not a repo or local install. */
+    fun isBundled(extension: InstalledExtension): Boolean = extension.repo == null && !extension.local
+
+    /**
+     * Button label for a Store extension card. An id has one installed record, so a built-in copy
+     * is replaced in place by the publisher's signed release instead of sitting beside it.
+     */
+    fun actionLabel(installed: InstalledExtension?): String = when {
+        installed == null -> "Install"
+        isBundled(installed) -> "Get from Store"
+        installed.local -> "Install release"
+        else -> "Reinstall"
+    }
+
+    /** Explains where the installed copy came from, shown under the Store card's button. */
+    fun sourceNote(installed: InstalledExtension?): String? = when {
+        installed == null -> null
+        isBundled(installed) -> "Built into Hub. Installing from the Store replaces this built-in copy with the publisher's signed release and pins that publisher key."
+        installed.local -> "Installed from a local file. Installing this release replaces it with the publisher's signed build."
+        else -> "Installed from this repository."
+    }
 }

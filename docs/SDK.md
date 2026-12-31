@@ -3,7 +3,7 @@
 An extension needs one dependency at compile time:
 
 ```kotlin
-compileOnly("com.github.NotBlack777.Icy-Companion-App:hub-sdk:v1.0.0")
+compileOnly("com.github.NotBlack777.Icy-Companion-App:hub-sdk:v1.6.0")
 ```
 
 `compileOnly` is required: the classes already exist inside Hub's process and plugins resolve them
@@ -174,3 +174,22 @@ tagged commit: after changing it, push a **new** tag, because JitPack keys build
 | `Could not find com.github.…:hub-sdk:v1.0.0` | Tag missing on GitHub, tag name differs from the coordinate, or JitPack's first build is still running. |
 | `Unsupported class file major version` / AGP/SDK errors | `jitpack.yml` missing or not on the tagged commit; retag after adding it. |
 | `Duplicate class dev.hub.sdk.…` in a plugin | The SDK was declared with `implementation` instead of `compileOnly`. |
+
+
+## Author kit (SDK 1.1.0)
+
+- **SDK version:** 1.1.0, API level 1. `HubSdk.VERSION` is compared with a plugin's
+  `minHubVersion`, so a plugin that needs `ctx.theme` can set `"minHubVersion": "1.1.0"`.
+  Extensions built against API level 1 keep loading unchanged.
+- **Start from the template:** `template-extension/` is a GitHub template. Tap **Use this
+  template** on its repository page (the README has the link).
+- **Check before tagging:** `template-extension/scripts/check-extension.py` repeats Hub's
+  manifest rules and verifies `extension.sig` when you pass the APK and signature. Copy it into
+  your extension's `scripts/` folder.
+- **One SDK source:** the root `hub-sdk/` is the source of truth. The eight Store extensions
+  carry a local copy under `extensions/<name>/hub-sdk/`. Run
+  `python3 scripts/sync_extension_sdk.py` after changing SDK files and commit the copies.
+  A local copy is why those extensions build without JitPack.
+- **Shared release pipeline:** extension repositories call
+  `NotBlack777/Icy-Companion-App/.github/workflows/extension-release.yml@v1.6.0` with
+  `extension: <folder>` and `hub_ref: v1.6.0`. See `docs/RELEASING.md`.
